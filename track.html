@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Track your order · Rahman Furniture</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  :root{ --ink:#1C2333; --paper:#F6F3EC; --walnut:#A87C3D; --sage:#3F7355; --rust:#B04A32; --line:#E5E0D6; }
+  *{ box-sizing:border-box; }
+  body{ margin:0; background:var(--paper); color:var(--ink); font-family:"Plus Jakarta Sans",Arial,sans-serif; font-size:15px; }
+  .wrap{ max-width:640px; margin:0 auto; padding:24px 16px 48px; }
+  h1,h2{ font-family:"Playfair Display",Georgia,serif; margin:0; }
+  .brand{ display:flex; align-items:center; gap:12px; margin-bottom:18px; }
+  .brand b{ font-family:"Playfair Display",serif; font-size:20px; }
+  .brand small{ display:block; color:#6B7280; font-size:12px; }
+  .card{ background:#fff; border:1px solid var(--line); border-radius:12px; padding:18px; margin-bottom:14px; }
+  .muted{ color:#6B7280; font-size:13px; }
+  .chip{ display:inline-block; padding:4px 12px; border-radius:20px; font-size:13px; font-weight:600; background:rgba(168,124,61,.14); color:var(--walnut); }
+  .chip.done{ background:rgba(63,115,85,.15); color:var(--sage); }
+  .steps{ margin-top:14px; display:grid; gap:8px; }
+  .step{ display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:9px; color:#9CA3AF; }
+  .step .n{ width:24px; height:24px; border-radius:50%; border:1px solid var(--line); display:grid; place-items:center; font-size:12px; }
+  .step.done{ color:var(--sage); } .step.done .n{ border-color:var(--sage); }
+  .step.now{ background:rgba(168,124,61,.12); color:var(--walnut); font-weight:600; } .step.now .n{ background:var(--walnut); border-color:var(--walnut); color:#fff; }
+  table{ width:100%; border-collapse:collapse; font-size:14px; }
+  th{ text-align:left; color:#6B7280; font-size:12px; font-weight:600; padding:8px 4px; border-bottom:1px solid var(--line); }
+  td{ padding:9px 4px; border-bottom:1px solid var(--line); }
+  .r{ text-align:right; } .num{ font-variant-numeric:tabular-nums; }
+  .kv{ display:grid; grid-template-columns:1fr auto; gap:6px 12px; margin-top:10px; font-size:14px; }
+  .due{ color:var(--rust); font-weight:700; }
+  .driver{ display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  .call{ display:inline-block; background:var(--sage); color:#fff; padding:10px 16px; border-radius:10px; text-decoration:none; font-weight:600; }
+  .btn{ display:inline-block; background:var(--walnut); color:#fff; border:0; padding:12px 18px; border-radius:10px; font:inherit; font-weight:700; cursor:pointer; width:100%; }
+  .btn:disabled{ opacity:.6; cursor:default; }
+  .upd{ border-left:2px solid var(--walnut); padding:4px 0 10px 12px; margin-top:8px; }
+  .upd small{ color:#6B7280; }
+  .msg{ text-align:center; padding:40px 10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">
+    <div>
+      <b>RAHMAN FURNITURE</b>
+      <small>Madaninagar Gol Chattar, Nurbag 2nd Goli, Siddhirganj, Narayanganj · +880 1794-526688</small>
+    </div>
+  </div>
+  <div id="app"><div class="card msg"><div class="muted">Loading your order…</div></div></div>
+</div>
+
+<script>
+const FB_CONFIG = {
+  apiKey: "AIzaSyA_IYGtL1TJ_FZXiLP1gVwi6md_3t-6O74",
+  authDomain: "rahman-furniture-s.firebaseapp.com",
+  projectId: "rahman-furniture-s",
+  storageBucket: "rahman-furniture-s.firebasestorage.app",
+  messagingSenderId: "672632877567",
+  appId: "1:672632877567:web:30bb68d803ba114412f7ca",
+  measurementId: "G-R1Z5FJQ5CS"
+};
+const STEPS = [
+  ['pending','Waiting for approval'], ['approved','Confirmed'], ['production','In production'],
+  ['ready','Ready for delivery'], ['out','Out for delivery'], ['delivered','Delivered']
+];
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = n => '৳' + Math.round(Number(n) || 0).toLocaleString('en-IN');
+const when = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('en-GB', {day:'2-digit', month:'short', year:'numeric'}) + ' · ' + d.toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'}); };
+const token = new URLSearchParams(location.search).get('t') || '';
+let order = null;
+
+function render(){
+  const app = document.getElementById('app');
+  if (!token){ app.innerHTML = '<div class="card msg"><b>Open the link from your SMS or invoice.</b><div class="muted">The link contains your order code.</div></div>'; return; }
+  if (!order){ app.innerHTML = '<div class="card msg"><b>Order not found</b><div class="muted">Please check the link, or contact us on +880 1794-526688.</div></div>'; return; }
+  const idx = STEPS.findIndex(s => s[0] === order.status);
+  const isDelivered = order.status === 'delivered';
+  const driver = order.status === 'out' && order.driver ? order.driver : null;
+  app.innerHTML = `
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+        <div><div class="muted">Invoice ${esc(order.no)} · ${esc(order.date || '')}</div>
+             <h2 style="margin-top:4px">Hello, ${esc(order.customer)}</h2></div>
+        <span class="chip ${isDelivered ? 'done' : ''}">${esc(order.statusLabel || '')}</span>
+      </div>
+      <div class="steps">${STEPS.map((s,i)=>`
+        <div class="step ${i < idx ? 'done' : ''} ${i === idx ? 'now' : ''}"><span class="n">${i+1}</span>${s[1]}</div>`).join('')}
+      </div>
+    </div>
+    ${driver ? `<div class="card"><div class="driver">
+        <div><div class="muted">Your delivery is on the way with</div>
+             <div style="font-size:17px;font-weight:700;margin-top:4px">${esc(driver.name)}</div>
+             <div class="muted">${esc(driver.phone || 'Number not available')}</div></div>
+        ${driver.phone ? `<a class="call" href="tel:${esc(driver.phone.replace(/\s/g,''))}">Call driver</a>` : ''}
+      </div></div>` : ''}
+    <div class="card"><h2 style="font-size:18px">Your items</h2>
+      <table style="margin-top:8px"><thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Amount</th></tr></thead>
+        <tbody>${(order.items || []).map(x=>`<tr><td>${esc(x.name)}</td><td class="r">${x.qty}</td><td class="r num">${money(x.qty * x.rate)}</td></tr>`).join('')}</tbody></table>
+      <div class="kv">
+        <span>Total</span><span class="num">${money(order.total)}</span>
+        <span>Paid</span><span class="num">${money(order.paid)}</span>
+        <span>Due</span><span class="num ${order.due > 0 ? 'due' : ''}">${money(order.due)}</span>
+      </div>
+      <button class="btn" id="pdfBtn" style="margin-top:14px">Download invoice (PDF)</button>
+    </div>
+    ${(order.updates || []).length ? `<div class="card"><h2 style="font-size:18px">Updates</h2>
+      ${order.updates.slice().reverse().map(u=>`<div class="upd"><small>${esc(when(u.at))}</small><div>${esc(u.text)}</div></div>`).join('')}</div>` : ''}
+    <div class="muted" style="text-align:center;margin-top:10px">Last updated ${esc(when(order.updated))}</div>`;
+  document.getElementById('pdfBtn').onclick = makePdf;
+}
+
+function makePdf(){
+  if (!window.jspdf){ alert('PDF tool is loading. Please try again.'); return; }
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF('p', 'mm', 'a4');
+  let y = 18;
+  pdf.setFont('helvetica','bold'); pdf.setFontSize(16); pdf.text('RAHMAN FURNITURE', 14, y); y += 6;
+  pdf.setFont('helvetica','normal'); pdf.setFontSize(9);
+  pdf.text('Madaninagar Gol Chattar, Nurbag 2nd Goli, Siddhirganj, Narayanganj - 1430', 14, y); y += 4;
+  pdf.text('Phone: +880 1794-526688', 14, y);
+  pdf.setFontSize(11); pdf.setFont('helvetica','bold'); pdf.text('INVOICE  ' + order.no, 196, 18, {align:'right'});
+  pdf.setFont('helvetica','normal'); pdf.setFontSize(9); pdf.text('Date: ' + (order.date || ''), 196, 23, {align:'right'});
+  y = 36;
+  pdf.setDrawColor(200); pdf.line(14, y, 196, y); y += 7;
+  pdf.setFont('helvetica','bold'); pdf.text('Bill to', 14, y); y += 5;
+  pdf.setFont('helvetica','normal'); pdf.text(String(order.customer || ''), 14, y); y += 5;
+  pdf.text('Delivery time: ' + (order.delivery || '—'), 14, y); y += 8;
+  pdf.setFont('helvetica','bold');
+  pdf.text('Item', 14, y); pdf.text('Qty', 130, y, {align:'right'}); pdf.text('Rate', 165, y, {align:'right'}); pdf.text('Amount', 196, y, {align:'right'});
+  y += 2; pdf.line(14, y, 196, y); y += 5;
+  pdf.setFont('helvetica','normal');
+  (order.items || []).forEach(x=>{
+    pdf.text(String(x.name || ''), 14, y, {maxWidth:105});
+    pdf.text(String(x.qty), 130, y, {align:'right'});
+    pdf.text(money(x.rate).replace('৳','Tk '), 165, y, {align:'right'});
+    pdf.text(money(x.qty * x.rate).replace('৳','Tk '), 196, y, {align:'right'});
+    y += 7;
+  });
+  y += 2; pdf.line(120, y, 196, y); y += 6;
+  const row = (l, v, b)=>{ pdf.setFont('helvetica', b ? 'bold' : 'normal'); pdf.text(l, 120, y); pdf.text(String(v).replace('৳','Tk '), 196, y, {align:'right'}); y += 6; };
+  row('Discount', money(order.discount || 0));
+  row('Total', money(order.total), true);
+  row('Paid', money(order.paid));
+  row('Due', money(order.due), true);
+  y += 10;
+  pdf.setFont('helvetica','normal'); pdf.setFontSize(8);
+  pdf.text('Thank you for shopping with RAHMAN FURNITURE', 105, 285, {align:'center'});
+  pdf.save('invoice-' + order.no + '.pdf');
+}
+
+if (!token){ render(); }
+else {
+  firebase.initializeApp(FB_CONFIG);
+  const db = firebase.firestore();
+  db.collection('tracking').doc(token).onSnapshot(snap=>{
+    order = snap.exists ? snap.data() : null;
+    render();
+  }, err=>{
+    document.getElementById('app').innerHTML = '<div class="card msg"><b>Could not load your order</b><div class="muted">' + esc(err.code || err.message) + '</div></div>';
+  });
+}
+</script>
+</body>
+</html>
