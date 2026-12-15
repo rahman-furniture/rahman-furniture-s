@@ -148,7 +148,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp
 const money = n => '৳' + Math.round(Number(n) || 0).toLocaleString('en-IN');
 const when = iso => { const d = new Date(iso); return isNaN(d) ? (iso || '') : d.toLocaleDateString('en-GB', {day:'2-digit', month:'short', year:'numeric'}) + ' at ' + d.toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'}); };
 const token = new URLSearchParams(location.search).get('t') || '';
-let order = null, showAll = false, prevPct = 0;
+let order = null, showAll = false, prevPct = 0, db = null;
 const SHORT = ['Pending approval','Approved','In production','Ready for delivery','Out for delivery','Delivered'];
 const TRUCK = '<svg viewBox="0 0 120 60" xmlns="http://www.w3.org/2000/svg">'
   + '<rect x="2" y="6" width="66" height="36" rx="4" fill="#fff" stroke="#1C2333" stroke-width="2"/>'
@@ -305,6 +305,7 @@ function makePdf(){
   pdf.setFont('helvetica','normal'); pdf.setFontSize(9);
   pdf.text('Madaninagar Gol Chattar, Nurbag 2nd Goli, Siddhirganj, Narayanganj - 1430', 14, y); y += 4;
   pdf.text('Phone: +880 1794-526688', 14, y);
+  pdf.setFont('helvetica','bold'); pdf.setFontSize(9); pdf.text('CUSTOMER COPY', 196, 10, {align:'right'});
   pdf.setFontSize(11); pdf.setFont('helvetica','bold'); pdf.text('INVOICE  ' + order.no, 196, 18, {align:'right'});
   pdf.setFont('helvetica','normal'); pdf.setFontSize(9); pdf.text('Date: ' + (order.date || ''), 196, 23, {align:'right'});
   y = 36;
@@ -332,14 +333,28 @@ function makePdf(){
   row('Paid', money(order.paid));
   row('Due', money(order.due), true);
   pdf.setFont('helvetica','normal'); pdf.setFontSize(8);
+  const seal = order.status === 'delivered' ? ['DELIVERED', [63,115,85]]
+    : (order.status === 'cancelled' || order.status === 'rejected') ? ['CANCELLED', [176,74,50]] : null;
+  if (seal){
+    pdf.setDrawColor(seal[1][0], seal[1][1], seal[1][2]); pdf.setTextColor(seal[1][0], seal[1][1], seal[1][2]);
+    pdf.setLineWidth(1.2); pdf.circle(160, 238, 17, 'S');
+    pdf.setFont('helvetica','bold'); pdf.setFontSize(12); pdf.text(seal[0], 160, 236, {align:'center'});
+    pdf.setFontSize(8); pdf.text(new Date().toLocaleDateString('en-GB'), 160, 242, {align:'center'});
+    pdf.setTextColor(0,0,0); pdf.setDrawColor(0,0,0); pdf.setLineWidth(0.2);
+  }
+  pdf.setFont('helvetica','normal'); pdf.setFontSize(8);
   pdf.text('Thank you for shopping with RAHMAN FURNITURE', 105, 285, {align:'center'});
+  pdf.text('Customer copy downloaded by customer on ' + new Date().toLocaleString('en-GB'), 105, 290, {align:'center'});
   pdf.save('invoice-' + order.no + '.pdf');
+  if (db && token){
+    db.collection('tracking').doc(token).update({ downloads: firebase.firestore.FieldValue.increment(1), lastDownload: new Date().toISOString() }).catch(()=>{});
+  }
 }
 
 if (!token){ render(); }
 else {
   firebase.initializeApp(FB_CONFIG);
-  const db = firebase.firestore();
+  db = firebase.firestore();
   db.collection('tracking').doc(token).onSnapshot(snap=>{
     order = snap.exists ? snap.data() : null;
     render();

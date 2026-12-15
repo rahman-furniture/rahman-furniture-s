@@ -554,8 +554,8 @@ button,.btn,.it,.sec-h,.lnk,select,input{ touch-action:manipulation; }
         <div class="card">
           <div class="formgrid">
             <label class="field">Customer name<input id="fName"></label>
-            <label class="field">Phone (Bangladesh)<input id="fPhone"></label>
-            <label class="field">Alternative phone (optional)<input id="fAlt"></label>
+            <label class="field">Phone (Bangladesh)<input id="fPhone"><span class="hint" id="phoneCountry"></span></label>
+            <label class="field">Alternative phone (optional)<input id="fAlt"><span class="hint" id="altCountry"></span></label>
             <label class="field">District<span class="cb"><input id="fDist" autocomplete="off" placeholder="Type to search"><span class="cb-list"></span></span></label>
             <label class="field" style="grid-column:1/-1">Address<input id="fAddr"></label>
             <label class="field">Delivery time<input id="fTime" placeholder="e.g. 2-3 days"></label>
@@ -570,7 +570,7 @@ button,.btn,.it,.sec-h,.lnk,select,input{ touch-action:manipulation; }
             
             <label class="field" style="grid-column:1/-1">Note for delivery<input id="fNote"></label>
             <label class="field"><span style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="fFree" style="width:auto"> Free delivery inside Dhaka</span></label>
-            <label class="field">Guarantee line<input id="fGuar" placeholder="20 Years Guarantee · Wood frame"></label>
+            <label class="field"><span style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="fGuar" style="width:auto"> 20 Years Guarantee (print on invoice)</span></label>
           </div>
           <h3 style="margin-top:20px">Items</h3>
           <div id="fItems" style="margin-top:10px"></div>
@@ -1886,6 +1886,52 @@ function addFPhotos(e){
   const files = [...e.target.files].slice(0, room);
   Promise.all(files.map(shrinkImage)).then(arr=>{ arr.filter(Boolean).forEach(src=>fPhotos.push({ src, cap:'' })); e.target.value = ''; renderFPhotos(); });
 }
+/* ---------- country from a foreign phone number (+ or 00 prefix) ---------- */
+const DIAL = {'1':'USA / Canada','7':'Russia / Kazakhstan','20':'Egypt','27':'South Africa','30':'Greece','31':'Netherlands',
+ '32':'Belgium','33':'France','34':'Spain','36':'Hungary','39':'Italy','40':'Romania','41':'Switzerland','43':'Austria',
+ '44':'United Kingdom','45':'Denmark','46':'Sweden','47':'Norway','48':'Poland','49':'Germany','51':'Peru','52':'Mexico',
+ '54':'Argentina','55':'Brazil','60':'Malaysia','61':'Australia','62':'Indonesia','63':'Philippines','64':'New Zealand',
+ '65':'Singapore','66':'Thailand','81':'Japan','82':'South Korea','84':'Vietnam','86':'China','90':'Turkey','91':'India',
+ '92':'Pakistan','93':'Afghanistan','94':'Sri Lanka','95':'Myanmar','98':'Iran','212':'Morocco','234':'Nigeria',
+ '254':'Kenya','255':'Tanzania','351':'Portugal','353':'Ireland','358':'Finland','370':'Lithuania','371':'Latvia',
+ '372':'Estonia','373':'Moldova','375':'Belarus','380':'Ukraine','386':'Slovenia','387':'Bosnia and Herzegovina',
+ '420':'Czech Republic','421':'Slovakia','852':'Hong Kong','853':'Macau','855':'Cambodia','856':'Laos','880':'Bangladesh',
+ '960':'Maldives','961':'Lebanon','962':'Jordan','963':'Syria','964':'Iraq','965':'Kuwait','966':'Saudi Arabia',
+ '967':'Yemen','968':'Oman','971':'United Arab Emirates','972':'Israel','973':'Bahrain','974':'Qatar','975':'Bhutan',
+ '976':'Mongolia','977':'Nepal','992':'Tajikistan','993':'Turkmenistan','994':'Azerbaijan','995':'Georgia',
+ '996':'Kyrgyzstan','998':'Uzbekistan'};
+function countryOf(raw){
+  let s = String(raw || '').replace(/[\s\-().]/g, '');
+  if (s.startsWith('00')) s = '+' + s.slice(2);
+  if (!s.startsWith('+')) return '';
+  const d = s.slice(1).replace(/\D/g, '');
+  for (const len of [3, 2, 1]){ const name = DIAL[d.slice(0, len)]; if (name) return name; }
+  return '';
+}
+function updateCountryHints(){
+  const show = (inputId, hintId)=>{
+    const el = document.getElementById(hintId); if (!el) return;
+    const c = countryOf(document.getElementById(inputId) ? document.getElementById(inputId).value : '');
+    el.textContent = c ? 'Country: ' + c : '';
+  };
+  show('fPhone', 'phoneCountry'); show('fAlt', 'altCountry');
+}
+document.addEventListener('input', e=>{ if (e.target && (e.target.id === 'fPhone' || e.target.id === 'fAlt')) updateCountryHints(); });
+
+/* ---------- seal on the invoice: DELIVERED or CANCELLED, automatic from the status ---------- */
+function sealInfo(inv){
+  const st = inv.status;
+  if (st === 'delivered'){
+    const h = (inv.history || []).find(x => /^Delivered/.test(String(x.text || '')));
+    return { kind:'ok', word:'DELIVERED', date: h && h.at ? new Date(h.at) : new Date() };
+  }
+  if (st === 'cancelled' || st === 'rejected') return { kind:'cx', word:'CANCELLED', date: new Date() };
+  return null;
+}
+function sealHtml(inv){
+  const s = sealInfo(inv); if (!s) return '';
+  return `<div class="seal ${s.kind}"><div>${s.word}<small>${s.date.toLocaleDateString('en-GB')}</small></div></div>`;
+}
 function invoiceHTML(inv){
   const P = '#printArea .iv2';
   const logo = document.querySelector('.brand img') ? document.querySelector('.brand img').src : '';
@@ -1900,7 +1946,11 @@ function invoiceHTML(inv){
   if (inv.guar){ n++; const parts = inv.guar.split('·'); const gt = parts[0].trim(), gd = parts.slice(1).join('·').trim();
     rows.push(`<tr><td>${n}.</td><td><b>${esc(gt)}</b>${gd ? ` <span class="ds">· ${esc(gd)}</span>` : ''}</td><td class="c">—</td><td class="r">—</td><td class="r">—</td></tr>`); }
   const css = `
-    ${P}{font-family:"Plus Jakarta Sans",Arial,sans-serif;color:#111;font-size:11px}
+    ${P}{position:relative;font-family:"Plus Jakarta Sans",Arial,sans-serif;color:#111;font-size:11px}
+    ${P} .seal{position:absolute;right:16mm;bottom:50mm;width:38mm;height:38mm;border:3px solid;border-radius:50%;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:800;font-size:13px;letter-spacing:.08em;transform:rotate(-14deg);opacity:.88;pointer-events:none}
+    ${P} .seal small{display:block;font-size:9px;letter-spacing:.02em;font-weight:600;margin-top:3px}
+    ${P} .seal.ok{color:#3F7355;border-color:#3F7355}
+    ${P} .seal.cx{color:#B04A32;border-color:#B04A32}
     ${P} table{width:100%;border-collapse:collapse}
     ${P} .top{display:grid;grid-template-columns:1fr 170px 96px;gap:10px;align-items:start}
     ${P} .co{display:flex;gap:12px;align-items:center}
@@ -1947,6 +1997,7 @@ function invoiceHTML(inv){
     ${P} .foot{display:flex;justify-content:space-between;border-top:1px solid #ddd;margin-top:12px;padding-top:6px;font-size:9px;color:#555}`;
   return `<style>${css}</style>
   <div class="iv2">
+    ${sealHtml(inv)}
     <div class="top">
       <div class="co">${logo ? `<img src="${logo}" alt="">` : ''}<div><h1>RAHMAN FURNITURE</h1><div class="addr">Madaninagar Gol Chattar, Nurbag 2nd Goli, Siddhirganj, Narayanganj - 1430<br>Phone: +880 1794-526688</div></div></div>
       <div class="inv"><div class="hd">INVOICE</div>
@@ -2150,6 +2201,7 @@ function initFirebase(){
     cloudBanner(inPreview
       ? 'This preview cannot reach Firebase. Open the app at https://rahman-furniture-s.web.app'
       : 'Firebase did not load. Check the internet connection and reload the page.');
+    if (inPreview) bootApp();
     return;
   }
   if (!firebase.apps.length) firebase.initializeApp(FB_CONFIG);
@@ -2617,6 +2669,7 @@ function renderForm(no){
   $('#fName').value = inv ? inv.customer : '';
   $('#fPhone').value = inv ? inv.phone : '';
   $('#fAlt').value = inv ? (inv.alt||'') : '';
+  updateCountryHints();
   $('#fDist').value = inv ? (inv.dist||'') : '';
   $('#fAddr').value = inv ? (inv.addr||'') : '';
   $('#fTime').value = inv ? (inv.time||'') : '';
@@ -2624,7 +2677,7 @@ function renderForm(no){
   $('#fDisc').value = inv ? (inv.discount||0) : 0;
   $('#fNote').value = inv ? (inv.note||'') : '';
   $('#fFree').checked = inv ? !!inv.free : false;
-  $('#fGuar').value = inv ? (inv.guar||'') : '';
+  $('#fGuar').checked = inv ? !!inv.guar : false;
   fPhotos = inv ? (inv.photos||[]).map(x=>({ src:x.src, cap:x.cap||'' })) : [];
   renderFPhotos();
   $('#fPhotoIn').onchange = addFPhotos;
@@ -2676,7 +2729,7 @@ function saveInvoice(inv){
   const data = {
     customer:name, phone:$('#fPhone').value.trim(), alt:$('#fAlt').value.trim(),
     dist:$('#fDist').value.trim(), addr:$('#fAddr').value.trim(), time:$('#fTime').value.trim(),
-    items, total, paid, due: total - paid, discount: +$('#fDisc').value||0, note: $('#fNote').value.trim(), ps: $('#fPs').value.trim(), po: $('#fPo').value.trim(), nid: $('#fNid').value.trim(), pay: $('#fPay').value, free: $('#fFree').checked, guar: $('#fGuar').value.trim(), photos: fPhotos.map(x=>({ src:x.src, cap:x.cap||'' })), auth: $('#fAuth').value.trim()
+    items, total, paid, due: total - paid, discount: +$('#fDisc').value||0, note: $('#fNote').value.trim(), ps: $('#fPs').value.trim(), po: $('#fPo').value.trim(), nid: $('#fNid').value.trim(), pay: $('#fPay').value, free: $('#fFree').checked, guar: $('#fGuar').checked ? '20 Years Guarantee' : '', photos: fPhotos.map(x=>({ src:x.src, cap:x.cap||'' })), auth: $('#fAuth').value.trim()
   };
   let target;
   if (inv){
