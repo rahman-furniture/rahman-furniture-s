@@ -12,48 +12,99 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
-  :root{ --ink:#1C2333; --paper:#F6F3EC; --walnut:#A87C3D; --sage:#3F7355; --rust:#B04A32; --line:#E5E0D6; }
+  :root{ --ink:#1C2333; --paper:#F6F3EC; --walnut:#A87C3D; --sage:#3F7355; --rust:#B04A32; --line:#E5E0D6; --muted:#6B7280;
+         --walnut-soft:rgba(168,124,61,.14); --sage-soft:rgba(63,115,85,.14); }
   *{ box-sizing:border-box; }
   body{ margin:0; background:var(--paper); color:var(--ink); font-family:"Plus Jakarta Sans",Arial,sans-serif; font-size:15px; }
-  .wrap{ max-width:640px; margin:0 auto; padding:24px 16px 48px; }
-  h1,h2{ font-family:"Playfair Display",Georgia,serif; margin:0; }
-  .brand{ display:flex; align-items:center; gap:12px; margin-bottom:18px; }
-  .brand b{ font-family:"Playfair Display",serif; font-size:20px; }
-  .brand small{ display:block; color:#6B7280; font-size:12px; }
-  .card{ background:#fff; border:1px solid var(--line); border-radius:12px; padding:18px; margin-bottom:14px; }
-  .muted{ color:#6B7280; font-size:13px; }
-  .chip{ display:inline-block; padding:4px 12px; border-radius:20px; font-size:13px; font-weight:600; background:rgba(168,124,61,.14); color:var(--walnut); }
-  .chip.done{ background:rgba(63,115,85,.15); color:var(--sage); }
-  .steps{ margin-top:14px; display:grid; gap:8px; }
-  .step{ display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:9px; color:#9CA3AF; }
-  .step .n{ width:24px; height:24px; border-radius:50%; border:1px solid var(--line); display:grid; place-items:center; font-size:12px; }
-  .step.done{ color:var(--sage); } .step.done .n{ border-color:var(--sage); }
-  .step.now{ background:rgba(168,124,61,.12); color:var(--walnut); font-weight:600; } .step.now .n{ background:var(--walnut); border-color:var(--walnut); color:#fff; }
-  table{ width:100%; border-collapse:collapse; font-size:14px; }
-  th{ text-align:left; color:#6B7280; font-size:12px; font-weight:600; padding:8px 4px; border-bottom:1px solid var(--line); }
-  td{ padding:9px 4px; border-bottom:1px solid var(--line); }
-  .r{ text-align:right; } .num{ font-variant-numeric:tabular-nums; }
-  .kv{ display:grid; grid-template-columns:1fr auto; gap:6px 12px; margin-top:10px; font-size:14px; }
-  .due{ color:var(--rust); font-weight:700; }
-  .driver{ display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
-  .call{ display:inline-block; background:var(--sage); color:#fff; padding:10px 16px; border-radius:10px; text-decoration:none; font-weight:600; }
-  .btn{ display:inline-block; background:var(--walnut); color:#fff; border:0; padding:12px 18px; border-radius:10px; font:inherit; font-weight:700; cursor:pointer; width:100%; }
-  .btn:disabled{ opacity:.6; cursor:default; }
-  .upd{ border-left:2px solid var(--walnut); padding:4px 0 10px 12px; margin-top:8px; }
-  .upd small{ color:#6B7280; }
+  .top{ position:sticky; top:0; z-index:5; background:#fff; border-bottom:1px solid var(--line); }
+  .top-in{ max-width:640px; margin:0 auto; padding:14px 16px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  .top h1{ font-family:"Playfair Display",Georgia,serif; font-size:21px; margin:0; }
+  .top small{ display:block; color:var(--muted); font-size:12px; margin-top:2px; }
+  .copy{ display:inline-flex; align-items:center; gap:6px; background:var(--sage-soft); color:var(--sage); border:0; padding:9px 14px; border-radius:12px; font:inherit; font-weight:700; font-size:14px; cursor:pointer; }
+  .wrap{ max-width:640px; margin:0 auto; padding:16px 16px 110px; }
+  .card{ background:#fff; border:1px solid var(--line); border-radius:18px; padding:18px; margin-bottom:6px; }
+  .sec{ display:flex; justify-content:space-between; align-items:center; margin:18px 4px 8px; font-size:12.5px; font-weight:700; letter-spacing:.12em; color:#8B93A1; text-transform:uppercase; }
+  .sec a, .sec button{ color:var(--sage); text-transform:none; letter-spacing:0; font-size:14px; font-weight:700; text-decoration:none; background:none; border:0; font-family:inherit; cursor:pointer; padding:0; }
+  .muted{ color:var(--muted); font-size:13px; }
+  .row{ display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
+  .chip{ display:inline-block; padding:5px 14px; border-radius:20px; font-size:14px; font-weight:700; background:#FBEFD2; color:#8A5A12; border:1px solid #F2DFA6; }
+  .chip.done{ background:var(--sage-soft); color:var(--sage); border-color:rgba(63,115,85,.25); }
+  .big{ font-size:30px; font-weight:700; line-height:1.1; }
+  .big.due{ color:var(--rust); } .big.ok{ color:var(--sage); }
+  .right{ text-align:right; }
+  .codebox{ display:flex; justify-content:space-between; align-items:center; gap:10px; background:#F6F4EF; border-radius:12px; padding:12px 14px; margin-top:14px; }
+  .codebox span:first-child{ color:var(--muted); font-size:14px; }
+  .code{ font-family:ui-monospace,Menlo,Consolas,monospace; font-weight:700; font-size:14px; letter-spacing:.02em; word-break:break-all; text-align:right; }
+  .ibtn{ background:none; border:0; color:var(--sage); cursor:pointer; padding:2px; display:inline-grid; place-items:center; flex:none; }
+  .two{ display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:14px; }
+  .two .k{ color:var(--muted); font-size:13px; } .two .v{ font-weight:600; font-size:14.5px; margin-top:2px; }
+  .mini{ display:flex; gap:16px; margin-top:12px; font-size:13px; color:var(--muted); flex-wrap:wrap; }
+  .mini b{ color:var(--ink); }
+  .who{ display:flex; align-items:center; gap:14px; padding-bottom:14px; border-bottom:1px solid var(--line); }
+  .av{ width:54px; height:54px; border-radius:50%; background:var(--sage-soft); color:var(--sage); display:grid; place-items:center; font-weight:700; font-size:18px; flex:none; }
+  .who h3{ margin:0; font-size:19px; }
+  .line{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:14px 0 0; }
+  .line .t{ display:flex; align-items:center; gap:10px; font-size:16px; font-weight:500; word-break:break-word; }
+  .addr{ margin-top:14px; background:#F6F4EF; border-radius:14px; padding:14px; }
+  .addr .t{ display:flex; gap:10px; align-items:flex-start; font-size:15.5px; font-weight:500; }
+  .addr .sub{ margin:4px 0 0 30px; }
+  .addr .acts{ display:flex; gap:8px; margin:12px 0 0 30px; flex-wrap:wrap; }
+  .pill{ display:inline-flex; align-items:center; gap:6px; background:var(--sage); color:#fff; padding:9px 14px; border-radius:20px; font:inherit; font-size:14px; font-weight:700; text-decoration:none; border:0; cursor:pointer; }
+  .pill.alt{ background:var(--sage-soft); color:var(--sage); }
+  .pill.wa2{ background:#25A55F; }
+  .numrow{ padding-top:14px; }
+  .numrow .t{ display:flex; align-items:center; gap:10px; font-size:17px; font-weight:600; }
+  .numrow .acts{ display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+  .inner{ background:#F6F4EF; border-radius:14px; padding:14px; }
+  .items{ margin:0; padding:0; list-style:none; }
+  .items li{ display:flex; justify-content:space-between; gap:10px; padding:8px 0; border-bottom:1px solid var(--line); font-weight:600; }
+  .items li:last-child{ border-bottom:0; }
+  .items li span:last-child{ color:var(--muted); font-weight:500; white-space:nowrap; }
+  .btn{ display:flex; align-items:center; justify-content:center; gap:8px; background:var(--walnut); color:#fff; border:0; padding:13px 18px; border-radius:12px; font:inherit; font-weight:700; cursor:pointer; width:100%; margin-top:14px; }
+  .tl{ position:relative; }
+  .node{ display:grid; grid-template-columns:34px 1fr auto; gap:0 14px; position:relative; align-items:center; padding-bottom:18px; }
+  .node:last-child{ padding-bottom:0; }
+  .node .dot{ width:34px; height:34px; border-radius:50%; display:grid; place-items:center; border:2px solid var(--line); background:#fff; color:#fff; position:relative; z-index:1; }
+  .node:not(:last-child)::before{ content:""; position:absolute; left:16px; top:34px; bottom:0; width:2px; background:var(--line); }
+  .node.done .dot{ background:var(--sage); border-color:var(--sage); }
+  .node.done:not(:last-child)::before{ background:var(--sage); }
+  .node.now .dot{ border-color:var(--sage); } .node.now .dot i{ width:12px; height:12px; border-radius:50%; background:var(--sage); }
+  .node .lb{ font-size:11.5px; font-weight:700; letter-spacing:.1em; color:var(--sage); text-transform:uppercase; }
+  .node .nm{ font-size:17px; font-weight:700; }
+  .node .ph{ width:40px; height:40px; border-radius:50%; background:var(--sage-soft); display:grid; place-items:center; color:var(--sage); text-decoration:none; }
+  .hist{ display:grid; gap:0; }
+  .h{ display:grid; grid-template-columns:34px 1fr; gap:14px; position:relative; padding-bottom:18px; }
+  .h:last-child{ padding-bottom:0; }
+  .h:not(:last-child)::before{ content:""; position:absolute; left:16px; top:34px; bottom:0; width:2px; background:var(--line); }
+  .h .ic{ width:34px; height:34px; border-radius:50%; display:grid; place-items:center; background:#F1EFEA; position:relative; z-index:1; }
+  .h .ic i{ width:9px; height:9px; border-radius:50%; background:#9CA3AF; }
+  .h.first .ic{ background:var(--sage); }
+  .h .tx{ font-size:16px; font-weight:600; line-height:1.35; } .h .tm{ color:var(--muted); font-size:13px; margin-top:3px; }
+  .more{ display:block; width:100%; text-align:center; background:none; border:0; border-top:1px solid var(--line); margin-top:16px; padding-top:14px; color:var(--sage); font:inherit; font-weight:700; cursor:pointer; }
   .msg{ text-align:center; padding:40px 10px; }
+  .bar{ position:fixed; left:0; right:0; bottom:0; background:#fff; border-top:1px solid var(--line); z-index:6; }
+  .bar-in{ max-width:640px; margin:0 auto; padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px)); display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .bar a{ display:flex; align-items:center; justify-content:center; gap:8px; padding:12px 8px; border-radius:12px; color:#fff; text-decoration:none; font-weight:700; font-size:14px; }
+  .wa{ background:#25A55F; } .fb{ background:#1877F2; }
+  .toast{ position:fixed; left:50%; bottom:84px; transform:translateX(-50%); background:var(--ink); color:#fff; padding:8px 16px; border-radius:20px; font-size:13px; opacity:0; transition:.2s; pointer-events:none; z-index:9; }
+  .toast.on{ opacity:1; }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <div class="brand">
-    <div>
-      <b>RAHMAN FURNITURE</b>
-      <small>Madaninagar Gol Chattar, Nurbag 2nd Goli, Siddhirganj, Narayanganj · +880 1794-526688</small>
-    </div>
-  </div>
-  <div id="app"><div class="card msg"><div class="muted">Loading your order…</div></div></div>
-</div>
+<div class="top"><div class="top-in" id="top">
+  <div><h1>RAHMAN FURNITURE</h1><small>Order tracking</small></div>
+</div></div>
+<div class="wrap"><div id="app"><div class="card msg"><div class="muted">Loading your order…</div></div></div></div>
+
+<div class="bar"><div class="bar-in">
+  <a class="wa" href="https://wa.me/8801794526688" target="_blank" rel="noopener">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.1 14c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.2-4.600-4.100-4.700-4.300-.1-.2-1.100-1.500-1.100-2.800 0-1.300.7-1.900.9-2.200.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .5l-.4.6c-.1.2-.3.3-.1.600.2.300.8 1.300 1.800 2.100 1.200 1 2.200 1.300 2.500 1.500.3.100.5.100.6-.1l.9-1.100c.2-.3.400-.2.700-.1l1.900.9c.3.100.5.200.5.300.1.200.1.800-.1 1.400z"/></svg>
+    Call Owner</a>
+  <a class="fb" href="https://www.facebook.com/rahman.furniture123/" target="_blank" rel="noopener">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M22 12a10 10 0 1 0-11.6 9.9v-7H7.900V12h2.500V9.800c0-2.500 1.500-3.900 3.800-3.900 1.100 0 2.200.2 2.200.2v2.500h-1.300c-1.200 0-1.600.8-1.600 1.600V12h2.800l-.4 2.900h-2.300v7A10 10 0 0 0 22 12z"/></svg>
+    Facebook</a>
+</div></div>
+<div class="toast" id="toast">Copied</div>
 
 <script>
 const FB_CONFIG = {
@@ -71,48 +122,137 @@ const STEPS = [
 ];
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money = n => '৳' + Math.round(Number(n) || 0).toLocaleString('en-IN');
-const when = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('en-GB', {day:'2-digit', month:'short', year:'numeric'}) + ' · ' + d.toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'}); };
+const when = iso => { const d = new Date(iso); return isNaN(d) ? (iso || '') : d.toLocaleDateString('en-GB', {day:'2-digit', month:'short', year:'numeric'}) + ' at ' + d.toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'}); };
 const token = new URLSearchParams(location.search).get('t') || '';
-let order = null;
+let order = null, showAll = false;
+
+const I = {
+  wa:'<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.1 14c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.2-4.600-4.100-4.700-4.300-.1-.2-1.100-1.500-1.100-2.800 0-1.300.7-1.900.9-2.200.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .5l-.4.6c-.1.2-.3.3-.1.600.2.300.8 1.300 1.800 2.100 1.200 1 2.200 1.300 2.500 1.500.3.100.5.100.6-.1l.9-1.100c.2-.3.400-.2.700-.1l1.900.9c.3.100.5.200.5.300.1.200.1.800-.1 1.400z"/></svg>',
+  copy:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>',
+  phone:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.800 19.800 0 0 1-8.600-3.100 19.500 19.500 0 0 1-6-6A19.800 19.800 0 0 1 2.100 4.200 2 2 0 0 1 4.100 2h3a2 2 0 0 1 2 1.700c.1 1 .4 1.900.7 2.800a2 2 0 0 1-.5 2.100L8.100 9.900a16 16 0 0 0 6 6l1.300-1.300a2 2 0 0 1 2.100-.4c.9.300 1.800.600 2.800.700a2 2 0 0 1 1.700 2z"/></svg>',
+  pin:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3F7355" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/></svg>',
+  nav:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>',
+  dl:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+  check:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
+  box:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>',
+  bld:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 7h1M14 7h1M9 11h1M14 11h1M9 15h1M14 15h1"/></svg>'
+};
+
+function toast(t){ const e = document.getElementById('toast'); e.textContent = t; e.classList.add('on'); setTimeout(()=>e.classList.remove('on'), 1400); }
+function copyText(t){
+  const done = ()=>toast('Copied');
+  if (navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(t).then(done, done); }
+  else { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); try{ document.execCommand('copy'); }catch(e){} a.remove(); done(); }
+}
+window.cp = copyText;
+
+function history(){
+  let list = (order.updates || []).slice().reverse().map(u => ({ text:u.text, at:u.at }));
+  if (!list.length){
+    if (order.approvedAt) list.push({ text:'Order has been approved', at:order.approvedAt });
+    if (order.createdAt) list.push({ text:'Order has been created', at:order.createdAt });
+  }
+  return list;
+}
 
 function render(){
-  const app = document.getElementById('app');
+  const app = document.getElementById('app'), top = document.getElementById('top');
   if (!token){ app.innerHTML = '<div class="card msg"><b>Open the link from your SMS or invoice.</b><div class="muted">The link contains your order code.</div></div>'; return; }
   if (!order){ app.innerHTML = '<div class="card msg"><b>Order not found</b><div class="muted">Please check the link, or contact us on +880 1794-526688.</div></div>'; return; }
+
   const idx = STEPS.findIndex(s => s[0] === order.status);
   const isDelivered = order.status === 'delivered';
-  const driver = order.status === 'out' && order.driver ? order.driver : null;
+  const driver = order.driver || null;
+  const due = Number(order.due) || 0;
+  const code = order.trackingCode || token;
+  const created = order.createdAt || order.date || '';
+  const approved = order.approvedAt || (idx >= 1 ? order.updated : '');
+  const hub = order.hub || order.branch || 'Siddhirganj, Narayanganj';
+  const addr = order.address || '';
+  const invAddr = order.invoiceAddress || '';
+  const phone = order.phone || '';
+  const digits = String(phone).replace(/\D/g, '');
+  const waNum = digits.startsWith('880') ? digits : (digits.startsWith('0') ? '880' + digits.slice(1) : digits);
+  const mapUrl = order.mapLink || (addr ? 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(addr) : '');
+  const initials = String(order.customer || '?').trim().split(/\s+/).slice(0,2).map(w => w[0]).join('').toUpperCase();
+  const lot = (order.items || []).reduce((s,x)=> s + (Number(x.qty) || 0), 0);
+  const hist = history();
+  const shown = showAll ? hist : hist.slice(0, 4);
+
+  top.innerHTML = `<div><h1>Invoice ${esc(order.no)}</h1><small>Rahman Furniture</small></div>
+    <button class="copy" onclick="cp('${esc(order.no)}')">${I.copy} Copy</button>`;
+
+  const approvedDone = idx >= 1, riderDone = idx >= 4;
   app.innerHTML = `
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
-        <div><div class="muted">Invoice ${esc(order.no)} · ${esc(order.date || '')}</div>
-             <h2 style="margin-top:4px">Hello, ${esc(order.customer)}</h2></div>
-        <span class="chip ${isDelivered ? 'done' : ''}">${esc(order.statusLabel || '')}</span>
-      </div>
-      <div class="steps">${STEPS.map((s,i)=>`
-        <div class="step ${i < idx ? 'done' : ''} ${i === idx ? 'now' : ''}"><span class="n">${i+1}</span>${s[1]}</div>`).join('')}
-      </div>
+  <div class="card">
+    <div class="row">
+      <div><span class="chip ${isDelivered ? 'done' : ''}">${esc(order.statusLabel || (STEPS[idx] ? STEPS[idx][1] : 'Pending'))}</span>
+        <div class="muted" style="margin-top:8px">${esc(STEPS[idx] ? STEPS[idx][1] : '')}</div></div>
+      <div class="right"><div class="muted">${due > 0 ? 'Due bill' : 'Payment'}</div>
+        <div class="big ${due > 0 ? 'due' : 'ok'}">${due > 0 ? money(due) : 'Paid'}</div>
+        <div class="muted" style="margin-top:2px">Total ${money(order.total)} · Paid ${money(order.paid)}</div></div>
     </div>
-    ${driver ? `<div class="card"><div class="driver">
-        <div><div class="muted">Your delivery is on the way with</div>
-             <div style="font-size:17px;font-weight:700;margin-top:4px">${esc(driver.name)}</div>
-             <div class="muted">${esc(driver.phone || 'Number not available')}</div></div>
-        ${driver.phone ? `<a class="call" href="tel:${esc(driver.phone.replace(/\s/g,''))}">Call driver</a>` : ''}
+    <div class="codebox"><span>Tracking</span>
+      <span style="display:flex;align-items:center;gap:8px"><span class="code">${esc(code)}</span>
+      <button class="ibtn" onclick="cp('${esc(code)}')" aria-label="Copy tracking code">${I.copy}</button></span></div>
+    <div class="two">
+      <div><div class="k">Created</div><div class="v">${esc(when(created) || '—')}</div></div>
+      <div><div class="k">Approved</div><div class="v">${esc(approved ? when(approved) : 'Waiting')}</div></div>
+    </div>
+  </div>
+
+  <div class="sec"><span>Customer</span></div>
+  <div class="card">
+    <div class="who"><div class="av">${esc(initials)}</div><h3>${esc(order.customer)}</h3></div>
+    ${phone ? `<div class="numrow"><div class="line" style="padding:0"><span class="t"><span style="color:#9CA3AF">${I.phone}</span>${esc(phone)}</span>
+      <button class="ibtn" onclick="cp('${esc(phone)}')" aria-label="Copy number">${I.copy}</button></div>
+      <div class="acts">
+        <a class="pill" href="tel:${esc(digits)}">${I.phone} Call</a>
+        <a class="pill wa2" href="https://wa.me/${esc(waNum)}" target="_blank" rel="noopener">${I.wa} WhatsApp</a>
       </div></div>` : ''}
-    <div class="card"><h2 style="font-size:18px">Your items</h2>
-      <table style="margin-top:8px"><thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Amount</th></tr></thead>
-        <tbody>${(order.items || []).map(x=>`<tr><td>${esc(x.name)}</td><td class="r">${x.qty}</td><td class="r num">${money(x.qty * x.rate)}</td></tr>`).join('')}</tbody></table>
-      <div class="kv">
-        <span>Total</span><span class="num">${money(order.total)}</span>
-        <span>Paid</span><span class="num">${money(order.paid)}</span>
-        <span>Due</span><span class="num ${order.due > 0 ? 'due' : ''}">${money(order.due)}</span>
-      </div>
-      <button class="btn" id="pdfBtn" style="margin-top:14px">Download invoice (PDF)</button>
+    <div class="addr">
+      <div class="t">${I.pin}<div>${esc(addr || 'Address not available')}</div></div>
+      ${invAddr ? `<div class="sub muted">Invoice address: ${esc(invAddr)}</div>` : ''}
+      ${addr ? `<div class="acts"><a class="pill" href="${esc(mapUrl)}" target="_blank" rel="noopener">${I.nav} Get directions</a>
+        <button class="pill alt" onclick="cp(${esc(JSON.stringify(addr)).replace(/&quot;/g,'&quot;')})">${I.copy} Copy address</button></div>` : ''}
     </div>
-    ${(order.updates || []).length ? `<div class="card"><h2 style="font-size:18px">Updates</h2>
-      ${order.updates.slice().reverse().map(u=>`<div class="upd"><small>${esc(when(u.at))}</small><div>${esc(u.text)}</div></div>`).join('')}</div>` : ''}
-    <div class="muted" style="text-align:center;margin-top:10px">Last updated ${esc(when(order.updated))}</div>`;
+  </div>
+
+  <div class="sec"><span>Parcel</span></div>
+  <div class="card">
+    <div class="inner">
+      <ul class="items">${(order.items || []).map(x=>`<li><span>${esc(x.name)}</span><span>× ${esc(x.qty)}</span></li>`).join('')}</ul>
+    </div>
+    <div class="two">
+      <div><div class="k">Invoice no.</div><div class="v">${esc(order.no)}</div></div>
+      <div><div class="k">Total lot</div><div class="v">${lot}</div></div>
+    </div>
+    <button class="btn" id="pdfBtn">${I.dl} Download invoice (PDF)</button>
+  </div>
+
+  <div class="sec"><span>Delivery</span></div>
+  <div class="card"><div class="tl">
+    <div class="node done"><span class="dot">${I.box}</span>
+      <div><div class="lb">Order hub</div><div class="nm">${esc(hub)}</div></div><span></span></div>
+    <div class="node ${approvedDone ? 'done' : 'now'}"><span class="dot">${approvedDone ? I.check : '<i></i>'}</span>
+      <div><div class="lb">Approved</div><div class="nm">${approvedDone ? 'Confirmed' : 'Waiting for approval'}</div></div><span></span></div>
+    <div class="node ${riderDone ? 'done' : (idx >= 2 ? 'now' : '')}"><span class="dot">${riderDone ? I.check : (idx >= 2 ? '<i></i>' : '')}</span>
+      <div><div class="lb">Rider</div><div class="nm">${driver ? esc(driver.name) : 'Unassigned'}</div>
+        ${driver && driver.phone ? `<div class="muted">${esc(driver.phone)}</div>` : ''}</div>
+      ${driver && driver.phone ? `<a class="ph" href="tel:${esc(driver.phone.replace(/\s/g,''))}" aria-label="Call rider">${I.phone}</a>` : '<span></span>'}</div>
+  </div></div>
+
+  ${hist.length ? `<div class="sec"><span>Tracking history</span></div>
+  <div class="card"><div class="hist">
+    ${shown.map((u,i)=>`<div class="h ${i === 0 ? 'first' : ''}"><span class="ic">${i === 0 ? I.bld : '<i></i>'}</span>
+      <div><div class="tx">${esc(u.text)}</div><div class="tm">${esc(when(u.at))}</div></div></div>`).join('')}
+    </div>
+    ${hist.length > 4 ? `<button class="more" id="moreBtn">${showAll ? 'Show less ▴' : 'Show more ▾'}</button>` : ''}
+  </div>` : ''}
+  <div class="muted" style="text-align:center;margin-top:12px">Last updated ${esc(when(order.updated))}</div>`;
+
   document.getElementById('pdfBtn').onclick = makePdf;
+  const mb = document.getElementById('moreBtn'); if (mb) mb.onclick = ()=>{ showAll = !showAll; render(); };
 }
 
 function makePdf(){
@@ -130,7 +270,9 @@ function makePdf(){
   pdf.setDrawColor(200); pdf.line(14, y, 196, y); y += 7;
   pdf.setFont('helvetica','bold'); pdf.text('Bill to', 14, y); y += 5;
   pdf.setFont('helvetica','normal'); pdf.text(String(order.customer || ''), 14, y); y += 5;
-  pdf.text('Delivery time: ' + (order.delivery || '—'), 14, y); y += 8;
+  if (order.phone){ pdf.text(String(order.phone), 14, y); y += 5; }
+  if (order.invoiceAddress){ pdf.text(String(order.invoiceAddress), 14, y, {maxWidth:120}); y += 5; }
+  pdf.text('Delivery time: ' + (order.delivery || '-'), 14, y); y += 8;
   pdf.setFont('helvetica','bold');
   pdf.text('Item', 14, y); pdf.text('Qty', 130, y, {align:'right'}); pdf.text('Rate', 165, y, {align:'right'}); pdf.text('Amount', 196, y, {align:'right'});
   y += 2; pdf.line(14, y, 196, y); y += 5;
@@ -148,7 +290,6 @@ function makePdf(){
   row('Total', money(order.total), true);
   row('Paid', money(order.paid));
   row('Due', money(order.due), true);
-  y += 10;
   pdf.setFont('helvetica','normal'); pdf.setFontSize(8);
   pdf.text('Thank you for shopping with RAHMAN FURNITURE', 105, 285, {align:'center'});
   pdf.save('invoice-' + order.no + '.pdf');
