@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Delivery · Rahman Furniture</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+  :root{ --ink:#1C2333; --walnut:#A87C3D; --sage:#3F7355; --rust:#B04A32; --line:#E5E0D6; --muted:#6B7280; }
+  *{ box-sizing:border-box; }
+  body{ margin:0; min-height:100vh; font-family:"Plus Jakarta Sans",Arial,sans-serif; color:var(--ink);
+    background:radial-gradient(900px 500px at 100% -10%, rgba(168,124,61,.14), transparent 60%), linear-gradient(160deg,#F6F3EC,#EFEAE0); }
+  h1,h2{ font-family:"Playfair Display",Georgia,serif; margin:0; }
+  .wrap{ max-width:640px; margin:0 auto; padding:18px 14px 60px; }
+  .brand{ text-align:center; padding:8px 0 16px; }
+  .brand b{ font-family:"Playfair Display",serif; font-size:20px; letter-spacing:.02em; }
+  .brand small{ display:block; color:var(--muted); font-size:12px; margin-top:2px; }
+  .card{ background:#fff; border:1px solid rgba(229,224,214,.9); border-radius:18px; padding:16px; margin-bottom:14px; box-shadow:0 10px 30px rgba(28,35,51,.06); }
+  .run-h{ display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+  .run-h h2{ font-size:20px; }
+  .muted{ color:var(--muted); font-size:13px; }
+  .chip{ display:inline-block; padding:4px 11px; border-radius:999px; font-size:12px; font-weight:700; }
+  .c-locked{ background:#EEE; color:#666; } .c-unlocked{ background:rgba(168,124,61,.15); color:#8A6428; }
+  .c-arrived,.c-collect_req{ background:rgba(63,115,85,.14); color:var(--sage); } .c-pending_otp{ background:rgba(168,124,61,.2); color:#8A6428; }
+  .c-delivered{ background:rgba(63,115,85,.2); color:var(--sage); } .c-problem{ background:rgba(176,74,50,.15); color:var(--rust); }
+  .stop{ border-top:1px solid var(--line); padding:14px 0; }
+  .stop:first-of-type{ border-top:0; }
+  .stop.active{ background:linear-gradient(90deg, rgba(168,124,61,.07), transparent); border-radius:14px; padding:14px 12px; }
+  .sno{ display:inline-grid; place-items:center; width:26px; height:26px; border-radius:50%; background:var(--ink); color:#fff; font-size:12px; font-weight:700; margin-right:8px; }
+  .due{ font-size:22px; font-weight:800; }
+  .row{ display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; align-items:center; }
+  .btn{ display:inline-block; border:0; border-radius:12px; padding:12px 16px; font:inherit; font-weight:700; cursor:pointer; color:#fff; background:var(--ink); text-decoration:none; text-align:center; }
+  .btn.walnut{ background:linear-gradient(135deg,#1C2333,#A87C3D); }
+  .btn.sage{ background:var(--sage); }
+  .btn.ghost{ background:#fff; color:var(--ink); border:1px solid var(--line); }
+  input{ width:100%; padding:13px 14px; border:1px solid var(--line); border-radius:12px; font:inherit; font-size:16px; background:#FBFAF6; }
+  input:focus{ outline:none; border-color:var(--walnut); box-shadow:0 0 0 4px rgba(168,124,61,.16); }
+  .grid{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px; }
+  .lbl{ font-size:12px; color:var(--muted); margin:0 0 5px 3px; }
+  .empty{ text-align:center; color:var(--muted); padding:34px 12px; }
+  .toast{ position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:var(--ink); color:#fff; padding:11px 18px; border-radius:12px; font-size:14px; display:none; z-index:50; max-width:90vw; text-align:center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand"><b>RAHMAN FURNITURE</b><small>Delivery</small></div>
+  <div id="head"></div>
+  <div id="runs"><div class="card empty">Loading…</div></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const FB_CONFIG = {
+  apiKey: "AIzaSyA_IYGtL1TJ_FZXiLP1gVwi6md_3t-6O74",
+  authDomain: "rahman-furniture-s.firebaseapp.com",
+  projectId: "rahman-furniture-s",
+  storageBucket: "rahman-furniture-s.firebasestorage.app",
+  messagingSenderId: "672632877567",
+  appId: "1:672632877567:web:30bb68d803ba114412f7ca"
+};
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => '৳' + Math.round(Number(n) || 0).toLocaleString('en-IN');
+const toast = msg => { const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(()=> t.style.display = 'none', 2800); };
+const hexOf = b => Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,'0')).join('');
+async function pbkdf2Hex(code, saltHex){
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(String(code)), 'PBKDF2', false, ['deriveBits']);
+  const salt = Uint8Array.from(saltHex.match(/.{2}/g).map(x=>parseInt(x,16)));
+  return hexOf(await crypto.subtle.deriveBits({ name:'PBKDF2', salt, iterations:100000, hash:'SHA-256' }, key, 256));
+}
+const STATUS_TXT = { locked:'Waiting for office', unlocked:'Ready to go', arrived:'Arrived', collect_req:'Waiting for OTP', pending_otp:'Enter OTP', delivered:'Delivered', problem:'Contact office' };
+const token = new URLSearchParams(location.search).get('t') || '';
+let runs = {}, uid = null;
+
+firebase.initializeApp(FB_CONFIG);
+const auth = firebase.auth(), db = firebase.firestore();
+
+function message(title, text){
+  $('#head').innerHTML = '';
+  $('#runs').innerHTML = `<div class="card empty"><b>${esc(title)}</b><div class="muted" style="margin-top:6px">${esc(text)}</div></div>`;
+}
+async function start(){
+  if (!token){ message('Open the link from the office', 'The delivery link is sent privately to each driver.'); return; }
+  try {
+    const cred = await auth.signInAnonymously();
+    uid = cred.user.uid;
+    const ref = db.collection('driverLinks').doc(token);
+    const s = await ref.get();
+    if (!s.exists){ message('Link not valid', 'Ask the office for a new delivery link.'); return; }
+    const link = s.data();
+    if (link.claimedBy && link.claimedBy !== uid){ message('Link already in use', 'This link was opened on another device. Ask the office for a new link.'); return; }
+    if (!link.claimedBy) await ref.update({ claimedBy: uid, claimedAt: new Date().toISOString() });
+    $('#head').innerHTML = `<div class="card"><b>${esc(link.driverName || 'Driver')}</b><div class="muted">Your deliveries</div></div>`;
+    (link.runIds || []).forEach(id => listenRun(id));
+    if (!(link.runIds || []).length) render();
+  } catch(e){
+    message('Could not open the link', (e.code || e.message) + ' · Check the internet connection and open the link again.');
+  }
+}
+function listenRun(id){
+  db.collection('runs').doc(id).onSnapshot(s=>{
+    if (s.exists) runs[id] = { id, ...s.data() }; else delete runs[id];
+    render();
+  }, err=> message('Could not load the run', err.code || err.message));
+}
+function render(){
+  const list = Object.values(runs).filter(r => (r.stops || []).some(s => !s.done));
+  if (!list.length){ $('#runs').innerHTML = '<div class="card empty">No delivery for you right now.</div>'; return; }
+  $('#runs').innerHTML = list.map(r=>{
+    const activeIdx = r.stops.findIndex(s => !s.done);
+    return `<div class="card">
+      <div class="run-h"><h2>Run ${esc(r.no || '')}</h2><span class="muted">${esc(r.date || '')}${r.vehicle ? ' · ' + esc(r.vehicle) : ''}</span></div>
+      ${r.stops.map((s,i)=> stopHtml(r, s, i, i === activeIdx)).join('')}
+    </div>`;
+  }).join('');
+  list.forEach(r => r.stops.forEach((s,i)=>{
+    const root = document.querySelector(`[data-stop="${r.id}-${i}"]`);
+    if (root) root.querySelectorAll('[data-act]').forEach(b => b.onclick = ()=> act(b.dataset.act, r, i, root));
+  }));
+}
+function stopHtml(r, s, i, active){
+  const mapQ = encodeURIComponent(s.address || s.customer || '');
+  let action = '';
+  if (s.status === 'unlocked') action = `<button class="btn walnut" data-act="arrive">I have arrived</button>`;
+  if (s.status === 'arrived') action = `<div class="grid">
+      <div><div class="lbl">Cash (৳)</div><input data-f="cash" inputmode="numeric" value="0"></div>
+      <div><div class="lbl">Bank (৳)</div><input data-f="bank" inputmode="numeric" value="0"></div>
+      <div><div class="lbl">bKash (৳)</div><input data-f="bkash" inputmode="numeric" value="0"></div>
+      <div><div class="lbl">Cheque (৳)</div><input data-f="cheque" inputmode="numeric" value="0"></div></div>
+      <div class="row"><button class="btn walnut" data-act="collect">Send collection to office</button></div>`;
+  if (s.status === 'collect_req') action = `<div class="muted">Waiting for the office to send the OTP to the customer.</div>`;
+  if (s.status === 'pending_otp') action = `<div class="lbl">Customer OTP (4 digits, from the customer)</div>
+      <div class="row"><input data-f="otp" inputmode="numeric" maxlength="4" style="max-width:180px;letter-spacing:.3em;font-size:20px;text-align:center">
+      <button class="btn sage" data-act="verify">Verify and deliver</button></div>
+      <div class="muted" style="margin-top:6px">Wrong tries: ${s.tries || 0} of 3</div>`;
+  if (s.status === 'delivered') action = `<div style="color:var(--sage);font-weight:700">Delivered ✓</div>`;
+  if (s.status === 'problem') action = `<div style="color:var(--rust);font-weight:700">Too many wrong OTPs. Please contact the office.</div>`;
+  return `<div class="stop ${active ? 'active' : ''}" data-stop="${r.id}-${i}">
+    <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap">
+      <div><span class="sno">${i+1}</span><b>${esc(s.customer || 'Customer')}</b><div class="muted">${esc(s.invNo)}</div></div>
+      <span class="chip c-${s.status}">${STATUS_TXT[s.status] || s.status}</span></div>
+    <div class="row" style="justify-content:space-between"><div class="due">${fmt(s.due)}</div><div class="muted">to collect</div></div>
+    ${s.address ? `<div class="muted" style="margin-top:6px">${esc(s.address)}</div>` : ''}
+    <div class="row">
+      ${s.phone ? `<a class="btn ghost" href="tel:${esc(s.phone)}">Call</a>` : ''}
+      <a class="btn ghost" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${mapQ}">Map</a>
+    </div>
+    ${active ? `<div style="margin-top:12px">${action}</div>` : ''}
+  </div>`;
+}
+async function save(r, stops){ await db.collection('runs').doc(r.id).update({ stops }); }
+async function act(kind, r, i, root){
+  const stops = r.stops.map(x => ({ ...x })), s = stops[i];
+  try {
+    if (kind === 'arrive'){ s.status = 'arrived'; await save(r, stops); toast('Marked as arrived'); }
+    if (kind === 'collect'){
+      const get = k => Math.max(0, +root.querySelector(`[data-f="${k}"]`).value || 0);
+      s.cash = get('cash'); s.bank = get('bank'); s.bkash = get('bkash'); s.cheque = get('cheque');
+      if (s.cash + s.bank + s.bkash + s.cheque > (+s.due || 0) + 0.5){ toast('Collected amount is more than the due'); return; }
+      s.status = 'collect_req'; await save(r, stops); toast('Sent to the office');
+    }
+    if (kind === 'verify'){
+      const code = (root.querySelector('[data-f="otp"]').value || '').trim();
+      if (!/^\d{4}$/.test(code)){ toast('Enter the 4-digit OTP'); return; }
+      const h = await pbkdf2Hex(code, s.otpSalt || '00');
+      if (h === s.otpHash){ s.status = 'delivered'; s.done = true; await save(r, stops); toast('Delivery confirmed'); }
+      else {
+        s.tries = (s.tries || 0) + 1;
+        if (s.tries >= 3) s.status = 'problem';
+        await save(r, stops);
+        toast(s.tries >= 3 ? 'Too many wrong OTPs. Contact the office.' : 'Wrong OTP');
+      }
+    }
+  } catch(e){ toast('Could not save: ' + (e.code || e.message)); }
+}
+start();
+</script>
+</body>
+</html>

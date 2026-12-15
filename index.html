@@ -358,6 +358,68 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:10px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.card,.it{opacity:1;transform:none}}
 
+/* ---------- profile menu ---------- */
+.mi{ display:block; width:100%; text-align:left; background:none; border:0; padding:9px 10px; border-radius:8px; font:inherit; color:inherit; cursor:pointer; }
+.mi:hover{ background:#F6F3EC; }
+/* ---------- login and welcome ---------- */
+.lg-title{ font-family:"Playfair Display",Georgia,serif; font-size:26px; font-weight:700; text-align:center; }
+.lg-title span{ display:inline-block; opacity:0; transform:translateY(14px); animation:lgIn .5s ease forwards; }
+@keyframes lgIn{ to{ opacity:1; transform:none; } }
+.lg-sub{ color:#6B7280; text-align:center; margin-top:6px; font-size:14px; }
+.welcome-ov{ position:fixed; inset:0; background:#F6F3EC; display:flex; align-items:center; justify-content:center; z-index:300; transition:opacity .6s; }
+.welcome-ov.out{ opacity:0; }
+.welcome-in{ text-align:center; padding:20px; }
+.welcome-in .lg-title{ font-size:34px; }
+.welcome-name{ margin-top:14px; color:#A87C3D; font-weight:600; opacity:0; animation:lgIn .6s ease 1.4s forwards; }
+/* ---------- sign-in page: brand design ---------- */
+.lgStage{ background:
+  radial-gradient(1200px 600px at 10% -10%, rgba(168,124,61,.20), transparent 60%),
+  radial-gradient(900px 500px at 110% 110%, rgba(63,115,85,.18), transparent 60%),
+  linear-gradient(160deg, #F6F3EC 0%, #EFEAE0 100%) !important; }
+.lgArt{ position:absolute; inset:0; pointer-events:none; overflow:hidden; }
+.lgArt::before, .lgArt::after{ content:""; position:absolute; border-radius:50%; border:1px solid rgba(168,124,61,.25); }
+.lgArt::before{ width:620px; height:620px; left:-220px; top:-240px; box-shadow: 0 0 0 60px rgba(168,124,61,.04), 0 0 0 120px rgba(168,124,61,.03); }
+.lgArt::after{ width:520px; height:520px; right:-200px; bottom:-220px; border-color:rgba(63,115,85,.28); box-shadow: 0 0 0 60px rgba(63,115,85,.04); }
+.lgCard{ position:relative; width:100%; max-width:420px; padding:38px 30px 26px; border-radius:26px; background:rgba(255,255,255,.78);
+  backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); border:1px solid rgba(168,124,61,.22);
+  box-shadow:0 30px 80px rgba(28,35,51,.16), inset 0 1px 0 rgba(255,255,255,.7); animation:lgRise .8s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes lgRise{ from{ opacity:0; transform:translateY(18px) scale(.98); } to{ opacity:1; transform:none; } }
+.lgBrand{ display:flex; flex-direction:column; align-items:center; gap:10px; margin-bottom:6px; }
+.lgLogo{ width:76px; height:76px; border-radius:20px; background:#fff; display:grid; place-items:center; box-shadow:0 10px 28px rgba(28,35,51,.12); overflow:hidden; }
+.lgLogo img{ width:72px; height:72px; object-fit:contain; }
+.lgLogo span{ font-family:"Playfair Display",Georgia,serif; font-size:30px; font-weight:700; color:#A87C3D; }
+.lgCard .lg-title{ font-family:"Playfair Display",Georgia,serif; font-size:26px; font-weight:700; color:#1C2333; text-align:center; line-height:1.25; margin-top:8px; }
+.lgCard .lg-title span{ display:inline-block; opacity:0; transform:translateY(12px); animation:lgIn .55s ease forwards; }
+.lgCard .lg-sub{ color:#6B7280; text-align:center; margin-top:8px; font-size:14px; letter-spacing:.01em; }
+.lgDivider{ display:flex; align-items:center; gap:10px; margin:18px 0 6px; color:#A87C3D; font-size:11px; letter-spacing:.18em; text-transform:uppercase; }
+.lgDivider::before, .lgDivider::after{ content:""; flex:1; height:1px; background:linear-gradient(90deg, transparent, rgba(168,124,61,.45), transparent); }
+.lgField{ position:relative; }
+.lgField .lgIco{ position:absolute; left:14px; top:50%; transform:translateY(-50%); width:18px; height:18px; color:#A87C3D; pointer-events:none; }
+.lgField input{ width:100%; padding:14px 14px 14px 44px !important; border-radius:14px !important; border:1px solid #E5E0D6 !important; background:#FBFAF6 !important; font-size:16px !important; transition:border-color .2s, box-shadow .2s; }
+.lgField input:focus{ outline:none; border-color:#A87C3D !important; box-shadow:0 0 0 4px rgba(168,124,61,.16) !important; }
+.lgField label, .lgLabel{ display:block; font-size:12px; color:#6B7280; margin:0 0 6px 4px; letter-spacing:.02em; }
+.lgBtn{ width:100%; margin-top:6px; padding:15px; border:0; border-radius:14px; font:inherit; font-weight:700; font-size:16px; color:#fff; cursor:pointer;
+  background:linear-gradient(135deg, #1C2333 0%, #2E3A52 55%, #A87C3D 140%); box-shadow:0 14px 30px rgba(28,35,51,.25); transition:transform .15s, box-shadow .2s; }
+.lgBtn:hover{ transform:translateY(-1px); box-shadow:0 18px 36px rgba(28,35,51,.3); }
+.lgBtn:active{ transform:translateY(0); }
+.lgLinks{ display:flex; justify-content:center; margin-top:14px; }
+.lgLinks a{ color:#3F7355; text-decoration:none; font-size:14px; font-weight:600; border-bottom:1px dashed rgba(63,115,85,.5); }
+.lgErr{ min-height:20px; margin-top:12px; text-align:center; font-size:13px; color:#B04A32; }
+.lgFoot{ margin-top:18px; text-align:center; font-size:11px; color:#9CA3AF; letter-spacing:.04em; }
+/* ---------- design refresh: one look across the app (brand colours) ---------- */
+body{ background:radial-gradient(1100px 500px at 100% -10%, rgba(168,124,61,.10), transparent 60%), var(--bg) !important; }
+h1{ font-size:30px; letter-spacing:.005em; }
+.card{ border-radius:18px !important; border:1px solid rgba(229,224,214,.85) !important; box-shadow:0 10px 30px rgba(28,35,51,.06) !important; background:var(--surface) !important; }
+.btn{ border-radius:12px !important; font-weight:600 !important; transition:transform .15s, box-shadow .2s, background .2s !important; }
+.btn:hover{ transform:translateY(-1px); box-shadow:0 8px 18px rgba(28,35,51,.12); }
+.btn.primary{ background:linear-gradient(135deg,#1C2333 0%,#2E3A52 55%,#A87C3D 150%) !important; color:#fff !important; border-color:transparent !important; box-shadow:0 10px 22px rgba(28,35,51,.20) !important; }
+input,select,textarea{ border-radius:12px !important; }
+input:focus,select:focus,textarea:focus{ outline:none; border-color:#A87C3D !important; box-shadow:0 0 0 4px rgba(168,124,61,.16) !important; }
+.tbl th{ font-size:11px !important; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); background:rgba(168,124,61,.05); }
+.tbl tbody tr:hover td{ background:rgba(168,124,61,.04); }
+.st{ border-radius:999px !important; padding:3px 10px !important; font-weight:600 !important; }
+.side{ background:linear-gradient(180deg,#1C2333 0%,#171D2B 100%) !important; }
+.topbar{ backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); }
 /* ---------- responsive: phone, tablet and computer ---------- */
 html{ -webkit-text-size-adjust:100%; }
 button,.btn,.it,.sec-h,.lnk,select,input{ touch-action:manipulation; }
@@ -431,6 +493,21 @@ button,.btn,.it,.sec-h,.lnk,select,input{ touch-action:manipulation; }
       <input class="search" placeholder="Search invoice, customer, phone, SKU…" aria-label="Search">
       <select id="roleSel" class="btn" style="display:none" title="Preview as role" aria-label="Preview as role"><option value="owner">Owner</option><option value="admin">Admin</option><option value="manager">Manager</option><option value="staff">Staff</option></select>
       <div class="bellwrap"><button class="btn icon bell" id="bellBtn" aria-label="Notifications" title="Notifications"><svg class="i" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8zM10 21h4"/></svg></button><span class="badge" id="badge">0</span></div>
+      <span id="bkStatus" class="crumb" style="white-space:nowrap">Auto backup …</span>
+      <button class="btn" id="backupBtn" title="Optional: download an extra copy of all data to this computer">Download copy</button>
+      <div style="position:relative">
+        <button class="btn" id="avBtn" style="display:flex;align-items:center;gap:8px;padding:6px 10px"><span id="avTxt" style="width:30px;height:30px;border-radius:50%;background:#A87C3D;color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700">MB</span></button>
+        <div id="avMenu" style="display:none;position:absolute;right:0;top:46px;min-width:240px;background:#fff;color:#1C2333;border:1px solid #E5E0D6;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.12);padding:8px;z-index:150">
+          <div style="padding:8px 10px"><b id="avName">User</b><div style="font-size:12px;color:#6B7280" id="avRole"></div></div>
+          <button class="mi" data-me="profile">My profile</button>
+          <button class="mi" data-me="settings">Account settings</button>
+          <button class="mi" data-me="devices">Active devices</button>
+          <button class="mi" data-me="logins">Login history</button>
+          <button class="mi" data-me="pin">Change PIN</button>
+          <div style="border-top:1px solid #E5E0D6;margin:6px 0"></div>
+          <button class="mi" data-me="logout" style="color:#B04A32">Logout</button>
+        </div>
+      </div>
       <button class="btn icon" id="themeBtn" title="Toggle theme" aria-label="Toggle theme">
         <svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg>
       </button>
@@ -686,6 +763,11 @@ button,.btn,.it,.sec-h,.lnk,select,input{ touch-action:manipulation; }
       <div class="view" id="v-sms"><div class="head"><div><h1>SMS Hub</h1><div class="sub">Connect the SMS provider once. The key is saved on the server and never shown again.</div></div></div><div id="smsBody"></div></div>
       <div class="view" id="v-smst"><div class="head"><div><h1>SMS Templates</h1><div class="sub">Messages sent for each event. Use the placeholders in braces.</div></div></div><div id="smstBody"></div></div>
       <div class="view" id="v-smsl"><div class="head"><div><h1>SMS Logs</h1><div class="sub">Every SMS: number, time, template, provider, and result.</div></div><div class="actions"><select id="smslFilter"><option value="">All</option><option value="sent">Sent</option><option value="failed">Failed</option></select></div></div><div class="card"><table class="tbl"><thead><tr><th>Time</th><th>Number</th><th>Template</th><th>Provider</th><th class="r">Attempts</th><th>Status</th></tr></thead><tbody id="smslBody"></tbody></table></div></div>
+      <div class="view" id="v-logins"><div class="head"><div><h1>Login history</h1><div class="sub">Who signed in, when, and from which device.</div></div></div><div class="card"><table class="tbl"><thead><tr><th>Time</th><th>Name</th><th>Role</th><th>Device</th></tr></thead><tbody id="loginsBody"></tbody></table></div></div>
+      <div class="view" id="v-me"><div class="head"><div><h1 id="meTitle">My profile</h1></div></div><div id="meBody"></div></div>
+      <div class="view" id="v-dr"><div class="head"><div><h1>Daily report</h1><div class="sub">Submit once a day. The admin reviews every report.</div></div></div><div id="drBody"></div></div>
+      <div class="view" id="v-drA"><div class="head"><div><h1>Daily reports</h1><div class="sub">Approve or reject each report. A rejected report goes back to the person with your note.</div></div></div><div id="drABody"></div></div>
+      <div class="view" id="v-salary"><div class="head"><div><h1>Salary sheet</h1><div class="sub">Commission is 1% of delivered sales and is calculated automatically.</div></div></div><div id="salBody"></div></div>
       <div class="view" id="v-generic"><div class="empty card"><b id="gTitle"></b><span id="gSub"></span></div></div>
     </section>
   </main>
@@ -729,8 +811,9 @@ button,.btn,.it,.sec-h,.lnk,select,input{ touch-action:manipulation; }
     </div>
   </div>
 </div>
-<div id="loginView" style="position:fixed;inset:0;background:var(--bg);z-index:100;display:none;align-items:center;justify-content:center;padding:20px">
-  <div class="card" id="loginCard" style="width:100%;max-width:380px"></div>
+<div id="loginView" class="lgStage" style="position:fixed;inset:0;z-index:100;display:none;align-items:center;justify-content:center;padding:20px;overflow:auto">
+  <div class="lgArt" aria-hidden="true"></div>
+  <div class="lgCard" id="loginCard"></div>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -752,7 +835,7 @@ const ICON = {
 
 const OWNER = [
   { key:'overview', icon:'home', title:'Overview', crumb:'Overview', groups:[
-    { name:null, items:['Dashboard','Reports','Sales report'] } ]},
+    { name:null, items:['Dashboard','Reports','Sales report','Daily reports'] } ]},
   { key:'landing', icon:'landing', title:'Landing pages', crumb:'Website', groups:[
     { name:null, items:['All pages','Orders from pages','Templates'] } ]},
   { key:'sales', icon:'sales', title:'Sales', crumb:'Sales', groups:[
@@ -1004,7 +1087,7 @@ $('#fDist').addEventListener('change', ()=>{
 let ACCOUNT = null;
 const isStaff = () => ROLE==='staff' || ROLE==='manager';
 const ROLE_LABEL = { owner:'Owner', admin:'Admin', manager:'Manager', staff:'Staff' };
-const STAFF_MENU = [{ key:'s-home', icon:'home', title:'My work', crumb:'My work', groups:[{ name:null, items:['Dashboard','Statements'] }] }];
+const STAFF_MENU = [{ key:'s-home', icon:'home', title:'My work', crumb:'My work', groups:[{ name:null, items:['Dashboard','Daily report','Statements'] }] }];
 const menuSet = () => isStaff() ? STAFF_MENU : OWNER;
 const COMMISSION = 0.01;
 function accountForRole(r){
@@ -1214,18 +1297,30 @@ function renderAccounts(){
   $('#acForm').innerHTML = `<h3>Create an account</h3>
     <div class="formgrid" style="margin-top:12px">
       <label class="field">Full name<input id="acName"></label>
-      <label class="field">Phone (login)<input id="acPhone"></label>
-      <label class="field">Password<input id="acPass" type="password"></label>
-      <label class="field">Role<select id="acRole"><option value="staff">Staff</option><option value="manager">Manager</option><option value="admin">Admin</option></select></label>
+      <label class="field">Phone number (login)<input id="acPhone" inputmode="tel"></label>
+      <label class="field">Gmail / email (optional)<input id="acEmail" type="email"></label>
+      <label class="field">Branch<select id="acBranch"><option>Store</option><option>Mirpur</option><option>Keraniganj</option><option>Savar</option><option>Uttara</option></select></label>
+      <label class="field">Designation<input id="acDesig"></label>
+      <label class="field">Temporary password (min 6)<input id="acPass" type="password"></label>
+      <label class="field">Role<select id="acRole"><option value="staff">Staff</option><option value="manager">Manager</option><option value="driver">Driver</option><option value="admin">Admin</option></select></label>
       <label class="field">Monthly salary (৳)<input id="acSalary" type="number" min="0" value="0"></label>
     </div>
     <div style="margin-top:14px"><button class="btn primary" id="acCreate">Create account</button></div>`;
-  $('#acCreate').onclick = ()=>{
-    const name = $('#acName').value.trim(), ph = $('#acPhone').value.replace(/\D/g,''), pw = $('#acPass').value;
-    if (!name || !ph || !pw){ toast('Name, phone and password are required'); return; }
-    if (STATE.accounts.some(a=>a.phone===ph)){ toast('This phone already has an account'); return; }
-    STATE.accounts.push({ id:Date.now(), name, phone:ph, password:pw, role:$('#acRole').value, salary:+$('#acSalary').value||0, active:true });
-    renderAccounts(); toast('Account created');
+  $('#acCreate').onclick = async ()=>{
+    const name = $('#acName').value.trim(), phone = phoneKey($('#acPhone').value), email = $('#acEmail').value.trim().toLowerCase();
+    const pw = $('#acPass').value, role = $('#acRole').value, salary = +$('#acSalary').value || 0;
+    if (!name || (!phone && !email) || pw.length < 6){ toast('Name, phone or email, and a password of 6+ characters are required'); return; }
+    if (!signedInUser()){ toast('Cloud is not connected'); return; }
+    try {
+      if (phone){ const s = await FB.db.collection('loginIds').doc(phone).get(); if (s.exists){ toast('This phone already has an account'); return; } }
+      const authEmail = email || (phone + '@rfurn.staff');
+      const uid = await createCloudUser(authEmail, pw, { name, phone, email, role, salary, branch:$('#acBranch').value,
+        designation:$('#acDesig').value.trim(), active:true, mustChangePin:true, createdAt:new Date().toISOString() });
+      if (phone) await FB.db.collection('loginIds').doc(phone).set({ email:authEmail, uid });
+      STATE.accounts.push({ id:Date.now(), uid, name, phone, email, role, salary, active:true });
+      renderAccounts();
+      toast('Account created. Give the phone or email and the temporary password to the person.');
+    } catch(e){ toast('Could not create account: ' + (e.message || e.code)); }
   };
   $('#acBody').innerHTML = STATE.accounts.filter(a=>a.role!=='owner').map((a,i)=>`
     <tr><td>${i+1}</td><td>${esc(a.name)}</td><td>${esc(a.phone)}</td><td>${ROLE_LABEL[a.role]||a.role}</td>
@@ -1558,7 +1653,7 @@ function delRuns(){
     if (total > (inv ? inv.due : 0)){ toast('More than the amount due'); return; }
     st.cash = cash; st.bank = bank; st.bkash = bkash; st.cheque = cheque;
     st.trx = (bank + bkash + cheque) > 0 ? (prompt('TrxID / cheque no. (if any)', '') || '') : '';
-    st.otp = otpCode(); st.status = 'pending_otp'; st.tries = 0;
+    st.otp = otpCode(); st.status = 'pending_otp'; st.tries = 0; hashOtpInto(st);
     r.submissions.unshift({ at:new Date(), text:'Stop ' + (i+1) + ' · ' + st.invNo + ' · collected ' + fmt(total) + ' · OTP sent to customer' });
     delRuns(); toast('OTP sent to the customer (shown in Confirmations)');
   });
@@ -1635,8 +1730,9 @@ function delDrivers(){
     <div class="card" id="dForm" style="display:none;margin-bottom:14px"><h3>New driver</h3>
       <div class="formgrid" style="margin-top:12px"><label class="field">Name<input id="dnName"></label><label class="field">Phone<input id="dnPhone"></label></div>
       <div style="margin-top:12px"><button class="btn primary" id="dnSave">Save driver</button></div></div>
-    <div class="card"><table class="tbl"><thead><tr><th>Name</th><th>Phone</th><th>Runs</th></tr></thead>
-      <tbody>${STATE.drivers.length ? STATE.drivers.map(d=>`<tr><td>${esc(d.name)}</td><td>${esc(d.phone||'')}</td><td class="num">${STATE.runs.filter(r=>r.driverId===d.id).length}</td></tr>`).join('') : '<tr><td colspan="3" class="empty" style="padding:22px">No drivers yet.</td></tr>'}</tbody></table></div>`;
+    <div class="card"><table class="tbl"><thead><tr><th>Name</th><th>Phone</th><th>Runs</th><th>Driver link</th></tr></thead>
+      <tbody>${STATE.drivers.length ? STATE.drivers.map(d=>`<tr><td>${esc(d.name)}</td><td>${esc(d.phone||'')}</td><td class="num">${STATE.runs.filter(r=>r.driverId===d.id).length}</td><td><button class="btn" data-dlink="${d.id}" style="padding:5px 9px">Copy link</button></td></tr>`).join('') : '<tr><td colspan="3" class="empty" style="padding:22px">No drivers yet.</td></tr>'}</tbody></table></div>`;
+  $('#delBody').querySelectorAll('[data-dlink]').forEach(b=> b.onclick = ()=>{ const d = STATE.drivers.find(x=>String(x.id)===b.dataset.dlink); if (!d) return; const url = new URL('driver.html', location.href).href.split('#')[0] + '?t=' + ensureDriverToken(d); try { navigator.clipboard.writeText(url); } catch(e){} prompt('Driver link (send this privately):', url); saveState(); });
   $('#dNew').onclick = ()=>{ const f=$('#dForm'); f.style.display = f.style.display==='none' ? '' : 'none'; };
   $('#dnSave').onclick = ()=>{ const name=$('#dnName').value.trim(); if(!name){toast('Name is required');return;} STATE.drivers.push({ id:Date.now(), name, phone:$('#dnPhone').value.trim() }); delDrivers(); toast('Driver saved'); };
 }
@@ -2123,24 +2219,6 @@ const FB_CONFIG = {
   measurementId: "G-R1Z5FJQ5CS"
 };
 let FB = null, cloudReady = false, cloudTimer = null, booted = false;
-function fbShowLogin(){
-  $('#loginView').style.display = 'flex';
-  $('#loginCard').innerHTML = `<h3>Sign in</h3><p>Use the email and password of your account.</p>
-    <div style="display:grid;gap:12px;margin-top:14px">
-      <label class="field">Email<input id="liEmail" type="email" autocomplete="username"></label>
-      <label class="field">Password<input id="liPass" type="password" autocomplete="current-password"></label>
-    </div>
-    <div style="margin-top:16px"><button class="btn primary" id="liGo" style="width:100%">Sign in</button></div>
-    <div class="hint" id="liErr" style="color:var(--rust);margin-top:10px"></div>`;
-  const go = ()=>{
-    $('#liErr').textContent = '';
-    FB.auth.signInWithEmailAndPassword($('#liEmail').value.trim(), $('#liPass').value)
-      .catch(e=>{ $('#liErr').textContent = 'Sign-in failed: ' + (e.code || e.message); });
-  };
-  $('#liGo').onclick = go;
-  if (new URLSearchParams(location.search).get('out') === 'idle') $('#liErr').textContent = 'You were signed out after 30 minutes without activity. Please sign in again.';
-  $('#liPass').onkeydown = e=>{ if (e.key === 'Enter') go(); };
-}
 async function cloudLoad(){
   const snap = await FB.db.collection('appdata').doc('main').get();
   applyCloudSnap(snap);
@@ -2157,7 +2235,8 @@ function applyCloudSnap(snap){
   STATE.products.forEach(p=>{ if (p.photos) keep['p' + p.id] = p.photos; });
   STATE.pages.forEach(g=>{ if (g.photos) keep['g' + g.id] = g.photos; });
   const d = JSON.parse(json, (k,v)=> (k === 'date' || k === 'at') && typeof v === 'string' ? new Date(v) : v);
-  STATE.invoices = d.invoices || []; STATE.pages = d.pages || []; STATE.leads = d.leads || [];
+  if (d.invoices && d.invoices.length) LEGACY_INVOICES = d.invoices;
+  STATE.salaryMonths = d.salaryMonths || {}; STATE.pages = d.pages || []; STATE.leads = d.leads || [];
   STATE.notifications = d.notifications || []; STATE.accounts = d.accounts || []; STATE.payouts = d.payouts || [];
   STATE.products = d.products || []; STATE.moves = d.moves || []; STATE.suppliers = d.suppliers || [];
   STATE.pos = d.pos || []; STATE.drivers = d.drivers || []; STATE.vehicles = d.vehicles || []; STATE.runs = d.runs || [];
@@ -2175,7 +2254,7 @@ function cloudSaveSoon(){
   cloudTimer = setTimeout(cloudSaveNow, 800);
 }
 async function cloudSaveNow(){
-  const json = JSON.stringify({ invoices:STATE.invoices, pages:STATE.pages, leads:STATE.leads, notifications:STATE.notifications,
+  const json = JSON.stringify({ salaryMonths:STATE.salaryMonths, pages:STATE.pages, leads:STATE.leads, notifications:STATE.notifications,
       accounts:STATE.accounts, payouts:STATE.payouts, products:STATE.products, moves:STATE.moves, suppliers:STATE.suppliers,
       pos:STATE.pos, drivers:STATE.drivers, vehicles:STATE.vehicles, runs:STATE.runs },
     (k,v)=> (k === 'src' || k === 'photos') ? undefined : v);
@@ -2184,6 +2263,7 @@ async function cloudSaveNow(){
   try {
     await FB.db.collection('appdata').doc('main').set({ json, updated:new Date().toISOString() });
     lastCloudJson = json;
+    mirrorBackup();
   } catch(e){ toast('Cloud save failed: ' + (e.code || e.message)); }
 }
 function cloudBanner(msg){
@@ -2209,6 +2289,7 @@ function idleLogout(){
 }
 ['click','keydown','mousemove','touchstart','scroll'].forEach(ev=> document.addEventListener(ev, resetIdle, { passive:true }));
 function initFirebase(){
+  startLang();
   if (typeof firebase === 'undefined'){
     const inPreview = !/(web\.app|firebaseapp\.com|github\.io|localhost|127\.0\.0\.1)$/.test(location.hostname);
     cloudBanner(inPreview
@@ -2219,17 +2300,48 @@ function initFirebase(){
   }
   if (!firebase.apps.length) firebase.initializeApp(FB_CONFIG);
   FB = { auth: firebase.auth(), db: firebase.firestore(), fn: firebase.app().functions('asia-south1') };
+  let listenersOn = false;
   FB.auth.onAuthStateChanged(async user=>{
     if (!user){ fbShowLogin(); return; }
-    $('#loginView').style.display = 'none';
-    resetIdle();
-    if (!cloudReady){
-      try { await cloudLoad(); }
-      catch(e){ cloudBanner('Cloud data could not be read: ' + (e.code || e.message) + '. Changes are not saved until this is fixed.'); }
-      FB.db.collection('appdata').doc('main').onSnapshot(snap=>{ if (!snap.metadata.hasPendingWrites) applyCloudSnap(snap); },
-        err=>{ cloudBanner('Live update stopped: ' + (err.code || err.message)); });
+    let prof = null;
+    try { const s = await FB.db.collection('users').doc(user.uid).get(); prof = s.exists ? s.data() : null; }
+    catch(e){ cloudBanner('Could not read your account: ' + (e.code || e.message)); return; }
+    if (!prof || prof.active === false){ await FB.auth.signOut(); fbShowLogin(); cloudBanner('This account is not active. Contact the owner or admin.'); return; }
+    if (prof.role === 'driver'){ await FB.auth.signOut(); fbShowLogin(); cloudBanner('Drivers sign in on the driver page.'); return; }
+    if (prof.mustChangePin){ showSetPin(user); return; }
+    // a suspended account ends its session at once, on every device
+    FB.db.collection('users').doc(user.uid).onSnapshot(s=>{
+      if (!s.exists || s.data().active === false){ FB.auth.signOut().then(()=> location.reload()); }
+    });
+    ROLE = prof.role;
+    MY_PROFILE = Object.assign({}, prof, { email: user.email || prof.email || '' });
+    LANG = prof.lang === 'bn' ? 'bn' : 'en';
+    $('#avName').textContent = prof.name || user.email;
+    $('#avRole').textContent = ROLE_LABEL[prof.role] || prof.role;
+    $('#avTxt').textContent = (prof.name || 'U').split(' ').map(x=>x[0]||'').join('').slice(0,2).toUpperCase();
+    if (isTopRole()){
+      if (!cloudReady){
+        try { await cloudLoad(); }
+        catch(e){ cloudBanner('Cloud data could not be read: ' + (e.code || e.message)); }
+        if (cloudReady) FB.db.collection('appdata').doc('main').onSnapshot(snap=>{ if (!snap.metadata.hasPendingWrites) applyCloudSnap(snap); },
+          err=> cloudBanner('Live update stopped: ' + (err.code || err.message)));
+      }
+    } else {
+      STATE.accounts = [{ id:user.uid, uid:user.uid, name:prof.name, role:prof.role, salary:prof.salary || 0, active:true, phone:prof.phone || '' }];
     }
+    logLogin(user, prof);
+    try { await loadInvoices(); }
+    catch(e){ cloudBanner('Invoices could not be read: ' + (e.code || e.message)); }
+    resetIdle();
+    $('#loginView').style.display = 'none';
+    await showWelcome(prof.name);
     if (!booted){ booted = true; bootApp(); }
+    applyLang();
+    if (!listenersOn){
+      listenersOn = true;
+      attachInvoiceListener();
+      if (isTopRole()){ attachBackupStatus(); mirrorBackup(); attachRunsListener(); syncRunsSoon(); attachLeadInbox(); syncLandingSoon(); }
+    }
   });
 }
 
@@ -2449,6 +2561,7 @@ function trackEvents(inv){
 function syncTrack(inv){
   if (!FB || !inv) return;
   ensureToken(inv);
+  saveInvoiceDoc(inv);
   const drv = inv.status === 'out' ? (inv.manualDriver || driverFor(inv)) : null;
   const iso = d => { const x = new Date(d); return isNaN(x) ? '' : x.toISOString(); };
   const apH = (inv.history || []).slice().reverse().find(h => /^Approved by|^Status changed to Approved/.test(h.text || ''));
@@ -2460,8 +2573,698 @@ function syncTrack(inv){
     updates: trackEvents(inv), updated:new Date().toISOString() };
   FB.db.collection('tracking').doc(inv.trackToken).set(doc).catch(e => toast('Tracking update failed: ' + (e.code || e.message)));
 }
+/* ---------- invoice numbers, invoice documents, backups ---------- */
+let LEGACY_INVOICES = null, lastSnapshotAt = 0;
+function signedInUser(){ return !!(FB && FB.auth && FB.auth.currentUser); }
+function isTopRole(){ return ROLE === 'owner' || ROLE === 'admin'; }
+async function nextInvoiceNo(){
+  if (!signedInUser()){
+    toast('Not connected to the cloud: number taken on this device only');
+    const m = Math.max(5244, ...STATE.invoices.map(i=>parseInt(i.no,10)).filter(n=>!isNaN(n)));
+    return String(m + 1);
+  }
+  const ref = FB.db.collection('counters').doc('invoice');
+  const n = await FB.db.runTransaction(async tx=>{
+    const s = await tx.get(ref);
+    const last = s.exists ? s.data().last : 5244;
+    const next = last + 1;
+    tx.set(ref, { last: next });
+    return next;
+  });
+  return String(n);
+}
+function reviveInvoice(raw, photos){
+  const i = JSON.parse(JSON.stringify(raw), (k,v)=> (k==='date' || k==='at' || k==='rejectedAt') && typeof v==='string' ? new Date(v) : v);
+  if (photos) i.photos = photos;
+  return i;
+}
+function saveInvoiceDoc(inv){
+  if (!signedInUser() || !inv || !inv.no) return;
+  ensureToken(inv);
+  const doc = JSON.parse(JSON.stringify(inv, (k,v)=> (k === 'photos' || k === 'src') ? undefined : v));
+  FB.db.collection('invoices').doc(String(inv.no)).set(doc).catch(e=> toast('Invoice save failed: ' + (e.code || e.message)));
+  FB.db.collection('invoiceBackup').doc(String(inv.no)).set(doc).catch(()=>{});
+}
+function invRef(){
+  return isTopRole() ? FB.db.collection('invoices') : FB.db.collection('invoices').where('staffUid', '==', FB.auth.currentUser.uid);
+}
+async function loadInvoices(){
+  const keep = {};
+  STATE.invoices.forEach(i=>{ if (i.photos) keep[i.no] = i.photos; });
+  const snap = await invRef().get();
+  if (isTopRole() && snap.empty && LEGACY_INVOICES && LEGACY_INVOICES.length){
+    STATE.invoices = LEGACY_INVOICES.map(x=>reviveInvoice(x, keep[x.no]));
+    STATE.invoices.forEach(saveInvoiceDoc);
+    toast('Invoices moved to the new storage');
+  } else {
+    STATE.invoices = snap.docs.map(d=>reviveInvoice(d.data(), keep[d.id]));
+  }
+}
+function attachInvoiceListener(){
+  invRef().onSnapshot(snap=>{
+    if (snap.metadata.hasPendingWrites) return;
+    applyingRemote = true;
+    try {
+      snap.docChanges().forEach(ch=>{
+        const no = String(ch.doc.id);
+        const idx = STATE.invoices.findIndex(i=>String(i.no) === no);
+        if (ch.type === 'removed'){ if (idx >= 0) STATE.invoices.splice(idx, 1); return; }
+        const inv = reviveInvoice(ch.doc.data(), idx >= 0 ? STATE.invoices[idx].photos : undefined);
+        if (idx >= 0) STATE.invoices[idx] = inv; else STATE.invoices.push(inv);
+      });
+      if (!(page && page.type === 'form')){ buildMenu(); showView(); }
+      renderBadge();
+    } finally { applyingRemote = false; }
+  }, err=> cloudBanner('Invoice live update stopped: ' + (err.code || err.message)));
+}
+function fullBackupJson(withoutInvoices){
+  const o = { salaryMonths:STATE.salaryMonths, pages:STATE.pages, leads:STATE.leads, notifications:STATE.notifications, accounts:STATE.accounts,
+      payouts:STATE.payouts, products:STATE.products, moves:STATE.moves, suppliers:STATE.suppliers, pos:STATE.pos,
+      drivers:STATE.drivers, vehicles:STATE.vehicles, runs:STATE.runs, savedAt:new Date().toISOString() };
+  if (!withoutInvoices) o.invoices = STATE.invoices;
+  return JSON.stringify(o, (k,v)=> (k === 'src' || k === 'photos') ? undefined : v);
+}
+function mirrorBackup(){
+  if (!signedInUser() || !isTopRole()) return;
+  const doc = { json: fullBackupJson(true), at: new Date().toISOString() };
+  FB.db.collection('backups').doc('latest').set(doc).catch(e=> toast('Auto backup failed: ' + (e.code || e.message)));
+  const now = Date.now();
+  if (now - lastSnapshotAt > 15 * 60 * 1000){
+    lastSnapshotAt = now;
+    const id = new Date().toISOString().slice(0,16).replace(/[-:T]/g, '');
+    FB.db.collection('backups').doc(id).set(doc).catch(()=>{});
+  }
+}
+function attachBackupStatus(){
+  FB.db.collection('backups').doc('latest').onSnapshot(s=>{
+    if (!s.exists) return;
+    const el = $('#bkStatus');
+    if (el) el.textContent = 'Auto backup ' + new Date(s.data().at).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'});
+  });
+}
+function backupDownload(){
+  const blob = new Blob([fullBackupJson(false)], { type:'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'rahman-furniture-backup-' + new Date().toISOString().slice(0,10) + '.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  toast('Backup downloaded');
+}
+/* ---------- sign-in with phone or email and a 6-digit PIN ---------- */
+function phoneKey(v){
+  let d = String(v || '').replace(/\D/g, '');
+  if (d.startsWith('880')) d = '0' + d.slice(3);
+  return d;
+}
+async function resolveLoginId(raw){
+  const v = String(raw || '').trim();
+  if (v.includes('@')) return v.toLowerCase();
+  const k = phoneKey(v);
+  if (!k) throw { code:'invalid', message:'Enter your phone number or email' };
+  const s = await FB.db.collection('loginIds').doc(k).get();
+  if (!s.exists) throw { code:'not-found', message:'No account found for this phone number' };
+  return s.data().email;
+}
+function fbShowLogin(){
+  $('#loginView').style.display = 'flex';
+  const logo = document.querySelector('.brand img, .lg img');
+  const logoHtml = logo ? `<img src="${logo.src}" alt="Rahman Furniture">` : '<span>R</span>';
+  const title = 'Welcome to Rahman Furniture';
+  const ico = {
+    user:'<svg class="lgIco" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h2.1a1 1 0 0 1 .95.68l1.1 3.3a1 1 0 0 1-.25 1.02L8.9 10.9a13 13 0 0 0 4.2 4.2l1.9-1.5a1 1 0 0 1 1.02-.25l3.3 1.1a1 1 0 0 1 .68.95v2.1A2.5 2.5 0 0 1 17.5 20 15.5 15.5 0 0 1 4 6.5z"/></svg>',
+    lock:'<svg class="lgIco" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'
+  };
+  $('#loginCard').innerHTML = `
+    <div class="lgBrand">
+      <div class="lgLogo">${logoHtml}</div>
+      <div class="lg-title">${title.split('').map((c,i)=>`<span style="animation-delay:${i*38}ms">${c === ' ' ? '&nbsp;' : c}</span>`).join('')}</div>
+      <div class="lg-sub">Sign in with your phone number or email</div>
+    </div>
+    <div class="lgDivider">secure sign in</div>
+    <div style="display:grid;gap:14px;margin-top:10px">
+      <div><div class="lgLabel">Phone or email</div><div class="lgField">${ico.user}<input id="liId" autocomplete="username" placeholder="01XXXXXXXXX or name@mail.com"></div></div>
+      <div><div class="lgLabel">6-digit PIN</div><div class="lgField">${ico.lock}<input id="liPin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="••••••"></div></div>
+    </div>
+    <button class="lgBtn" id="liGo">Log In</button>
+    <div class="lgLinks"><a href="#" id="liForgot">Forgot PIN?</a></div>
+    <div class="lgErr" id="liErr"></div>
+    <div class="lgFoot">Madaninagar Gol Chattar · Siddhirganj, Narayanganj</div>`;
+  if (new URLSearchParams(location.search).get('out') === 'idle') $('#liErr').textContent = 'You were signed out after 30 minutes without activity. Please sign in again.';
+  const go = async ()=>{
+    $('#liErr').textContent = '';
+    const pin = $('#liPin').value;
+    if (pin.length < 6){ $('#liErr').textContent = 'PIN must be at least 6 characters'; return; }
+    $('#liGo').disabled = true; $('#liGo').textContent = 'Signing in…';
+    try { const email = await resolveLoginId($('#liId').value); await FB.auth.signInWithEmailAndPassword(email, pin); }
+    catch(e){
+      const wrong = ['auth/invalid-credential','auth/wrong-password','auth/user-not-found','auth/invalid-login-credentials'].includes(e.code);
+      $('#liErr').textContent = e.code === 'auth/too-many-requests' ? 'Too many attempts. Wait a few minutes and try again.'
+        : wrong ? 'Wrong phone/email or PIN' : (e.message || 'Sign-in failed');
+      $('#liGo').disabled = false; $('#liGo').textContent = 'Log In';
+    }
+  };
+  $('#liGo').onclick = go;
+  $('#liPin').onkeydown = e=>{ if (e.key === 'Enter') go(); };
+  $('#liForgot').onclick = async e=>{ e.preventDefault(); await forgotPin(); };
+}
+async function forgotPin(){
+  const id = $('#liId').value.trim();
+  if (!id){ $('#liErr').textContent = 'Enter your phone number or email first'; return; }
+  try {
+    const email = await resolveLoginId(id);
+    if (email.endsWith('@rfurn.staff')){ $('#liErr').textContent = 'Ask the owner or admin to reset your PIN.'; return; }
+    await FB.auth.sendPasswordResetEmail(email);
+    $('#liErr').textContent = 'A reset link was sent to your email.';
+  } catch(e){ $('#liErr').textContent = e.message || 'Could not send the reset link'; }
+}
+function showSetPin(user){
+  $('#loginView').style.display = 'flex';
+  $('#loginCard').innerHTML = `
+    <div class="lg-title" style="font-size:22px">Set your 6-digit PIN</div>
+    <div class="lg-sub">Use this PIN to sign in from now on.</div>
+    <div style="display:grid;gap:12px;margin-top:16px">
+      <label class="field">New PIN (6 digits)<input id="npPin" type="password" inputmode="numeric" maxlength="6"></label>
+      <label class="field">Repeat PIN<input id="npPin2" type="password" inputmode="numeric" maxlength="6"></label>
+    </div>
+    <div style="margin-top:16px"><button class="btn primary" id="npSave" style="width:100%">Save PIN and continue</button></div>
+    <div class="hint" id="npErr" style="color:var(--rust);margin-top:10px;min-height:18px"></div>`;
+  $('#npSave').onclick = async ()=>{
+    const a = $('#npPin').value, b = $('#npPin2').value;
+    if (!/^\d{6}$/.test(a)){ $('#npErr').textContent = 'PIN must be exactly 6 digits'; return; }
+    if (a !== b){ $('#npErr').textContent = 'The two PINs do not match'; return; }
+    try {
+      await user.updatePassword(a);
+      await FB.db.collection('users').doc(user.uid).update({ mustChangePin:false, pinSetAt:new Date().toISOString() });
+      location.reload();
+    } catch(e){ $('#npErr').textContent = 'Could not save the PIN: ' + (e.message || e.code); }
+  };
+}
+function showWelcome(name){
+  return new Promise(res=>{
+    const ov = document.createElement('div');
+    ov.className = 'welcome-ov';
+    const title = 'Welcome to Rahman Furniture';
+    ov.innerHTML = `<div class="welcome-in"><div class="lg-title">${title.split('').map((c,i)=>`<span style="animation-delay:${i*45}ms">${c === ' ' ? '&nbsp;' : c}</span>`).join('')}</div><div class="welcome-name">${esc(name || '')}</div></div>`;
+    document.body.appendChild(ov);
+    setTimeout(()=>{ ov.classList.add('out'); setTimeout(()=>{ ov.remove(); res(); }, 600); }, 2200);
+  });
+}
+function logLogin(user, prof){
+  FB.db.collection('loginHistory').add({ uid:user.uid, name:prof.name || '', role:prof.role || '',
+    at: firebase.firestore.FieldValue.serverTimestamp(), device:(navigator.userAgent || '').slice(0, 200) }).catch(()=>{});
+}
+async function createCloudUser(email, pw, profile){
+  const sec = firebase.apps.find(a=>a.name === 'secondary') || firebase.initializeApp(FB_CONFIG, 'secondary');
+  const sAuth = sec.auth();
+  const cred = await sAuth.createUserWithEmailAndPassword(email, pw);
+  await FB.db.collection('users').doc(cred.user.uid).set(profile);
+  await sAuth.signOut();
+  return cred.user.uid;
+}
+async function renderLogins(){
+  const body = $('#loginsBody');
+  body.innerHTML = '<tr><td colspan="4" class="empty" style="padding:22px">Loading…</td></tr>';
+  try {
+    const snap = await FB.db.collection('loginHistory').orderBy('at', 'desc').limit(200).get();
+    body.innerHTML = snap.docs.length ? snap.docs.map(d=>{
+      const r = d.data(), t = r.at && r.at.toDate ? r.at.toDate() : new Date(r.at || 0);
+      return `<tr><td>${fmtDate(t)} ${fmtTime(t)}</td><td>${esc(r.name || '')}</td><td>${esc(ROLE_LABEL[r.role] || r.role || '')}</td><td>${esc((r.device || '').slice(0, 70))}</td></tr>`;
+    }).join('') : '<tr><td colspan="4" class="empty" style="padding:22px">No logins yet.</td></tr>';
+  } catch(e){ body.innerHTML = `<tr><td colspan="4" class="empty" style="padding:22px">${esc(e.message || e)}</td></tr>`; }
+}
+
+/* ---------- profile menu and language ---------- */
+let MY_PROFILE = null, LANG = 'en', trObs = null;
+const LANG_BN = {
+  'Overview':'সারসংক্ষেপ','Dashboard':'ড্যাশবোর্ড','Reports':'রিপোর্ট','Sales report':'বিক্রয় রিপোর্ট',
+  'Landing pages':'ল্যান্ডিং পেজ','All pages':'সব পেজ','Orders from pages':'পেজ থেকে অর্ডার','Templates':'টেমপ্লেট',
+  'Sales':'বিক্রয়','Approvals':'অনুমোদন','Waiting approval':'অনুমোদনের অপেক্ষায়','Approved':'অনুমোদিত','Rejected':'বাতিল',
+  'All invoices':'সব ইনভয়েস','Orders board':'অর্ডার বোর্ড','Orders & bookings':'অর্ডার ও বুকিং','Customers':'গ্রাহক',
+  'Returns & warranty':'ফেরত ও ওয়ারেন্টি','Inventory':'স্টক','Products':'পণ্য','Movements':'স্টক চলাচল','Stock count':'স্টক গণনা',
+  'Transfers':'স্থানান্তর','Purchase orders':'ক্রয় আদেশ','Suppliers':'সরবরাহকারী','Delivery':'ডেলিভারি',"Today's runs":'আজকের রান',
+  'Confirmations':'নিশ্চিতকরণ','Cash custody':'নগদ হেফাজত','Drivers':'ড্রাইভার','Vehicles':'যানবাহন','Settlements':'হিসাব নিষ্পত্তি',
+  'Money':'আর্থিক','Accounts':'হিসাব','Documents':'নথি','People':'কর্মী','Staff accounts':'স্টাফ অ্যাকাউন্ট','Automation':'স্বয়ংক্রিয়তা',
+  'Security':'নিরাপত্তা','Users':'ব্যবহারকারী','Devices':'ডিভাইস','Login history':'লগইন ইতিহাস','Audit log':'অডিট লগ',
+  'Settings':'সেটিংস','Company profile':'প্রতিষ্ঠানের তথ্য','Invoice design':'ইনভয়েস ডিজাইন','Branches':'শাখা',
+  'SMS Hub':'এসএমএস হাব','Provider & balance':'প্রোভাইডার ও ব্যালেন্স','Logs':'লগ','Statements':'বিবরণ','Rules':'নিয়ম',
+  'Notifications':'বিজ্ঞপ্তি','New invoice':'নতুন ইনভয়েস','Today':'আজ','7 days':'৭ দিন','This month':'এই মাস','Custom':'কাস্টম',
+  'Collected':'আদায়','Customer due':'গ্রাহকের বাকি','Net profit':'নিট লাভ','Recent invoices':'সাম্প্রতিক ইনভয়েস',
+  'Good morning':'শুভ সকাল','Good afternoon':'শুভ অপরাহ্ন','Good evening':'শুভ সন্ধ্যা','Save':'সংরক্ষণ','Cancel':'বাতিল',
+  'Logout':'লগআউট','My profile':'আমার প্রোফাইল','Account settings':'অ্যাকাউন্ট সেটিংস','Active devices':'সক্রিয় ডিভাইস',
+  'Change PIN':'PIN পরিবর্তন','Language':'ভাষা','Name':'নাম','Phone':'ফোন','Email':'ইমেইল','Role':'ভূমিকা','Branch':'শাখা',
+  'Designation':'পদবি','Address':'ঠিকানা','Total':'মোট','Paid':'পরিশোধ','Due':'বাকি','Status':'অবস্থা','Date':'তারিখ',
+  'Customer':'গ্রাহক','Invoice':'ইনভয়েস','Amount':'পরিমাণ','Search':'খুঁজুন'
+};
+function trTextNode(node){
+  if (node.nodeType !== 3) return;
+  const par = node.parentNode;
+  if (!par || /^(SCRIPT|STYLE|TEXTAREA|INPUT|OPTION|SELECT)$/.test(par.nodeName)) return;
+  const raw = node.nodeValue;
+  if (raw !== node.__out){ node.__en = raw; }
+  const src = node.__en;
+  const key = (src || '').trim();
+  const out = LANG === 'bn' && LANG_BN[key] ? src.replace(key, LANG_BN[key]) : src;
+  if (raw !== out){ node.nodeValue = out; }
+  node.__out = out;
+}
+function trWalk(root){
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let n; while ((n = w.nextNode())) trTextNode(n);
+}
+function applyLang(){
+  if (trObs) trObs.disconnect();
+  trWalk(document.body);
+  document.documentElement.lang = LANG === 'bn' ? 'bn' : 'en';
+  const lb = $('#langBtn'); if (lb) lb.textContent = LANG === 'bn' ? 'বাংলা' : 'EN';
+  if (trObs) trObs.observe(document.body, { childList:true, subtree:true });
+}
+function startLang(){
+  trObs = new MutationObserver(ms=>{
+    trObs.disconnect();
+    ms.forEach(m=> m.addedNodes.forEach(n=>{ if (n.nodeType === 3) trTextNode(n); else if (n.nodeType === 1) trWalk(n); }));
+    trObs.observe(document.body, { childList:true, subtree:true });
+  });
+  applyLang();
+}
+async function setLang(l){
+  LANG = l;
+  applyLang();
+  if (signedInUser() && MY_PROFILE) FB.db.collection('users').doc(FB.auth.currentUser.uid).update({ lang:l }).catch(()=>{});
+}
+function showMe(mode){
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('on'));
+  $('#v-me').classList.add('on');
+  const titles = { profile:'My profile', settings:'Account settings', devices:'Active devices', logins:'Login history', pin:'Change PIN' };
+  $('#meTitle').textContent = titles[mode];
+  $('#crumb').textContent = titles[mode];
+  const body = $('#meBody');
+  if (mode === 'profile') meProfile(body);
+  if (mode === 'settings') meSettings(body);
+  if (mode === 'devices') meDevices(body, false);
+  if (mode === 'logins') meDevices(body, isTopRole());
+  if (mode === 'pin') mePin(body);
+  applyLang();
+}
+function meProfile(body){
+  const p = MY_PROFILE || {};
+  const rows = [['Name', p.name], ['Role', ROLE_LABEL[p.role] || p.role], ['Phone', p.phone], ['Email', p.email && !p.email.endsWith('@rfurn.staff') ? p.email : ''], ['Branch', p.branch], ['Designation', p.designation]];
+  body.innerHTML = `<div class="card" style="max-width:560px">${rows.map(r=>`<div style="display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)"><span class="muted">${r[0]}</span><b>${esc(r[1] || '—')}</b></div>`).join('')}</div>`;
+}
+function meSettings(body){
+  const p = MY_PROFILE || {};
+  body.innerHTML = `<div class="card" style="max-width:560px;display:grid;gap:14px">
+    <label class="field">Name<input id="msName" value="${esc(p.name || '')}"></label>
+    <div class="hint">Phone and email are changed by the owner or admin.</div>
+    <label class="field">Language<select id="msLang"><option value="en"${LANG === 'en' ? ' selected' : ''}>English</option><option value="bn"${LANG === 'bn' ? ' selected' : ''}>বাংলা</option></select></label>
+    <div><button class="btn primary" id="msSave">Save</button></div></div>`;
+  $('#msSave').onclick = async ()=>{
+    const nm = $('#msName').value.trim();
+    if (!nm){ toast('Name is required'); return; }
+    try { await FB.db.collection('users').doc(FB.auth.currentUser.uid).update({ name:nm }); MY_PROFILE.name = nm; updateProfile(); toast('Saved'); }
+    catch(e){ toast('Could not save: ' + (e.message || e.code)); }
+    setLang($('#msLang').value);
+  };
+}
+async function meDevices(body, all){
+  body.innerHTML = '<div class="card"><div class="hint">Loading…</div></div>';
+  try {
+    let docs;
+    if (all){ const s = await FB.db.collection('loginHistory').orderBy('at', 'desc').limit(100).get(); docs = s.docs.map(d=>d.data()); }
+    else { const s = await FB.db.collection('loginHistory').where('uid', '==', FB.auth.currentUser.uid).limit(50).get();
+      docs = s.docs.map(d=>d.data()).sort((a,b)=> (b.at && b.at.toMillis ? b.at.toMillis() : 0) - (a.at && a.at.toMillis ? a.at.toMillis() : 0)).slice(0, 20); }
+    const here = navigator.userAgent || '';
+    body.innerHTML = `<div class="card"><table class="tbl"><thead><tr><th>Time</th>${all ? '<th>Name</th><th>Role</th>' : ''}<th>Device</th></tr></thead><tbody>${
+      docs.length ? docs.map(r=>{ const t = r.at && r.at.toDate ? r.at.toDate() : new Date(r.at || 0);
+        return `<tr><td>${fmtDate(t)} ${fmtTime(t)}</td>${all ? `<td>${esc(r.name || '')}</td><td>${esc(ROLE_LABEL[r.role] || r.role || '')}</td>` : ''}<td>${esc((r.device || '').slice(0, 60))}${r.device === here ? ' <span class="st ok">this device</span>' : ''}</td></tr>`; }).join('')
+        : `<tr><td colspan="4" class="empty" style="padding:22px">No sign-ins yet.</td></tr>`}</tbody></table></div>`;
+  } catch(e){ body.innerHTML = `<div class="card" style="color:var(--rust)">${esc(e.message || e)}</div>`; }
+}
+function mePin(body){
+  body.innerHTML = `<div class="card" style="max-width:460px;display:grid;gap:12px">
+    <label class="field">Current PIN<input id="mpCur" type="password" inputmode="numeric"></label>
+    <label class="field">New PIN (6 digits)<input id="mpNew" type="password" inputmode="numeric" maxlength="6"></label>
+    <label class="field">Repeat new PIN<input id="mpNew2" type="password" inputmode="numeric" maxlength="6"></label>
+    <div><button class="btn primary" id="mpSave">Change PIN</button></div>
+    <div class="hint" id="mpErr" style="color:var(--rust)"></div></div>`;
+  $('#mpSave').onclick = async ()=>{
+    const cur = $('#mpCur').value, nw = $('#mpNew').value, nw2 = $('#mpNew2').value;
+    if (!/^\d{6}$/.test(nw)){ $('#mpErr').textContent = 'New PIN must be exactly 6 digits'; return; }
+    if (nw !== nw2){ $('#mpErr').textContent = 'The two new PINs do not match'; return; }
+    try {
+      const u = FB.auth.currentUser;
+      await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, cur));
+      await u.updatePassword(nw);
+      await FB.db.collection('users').doc(u.uid).update({ pinSetAt:new Date().toISOString() });
+      toast('PIN changed');
+      $('#mpCur').value = $('#mpNew').value = $('#mpNew2').value = '';
+      $('#mpErr').textContent = '';
+    } catch(e){ $('#mpErr').textContent = (e.code === 'auth/wrong-password' || e.code === 'auth/invalid-credential') ? 'Current PIN is wrong' : ('Could not change PIN: ' + (e.message || e.code)); }
+  };
+}
+function toggleLang(){ setLang(LANG === 'en' ? 'bn' : 'en'); }
+function logoutNow(){ FB.auth.signOut().then(()=> location.reload()); }
+/* ---------- daily report: staff and managers submit, admin reviews ---------- */
+function dayKey(d){ const x = d || new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); }
+function drStatusChip(s){
+  const map = { submitted:['Submitted','pend'], approved:['Approved','ok'], rejected:['Rejected','cx'] };
+  const m = map[s] || ['Not submitted','pend'];
+  return `<span class="st ${m[1]}">${m[0]}</span>`;
+}
+async function renderDailyForm(){
+  const body = $('#drBody');
+  const uid = FB.auth.currentUser.uid;
+  const date = $('#drDate') ? $('#drDate').value : dayKey();
+  let r = null;
+  try { const s = await FB.db.collection('dailyReports').doc(uid + '_' + date).get(); r = s.exists ? s.data() : null; } catch(e){}
+  const v = k => r ? (r[k] ?? '') : '';
+  body.innerHTML = `<div class="card" style="max-width:760px;display:grid;gap:12px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+      <label class="field" style="max-width:240px">Report date<input type="date" id="drDate" value="${date}"></label>
+      <div>${r ? drStatusChip(r.status) : drStatusChip('none')}</div></div>
+    ${r && r.status === 'rejected' ? `<div class="card" style="border-color:var(--rust);color:var(--rust)"><b>Rejected by admin</b><div>${esc(r.reviewNote || '')}</div><div class="hint">Please correct it and submit again.</div></div>` : ''}
+    ${r && r.status === 'approved' ? `<div class="hint">Approved${r.reviewNote ? ': ' + esc(r.reviewNote) : ''}. It can no longer be changed.</div>` : ''}
+    <div class="formgrid">
+      <label class="field">Customers I talked to<input id="drCust" type="number" min="0" value="${v('customers')}"></label>
+      <label class="field">Orders confirmed<input id="drOrders" type="number" min="0" value="${v('orders')}"></label>
+      <label class="field">Travel / convenience expense (৳)<input id="drExp" type="number" min="0" value="${v('expense')}"></label>
+    </div>
+    <label class="field">Customer conversations (who, what was discussed, result)<textarea id="drTalks" class="ta" rows="3">${esc(v('talks'))}</textarea></label>
+    <label class="field">Confirmed orders (invoice numbers and customer names)<textarea id="drConfirmed" class="ta" rows="2">${esc(v('confirmed'))}</textarea></label>
+    <label class="field">If there was no order today, why?<textarea id="drNoOrder" class="ta" rows="2">${esc(v('noOrderReason'))}</textarea></label>
+    <label class="field">Travel details (where, why)<textarea id="drTravel" class="ta" rows="2">${esc(v('travel'))}</textarea></label>
+    <label class="field">Problems, follow-ups for tomorrow<textarea id="drNotes" class="ta" rows="2">${esc(v('notes'))}</textarea></label>
+    <div><button class="btn primary" id="drSubmit" ${r && r.status === 'approved' ? 'disabled' : ''}>Submit daily report</button></div>
+  </div>`;
+  $('#drDate').onchange = renderDailyForm;
+  $('#drSubmit').onclick = async ()=>{
+    const cust = +$('#drCust').value || 0, orders = +$('#drOrders').value || 0;
+    const talks = $('#drTalks').value.trim(), noOrder = $('#drNoOrder').value.trim();
+    if (!cust && !orders && !talks){ toast('Write what you did today'); return; }
+    if (!orders && !noOrder){ toast('No order today? Write the reason in the "why" box'); return; }
+    const doc = { uid, name: MY_PROFILE ? MY_PROFILE.name : '', role: MY_PROFILE ? MY_PROFILE.role : '', branch: MY_PROFILE ? (MY_PROFILE.branch || '') : '',
+      date, customers: cust, orders, expense: +$('#drExp').value || 0, talks, confirmed: $('#drConfirmed').value.trim(),
+      noOrderReason: noOrder, travel: $('#drTravel').value.trim(), notes: $('#drNotes').value.trim(),
+      status: 'submitted', reviewNote: '', submittedAt: new Date().toISOString() };
+    try { await FB.db.collection('dailyReports').doc(uid + '_' + date).set(doc); toast('Daily report submitted'); renderDailyForm(); }
+    catch(e){ toast('Could not submit: ' + (e.message || e.code)); }
+  };
+}
+async function renderDailyAdmin(){
+  const body = $('#drABody');
+  const date = $('#drADate') ? $('#drADate').value : dayKey();
+  body.innerHTML = '<div class="card"><div class="hint">Loading…</div></div>';
+  let rows = [], people = [];
+  try {
+    const snap = await FB.db.collection('dailyReports').where('date', '==', date).get();
+    rows = snap.docs.map(d=>({ id:d.id, ...d.data() }));
+    const us = await FB.db.collection('users').where('active', '==', true).get();
+    people = us.docs.map(d=>({ uid:d.id, ...d.data() })).filter(u=>u.role === 'staff' || u.role === 'manager');
+  } catch(e){ body.innerHTML = `<div class="card" style="color:var(--rust)">${esc(e.message || e)}</div>`; return; }
+  const missing = people.filter(p=> !rows.some(r=>r.uid === p.uid));
+  rows.sort((a,b)=> (a.name || '').localeCompare(b.name || ''));
+  body.innerHTML = `
+    <div class="card" style="margin-bottom:14px;display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
+      <label class="field" style="max-width:220px">Date<input type="date" id="drADate" value="${date}"></label>
+      <div class="hint">${rows.length} submitted · ${missing.length} not submitted</div></div>
+    <div class="card" style="margin-bottom:14px"><table class="tbl"><thead><tr><th>Name</th><th>Branch</th><th>Role</th><th class="r">Customers</th><th class="r">Orders</th><th class="r">Travel ৳</th><th>Status</th><th>Action</th></tr></thead><tbody>${
+      rows.length ? rows.map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(r.branch || '')}</td><td>${esc(ROLE_LABEL[r.role] || r.role)}</td>
+        <td class="r num">${r.customers || 0}</td><td class="r num">${r.orders || 0}</td><td class="r num">${fmt(r.expense || 0)}</td>
+        <td>${drStatusChip(r.status)}</td><td><button class="btn" data-dr="${r.id}" style="padding:5px 9px">Open</button></td></tr>`).join('')
+      : '<tr><td colspan="8" class="empty" style="padding:22px">No reports for this date.</td></tr>'}</tbody></table></div>
+    <div class="card" style="margin-bottom:14px"><h3>Not submitted yet</h3><div class="hint" style="margin-top:8px">${missing.length ? missing.map(m=>esc(m.name)).join(' · ') : 'Everyone has submitted.'}</div></div>
+    <div id="drDetail"></div>`;
+  $('#drADate').onchange = renderDailyAdmin;
+  body.querySelectorAll('[data-dr]').forEach(b=> b.onclick = ()=> drDetail(rows.find(r=>r.id === b.dataset.dr)));
+}
+function drDetail(r){
+  if (!r) return;
+  const box = $('#drDetail');
+  const f = (l, v)=> `<div style="margin-bottom:10px"><div class="muted" style="font-size:12px">${l}</div><div style="white-space:pre-wrap">${esc(v || '—')}</div></div>`;
+  box.innerHTML = `<div class="card" style="max-width:820px">
+    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><h3>${esc(r.name)} · ${esc(r.date)}</h3>${drStatusChip(r.status)}</div>
+    <div class="formgrid" style="margin-top:10px">
+      <div><div class="muted" style="font-size:12px">Customers talked to</div><b>${r.customers || 0}</b></div>
+      <div><div class="muted" style="font-size:12px">Orders confirmed</div><b>${r.orders || 0}</b></div>
+      <div><div class="muted" style="font-size:12px">Travel / convenience</div><b>${fmt(r.expense || 0)}</b></div>
+    </div>
+    <div style="margin-top:12px">${f('Customer conversations', r.talks)}${f('Confirmed orders', r.confirmed)}${f('If no order, why', r.noOrderReason)}${f('Travel details', r.travel)}${f('Problems and follow-ups', r.notes)}</div>
+    <label class="field">Note for the person (required to reject)<textarea id="drNote" class="ta" rows="2">${esc(r.reviewNote || '')}</textarea></label>
+    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+      <button class="btn primary" id="drApprove">Approve</button>
+      <button class="btn" id="drReject" style="color:var(--rust)">Reject</button></div>
+  </div>`;
+  const review = async status =>{
+    const note = $('#drNote').value.trim();
+    if (status === 'rejected' && !note){ toast('Write the reason for rejection'); return; }
+    try {
+      await FB.db.collection('dailyReports').doc(r.id).update({ status, reviewNote: note, reviewedBy: MY_PROFILE ? MY_PROFILE.name : '', reviewedAt: new Date().toISOString() });
+      toast(status === 'approved' ? 'Report approved' : 'Report rejected and sent back');
+      renderDailyAdmin();
+    } catch(e){ toast('Could not save: ' + (e.message || e.code)); }
+  };
+  $('#drApprove').onclick = ()=> review('approved');
+  $('#drReject').onclick = ()=> review('rejected');
+  box.scrollIntoView({ behavior:'smooth', block:'start' });
+}
+
+/* ---------- salary sheet: monthly, automatic commission, advance, days, print and PDF ---------- */
+function monthKey(d){ const x = d || new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0'); }
+function daysIn(mk){ const [y,m] = mk.split('-').map(Number); return new Date(y, m, 0).getDate(); }
+function salaryRows(mk){
+  STATE.salaryMonths = STATE.salaryMonths || {};
+  const saved = (STATE.salaryMonths[mk] = STATE.salaryMonths[mk] || {});
+  const staff = STATE.accounts.filter(a => (a.role === 'staff' || a.role === 'manager') && a.active !== false);
+  const days = daysIn(mk);
+  return staff.map(a=>{
+    const s = saved[a.id] || {};
+    const mode = s.mode || 'monthly';
+    const worked = s.days == null ? days : +s.days;
+    const salary = +a.salary || 0;
+    const base = mode === 'daily' ? Math.round(salary / days * worked) : salary;
+    const inv = STATE.invoices.filter(i => i.staff === a.name && i.status !== 'rejected' && i.status !== 'cancelled' && monthKey(new Date(i.date)) === mk);
+    const commOK = inv.filter(i => i.status === 'delivered').reduce((x,i)=> x + Math.round((+i.total || 0) * COMMISSION), 0);
+    const commPend = inv.filter(i => i.status !== 'delivered').reduce((x,i)=> x + Math.round((+i.total || 0) * COMMISSION), 0);
+    const advance = +s.advance || 0, deduct = +s.deduct || 0;
+    const net = base + commOK - advance - deduct;
+    const paidSoFar = STATE.payouts.filter(x => x.accId === a.id && x.salaryMonth === mk).reduce((x,p)=> x + (+p.amount || 0), 0);
+    return { acc:a, mode, worked, days, salary, base, commOK, commPend, advance, deduct, net, paidSoFar, due: net - paidSoFar, salesCount: inv.filter(i=>i.status==='delivered').length };
+  });
+}
+function renderSalarySheet(){
+  const mk = $('#salMonth') ? $('#salMonth').value : monthKey();
+  const rows = salaryRows(mk);
+  const saved = STATE.salaryMonths[mk] || {};
+  const total = rows.reduce((x,r)=>x + r.net, 0), paidTotal = rows.reduce((x,r)=>x + r.paidSoFar, 0);
+  $('#salBody').innerHTML = `
+    <div class="card" style="margin-bottom:14px;display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
+      <label class="field" style="max-width:220px">Month<input type="month" id="salMonth" value="${mk}"></label>
+      <div style="flex:1"></div>
+      <button class="btn" id="salPrint">Print</button>
+      <button class="btn" id="salPdf">Download PDF</button>
+    </div>
+    <div class="card" style="overflow-x:auto"><table class="tbl" style="min-width:1100px">
+      <thead><tr><th>Name</th><th>Role</th><th>Pay type</th><th class="r">Monthly salary</th><th class="r">Days worked</th>
+        <th class="r">Salary</th><th class="r">Sales delivered</th><th class="r">Commission 1%</th><th class="r">Pending comm.</th>
+        <th class="r">Advance</th><th class="r">Deduction</th><th class="r">Net pay</th><th class="r">Paid</th><th>Action</th></tr></thead>
+      <tbody>${rows.length ? rows.map(r=>`<tr>
+        <td><b>${esc(r.acc.name)}</b><div class="muted" style="font-size:12px">${esc(r.acc.branch || '')}</div></td>
+        <td>${esc(ROLE_LABEL[r.acc.role] || r.acc.role)}</td>
+        <td><select data-sf="${r.acc.id}" data-k="mode" style="min-width:110px"><option value="monthly"${r.mode==='monthly'?' selected':''}>Monthly</option><option value="daily"${r.mode==='daily'?' selected':''}>Per day</option></select></td>
+        <td class="r"><input type="number" min="0" value="${r.salary}" data-sal="${r.acc.id}" style="width:110px;text-align:right"></td>
+        <td class="r"><input type="number" min="0" max="${r.days}" value="${r.worked}" data-sf="${r.acc.id}" data-k="days" style="width:80px;text-align:right"></td>
+        <td class="r num">${fmt(r.base)}</td>
+        <td class="r num">${r.salesCount}</td>
+        <td class="r num">${fmt(r.commOK)}</td>
+        <td class="r num muted">${fmt(r.commPend)}</td>
+        <td class="r"><input type="number" min="0" value="${r.advance}" data-sf="${r.acc.id}" data-k="advance" style="width:100px;text-align:right"></td>
+        <td class="r"><input type="number" min="0" value="${r.deduct}" data-sf="${r.acc.id}" data-k="deduct" style="width:100px;text-align:right"></td>
+        <td class="r num"><b>${fmt(r.net)}</b></td>
+        <td class="r num">${fmt(r.paidSoFar)}</td>
+        <td><button class="btn" data-pay="${r.acc.id}" style="padding:5px 9px">${r.due > 0 ? 'Pay ' + fmt(r.due) : 'Paid'}</button></td>
+      </tr>`).join('') : '<tr><td colspan="14" class="empty" style="padding:22px">No staff accounts yet.</td></tr>'}</tbody>
+      <tfoot><tr><td colspan="11"><b>Total net pay</b></td><td class="r num"><b>${fmt(total)}</b></td><td class="r num">${fmt(paidTotal)}</td><td></td></tr></tfoot>
+    </table></div>
+    <div class="hint" style="margin-top:10px">Commission counts only invoices of this month that are not rejected or cancelled. Delivered sales are confirmed; the rest are pending. Per-day pay = salary ÷ days in the month × days worked.</div>`;
+  const save = (id, k, v)=>{
+    const m = STATE.salaryMonths[mk] = STATE.salaryMonths[mk] || {};
+    m[id] = Object.assign({}, m[id] || {}, { [k]: v });
+    saveState(); renderSalarySheet();
+  };
+  $('#salMonth').onchange = renderSalarySheet;
+  $('#salBody').querySelectorAll('[data-sf]').forEach(el=> el.onchange = ()=>{
+    const k = el.dataset.k, v = k === 'mode' ? el.value : (+el.value || 0);
+    save(el.dataset.sf, k, v);
+  });
+  $('#salBody').querySelectorAll('[data-sal]').forEach(el=> el.onchange = ()=>{
+    const a = STATE.accounts.find(x => x.id === el.dataset.sal);
+    if (a){ a.salary = +el.value || 0; saveState(); renderSalarySheet(); }
+  });
+  $('#salBody').querySelectorAll('[data-pay]').forEach(b=> b.onclick = ()=>{
+    const r = rows.find(x => x.acc.id === b.dataset.pay);
+    if (!r || r.due <= 0){ toast('Nothing due'); return; }
+    const amt = +prompt('Amount paid to ' + r.acc.name + ' (due ' + fmt(r.due) + ')', r.due) || 0;
+    if (amt <= 0) return;
+    STATE.payouts.push({ id:Date.now(), accId:r.acc.id, amount:amt, at:new Date(), salaryMonth:mk, note:'Salary ' + mk + ' paid by ' + curName() });
+    saveState(); renderSalarySheet(); toast('Payment recorded');
+  });
+  $('#salPrint').onclick = ()=> salaryPrint(mk, rows);
+  $('#salPdf').onclick = ()=> salaryPdf(mk, rows);
+}
+function salarySheetHtml(mk, rows){
+  const [y,m] = mk.split('-').map(Number);
+  const title = new Date(y, m - 1, 1).toLocaleDateString('en-GB', { month:'long', year:'numeric' });
+  const tot = rows.reduce((x,r)=>x + r.net, 0);
+  return `<style>
+    #printArea .sal{ font-family:"Plus Jakarta Sans",Arial,sans-serif; color:#111; font-size:11px; padding:10mm; }
+    #printArea .sal h1{ font-family:"Playfair Display",Georgia,serif; font-size:22px; margin:0; color:#1C2333; }
+    #printArea .sal table{ width:100%; border-collapse:collapse; margin-top:12px; }
+    #printArea .sal th{ background:#1C2333; color:#fff; padding:7px 6px; text-align:left; font-size:10px; letter-spacing:.04em; }
+    #printArea .sal td{ border-bottom:1px solid #E5E0D6; padding:7px 6px; }
+    #printArea .sal .r{ text-align:right; } #printArea .sal .tot td{ background:#F6F3EC; font-weight:700; border-top:2px solid #1C2333; }
+    #printArea .sal .sig{ display:flex; justify-content:space-between; margin-top:40px; }
+    #printArea .sal .sig div{ width:30%; border-top:1px solid #1C2333; text-align:center; padding-top:4px; font-size:10px; }
+  </style>
+  <div class="sal">
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #A87C3D;padding-bottom:8px">
+      <div><h1>RAHMAN FURNITURE</h1><div>Salary sheet · ${title}</div></div>
+      <div style="text-align:right">Madaninagar Gol Chattar, Siddhirganj, Narayanganj<br>+880 1794-526688</div>
+    </div>
+    <table>
+      <thead><tr><th>Name</th><th>Role</th><th>Branch</th><th class="r">Basis</th><th class="r">Salary</th><th class="r">Commission 1%</th><th class="r">Advance</th><th class="r">Deduction</th><th class="r">Net pay</th><th class="r">Paid</th></tr></thead>
+      <tbody>${rows.map(r=>`<tr><td>${esc(r.acc.name)}</td><td>${esc(ROLE_LABEL[r.acc.role] || r.acc.role)}</td><td>${esc(r.acc.branch || '')}</td>
+        <td class="r">${r.mode === 'daily' ? r.worked + ' of ' + r.days + ' days' : 'Monthly'}</td><td class="r">${fmt(r.base)}</td><td class="r">${fmt(r.commOK)}</td>
+        <td class="r">${fmt(r.advance)}</td><td class="r">${fmt(r.deduct)}</td><td class="r"><b>${fmt(r.net)}</b></td><td class="r">${fmt(r.paidSoFar)}</td></tr>`).join('')}
+        <tr class="tot"><td colspan="8">Total</td><td class="r">${fmt(tot)}</td><td class="r">${fmt(rows.reduce((x,r)=>x+r.paidSoFar,0))}</td></tr></tbody>
+    </table>
+    <div class="sig"><div>Prepared by</div><div>Checked by</div><div>Approved by owner</div></div>
+  </div>`;
+}
+async function salaryPrint(mk, rows){
+  $('#printArea').innerHTML = salarySheetHtml(mk, rows);
+  await waitImages($('#printArea'));
+  try { window.print(); } catch(e){ toast('Printing is not available in this preview'); }
+}
+async function salaryPdf(mk, rows){
+  if (typeof html2canvas === 'undefined' || !window.jspdf){ toast('PDF tool is loading. Try again.'); return; }
+  const pa = $('#printArea');
+  pa.innerHTML = salarySheetHtml(mk, rows);
+  pa.style.cssText = 'display:block;position:fixed;left:-10000px;top:0;width:1000px;background:#fff';
+  try {
+    const canvas = await html2canvas(pa, { scale:2, backgroundColor:'#ffffff' });
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF('l', 'mm', 'a4');
+    let w = 277, hgt = w * canvas.height / canvas.width;
+    if (hgt > 190){ hgt = 190; w = hgt * canvas.width / canvas.height; }
+    pdf.addImage(canvas.toDataURL('image/png'), 'PNG', (297 - w) / 2, 10, w, hgt);
+    pdf.save('salary-sheet-' + mk + '.pdf');
+  } catch(e){ toast('Could not create the PDF'); }
+  finally { pa.style.cssText = ''; pa.innerHTML = ''; }
+}
+
+/* ---------- driver link: each driver sees only their own runs ---------- */
+const hexOf = b => Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,'0')).join('');
+function randomHex(n){ const b = new Uint8Array(n); crypto.getRandomValues(b); return hexOf(b); }
+async function pbkdf2Hex(code, saltHex){
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(String(code)), 'PBKDF2', false, ['deriveBits']);
+  const salt = Uint8Array.from(saltHex.match(/.{2}/g).map(x=>parseInt(x,16)));
+  return hexOf(await crypto.subtle.deriveBits({ name:'PBKDF2', salt, iterations:100000, hash:'SHA-256' }, key, 256));
+}
+async function hashOtpInto(st){ st.otpSalt = randomHex(16); st.otpHash = await pbkdf2Hex(st.otp, st.otpSalt); syncRunsSoon(); }
+let runsSyncTimer = null, lastRunJson = {}, runsListenerOn = false;
+function syncRunsSoon(){ if (!signedInUser() || !isTopRole()) return; clearTimeout(runsSyncTimer); runsSyncTimer = setTimeout(syncRunsNow, 600); }
+function ensureDriverToken(d){ if (!d.token) d.token = newToken(); return d.token; }
+function runDoc(r){
+  const drv = STATE.drivers.find(d=>d.id===r.driverId) || {};
+  return { id:String(r.id), no:r.no, date:fmtDate(r.date), driverToken: drv.id ? ensureDriverToken(drv) : '', driverName:r.driver || '', vehicle:r.vehicle || '',
+    stops: r.stops.map(s=>{
+      const inv = invOf(s.invNo) || {};
+      return { invNo:s.invNo, customer:inv.customer || '', phone:inv.phone || '', address:[inv.address, inv.ps, inv.district].filter(Boolean).join(', '),
+        due:inv.due || 0, status:s.status, cash:s.cash||0, bank:s.bank||0, bkash:s.bkash||0, cheque:s.cheque||0, done:!!s.done,
+        otpHash:s.otpHash||'', otpSalt:s.otpSalt||'', tries:s.tries||0 };
+    }) };
+}
+async function syncRunsNow(){
+  const links = {};
+  STATE.drivers.forEach(d=>{ links[ensureDriverToken(d)] = { driverName:d.name, runIds:[] }; });
+  STATE.runs.forEach(r=>{ const d = STATE.drivers.find(x=>x.id===r.driverId); if (d) links[ensureDriverToken(d)].runIds.push(String(r.id)); });
+  for (const t of Object.keys(links)){ FB.db.collection('driverLinks').doc(t).set({ driverName:links[t].driverName, runIds:links[t].runIds, updated:new Date().toISOString() }, { merge:true }).catch(()=>{}); }
+  for (const r of STATE.runs){
+    const doc = runDoc(r), json = JSON.stringify(doc);
+    if (lastRunJson[r.id] === json) continue;
+    lastRunJson[r.id] = json;
+    try { await FB.db.collection('runs').doc(String(r.id)).set(doc, { merge:true }); } catch(e){ lastRunJson[r.id] = ''; }
+  }
+}
+function attachRunsListener(){
+  if (runsListenerOn) return; runsListenerOn = true;
+  FB.db.collection('runs').onSnapshot(snap=>{
+    snap.docChanges().forEach(ch=>{ if (!ch.doc.metadata.hasPendingWrites && ch.type !== 'removed') applyRemoteRun(ch.doc.data(), ch.doc.id); });
+  });
+}
+function applyRemoteRun(doc, id){
+  const r = STATE.runs.find(x=>String(x.id) === String(id));
+  if (!r || !doc.stops) return;
+  let changed = false;
+  doc.stops.forEach((rs, i)=>{
+    const s = r.stops[i]; if (!s) return;
+    if (rs.status === s.status && (rs.cash||0) === (s.cash||0) && (rs.bank||0) === (s.bank||0) && (rs.bkash||0) === (s.bkash||0) && (rs.cheque||0) === (s.cheque||0)) return;
+    if (rs.status === 'arrived' && s.status === 'unlocked'){ s.status = 'arrived'; changed = true; }
+    else if (rs.status === 'collect_req' && (s.status === 'arrived' || s.status === 'unlocked')){
+      s.cash = rs.cash; s.bank = rs.bank; s.bkash = rs.bkash; s.cheque = rs.cheque;
+      s.otp = otpCode(); s.status = 'pending_otp'; s.tries = 0; hashOtpInto(s); changed = true;
+      r.submissions.unshift({ at:new Date(), text:'Stop ' + (i+1) + ' · ' + s.invNo + ' · collection recorded by driver' });
+    }
+    else if (rs.status === 'delivered' && s.status !== 'delivered'){
+      s.cash = rs.cash; s.bank = rs.bank; s.bkash = rs.bkash; s.cheque = rs.cheque;
+      completeStop(r, i, 'OTP verified by driver'); changed = true;
+    }
+    else if (rs.status === 'problem' && s.status !== 'problem'){ s.status = 'problem'; changed = true; }
+  });
+  if (changed){
+    if (!(page && page.type === 'form')){ buildMenu(); showView(); }
+    renderBadge(); saveState();
+  }
+}
+
+/* ---------- landing pages: public copy for the page link, and orders from it ---------- */
+let landingTimer = null, lastLanding = {}, landingSlugs = new Set();
+function syncLandingSoon(){ if (!signedInUser() || !isTopRole()) return; clearTimeout(landingTimer); landingTimer = setTimeout(syncLandingNow, 1000); }
+async function syncLandingNow(){
+  const now = new Set();
+  for (const p of STATE.pages){
+    if (!p.slug) continue;
+    now.add(p.slug);
+    const data = JSON.stringify(p, (k,v)=> k === 'src' ? undefined : v);
+    const doc = { slug:p.slug, active:p.active !== false, data, updated:new Date().toISOString() };
+    const key = JSON.stringify([doc.active, data]);
+    if (lastLanding[p.slug] === key) continue;
+    if (data.length > 950000){ toast('"' + p.title + '" is too large to publish. Use smaller photos.'); continue; }
+    lastLanding[p.slug] = key;
+    FB.db.collection('landingPages').doc(p.slug).set(doc).catch(e=>{ lastLanding[p.slug] = ''; toast('Landing page not published: ' + (e.code || e.message)); });
+  }
+  for (const s of landingSlugs) if (!now.has(s)) FB.db.collection('landingPages').doc(s).set({ active:false }, { merge:true }).catch(()=>{});
+  landingSlugs = now;
+}
+function attachLeadInbox(){
+  FB.db.collection('leadInbox').onSnapshot(snap=>{
+    let added = false;
+    snap.docChanges().forEach(ch=>{
+      if (ch.type !== 'added' || ch.doc.metadata.hasPendingWrites) return;
+      const d = ch.doc.data();
+      STATE.leads.unshift({ id: Date.now() + Math.random(), pageId:d.pageId, pageTitle:d.pageTitle || '', status:'submitted', at:new Date(d.at || Date.now()),
+        name:d.name || '', phone:d.phone || '', division:d.division || '', district:d.district || '', address:d.address || '',
+        qty:+d.qty || 1, variation:d.variation || '', total:+d.total || 0, zone:d.zone || '', delivery:+d.delivery || 0, courier:null, invoice:null });
+      notify({ from:d.name || 'Customer', role:'Landing page · ' + (d.pageTitle || ''), type:'note', invoice:{ no:'New order', customer:d.name || '' },
+        text:'Order: ' + (d.qty || 1) + ' × ' + (d.pageTitle || '') + (d.variation ? ' (' + d.variation + ')' : '') + ', total ' + fmt(d.total || 0) + '. Phone: ' + (d.phone || '') + '.' });
+      ch.doc.ref.delete().catch(()=>{});
+      added = true;
+    });
+    if (added){ saveState(); if ($('#v-lpo') && $('#v-lpo').classList.contains('on')) renderLPOrders(); renderBadge(); }
+  });
+}
+
 let draft = null;   /* a landing page being created, not yet saved to the list */
-function selPage(){ return lpSel==='draft' ? draft : selPage(); }
+function selPage(){ return lpSel==='draft' ? draft : (STATE.pages.find(p=>p.id===lpSel) || null); }
 function startDraft(){
   draft = newPage();
   lpSel = 'draft';
@@ -2492,11 +3295,13 @@ function showView(){
   if (page && page.type==='invoice'){ renderInvoice(page.no); $('#v-invoice').classList.add('on'); $('#crumb').textContent = 'Sales / Invoice ' + page.no; return; }
   if (page && page.type==='form'){ renderForm(page.no); $('#v-form').classList.add('on'); $('#crumb').textContent = 'Sales / ' + (page.no ? 'Edit invoice' : 'New invoice'); return; }
   if (isStaff()){
-    if (current.item==='Statements'){ $('#v-stmt').classList.add('on'); renderStatement(); }
+    if (current.item==='Daily report'){ $('#v-dr').classList.add('on'); renderDailyForm(); }
+    else if (current.item==='Statements'){ $('#v-stmt').classList.add('on'); renderStatement(); }
     else { $('#v-sdash').classList.add('on'); renderStaffDash(); }
     $('#crumb').textContent = 'My work / ' + current.item; return;
   }
-  if (current.item==='Dashboard'){ $('#v-dashboard').classList.add('on'); runDashboard(); }
+  if (current.item==='Daily reports'){ $('#v-drA').classList.add('on'); renderDailyAdmin(); }
+  else if (current.item==='Dashboard'){ $('#v-dashboard').classList.add('on'); runDashboard(); }
   else if (current.item==='All invoices' || current.item==='Waiting approval'){ renderList(current.item==='Waiting approval'); $('#v-list').classList.add('on'); }
   else if (current.item==='All pages'){ $('#v-lp').classList.add('on'); renderLPList(); }
   else if (current.item==='Orders from pages'){ $('#v-lpo').classList.add('on'); renderLPOrders(); }
@@ -2508,6 +3313,8 @@ function showView(){
   else if (['Products','Movements','Stock count','Transfers','Purchase orders','Suppliers'].includes(current.item)){ $('#v-inv').classList.add('on'); renderInv(current.item); }
   else if (['Today\'s runs','Confirmations','Cash custody','Drivers','Vehicles','Settlements'].includes(current.item)){ $('#v-del').classList.add('on'); renderDel(current.item); }
   else if (RPT_TABS[current.item]){ $('#v-rpt').classList.add('on'); rptTab = RPT_TABS[current.item]; renderReports(); }
+  else if (current.item==='Salary sheet'){ $('#v-salary').classList.add('on'); renderSalarySheet(); }
+  else if (current.item==='Login history'){ $('#v-logins').classList.add('on'); renderLogins(); }
   else if (current.item==='Provider & balance'){ $('#v-sms').classList.add('on'); renderSmsHub(); }
   else if (current.item==='Templates' || current.item==='SMS & templates'){ $('#v-smst').classList.add('on'); renderSmsTemplates(); }
   else if (current.item==='Logs'){ $('#v-smsl').classList.add('on'); renderSmsLogs(); }
@@ -2617,13 +3424,13 @@ function renderInvoice(no){
   $('#pdfBtn').onclick = ()=>downloadInvoicePdf(inv);
   $('#apprBtn').onclick = ()=>askConfirm('Approve invoice', 'Approve this invoice? It will show in the owner and admin dashboards.', 'Yes, approve', 'No', ()=>{ inv.status='approved'; syncTrack(inv); addHist(inv, 'Approved by ' + curName()); renderInvoice(no); renderDashboard(); toast('Approved'); smsPopup(inv); });
   $('#rejBtn').onclick = ()=>askConfirm('Reject invoice', 'Write why this invoice is rejected. The staff member will see this note.', 'Yes, reject', 'No', (v)=>{
-    inv.status='rejected'; inv.rejectNote=v; inv.rejectedBy=curName(); inv.rejectedAt=new Date(); inv.editAllow=0;
+    inv.status='rejected'; syncTrack(inv); inv.rejectNote=v; inv.rejectedBy=curName(); inv.rejectedAt=new Date(); inv.editAllow=0;
     addHist(inv, 'Rejected by ' + curName() + ': ' + v);
     renderInvoice(no); renderDashboard(); toast('Rejected');
   }, 'Reason for rejection (required)', v=>v ? '' : 'Please write the reason');
   $('#permBtn').style.display = isTop() && inv.status!=='approved' ? '' : 'none';
   $('#permBtn').onclick = ()=>askConfirm('Allow re-edit', 'How many times can ' + inv.staff + ' edit and re-submit this invoice?', 'Allow', 'Cancel', (v)=>{
-    const n = parseInt(v,10); inv.editAllow = n;
+    const n = parseInt(v,10); inv.editAllow = n; syncTrack(inv);
     addHist(inv, 'Re-edit allowed by ' + curName() + ': ' + n + ' time(s)');
     renderInvoice(no); toast('Re-edit allowed');
   }, 'Number of edits (1 or more)', v=>(parseInt(v,10)>=1 ? '' : 'Enter a number 1 or more'));
@@ -2734,7 +3541,7 @@ function updateFTotal(){
   const t = Math.max(0, invTotal(fItems) - (+$('#fDisc').value||0)), p = +$('#fPaid').value || 0;
   $('#fTotal').textContent = 'Total ' + fmt(t) + ' · Due ' + fmt(Math.max(0, t-p));
 }
-function saveInvoice(inv){
+async function saveInvoice(inv){
   const name = $('#fName').value.trim();
   const items = fItems.filter(x=>x.name && x.qty>0);
   if (!name){ toast('Customer name is required'); return; }
@@ -2755,11 +3562,14 @@ function saveInvoice(inv){
       addHist(inv, 'Re-submitted by ' + curName() + ' · edits left: ' + inv.editAllow);
       notify({ from:curName(), role:'Re-submitted', type:'note', invoice:{ no:inv.no, customer:inv.customer }, text:'Invoice '+inv.no+' re-submitted for approval.' });
     } else addHist(inv, 'Invoice edited by ' + curName());
+    saveInvoiceDoc(inv);
     target = inv;
   } else {
-    target = { no: nextNo(), date:new Date(), staff: (isTop() && $('#fAssign').value) || curName(), status: isTop() ? 'approved' : 'pending', history:[], ...data };
+    target = { no: '', date:new Date(), staff: (isTop() && $('#fAssign').value) || curName(), staffUid: (ACCOUNT && ACCOUNT.uid) || '', status: isTop() ? 'approved' : 'pending', history:[], ...data };
+    target.no = await nextInvoiceNo();
     addHist(target, 'Invoice created by ' + curName());
     STATE.invoices.push(target);
+    saveInvoiceDoc(target);
     if (!isTop()) notify({ from:curName(), role:'Staff', type:'note', invoice:{ no:target.no, customer:target.customer }, text:'Invoice '+target.no+' sent for approval. Total '+fmt(target.total)+'.' });
   }
   page = { type:'invoice', no: target.no };
@@ -2782,7 +3592,7 @@ function goHome(){ page = null;
   window.scrollTo(0,0);
 }
 
-const STATE = { invoices: [], products: [], notifications: [], pages: [], leads: [], accounts: [], payouts: [], moves: [], suppliers: [], pos: [], drivers: [], vehicles: [], runs: [] };
+const STATE = { invoices: [], products: [], notifications: [], pages: [], leads: [], accounts: [], payouts: [], moves: [], suppliers: [], pos: [], drivers: [], vehicles: [], runs: [], salaryMonths: {} };
 let range = 'month';
 const RANGE_LABEL = { today:'Today', week:'Last 7 days', month:'This month', custom:'This month (custom picker comes later)' };
 const DAY = 864e5;
@@ -2999,12 +3809,19 @@ renderBadge();
 
 function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),1800); }
 document.querySelectorAll('[data-toast]').forEach(b=>b.onclick=()=>toast(b.dataset.toast));
+$('#backupBtn').onclick = backupDownload;
+$('#avBtn').onclick = e=>{ e.stopPropagation(); const m = $('#avMenu'); m.style.display = m.style.display === 'none' ? 'block' : 'none'; };
+document.addEventListener('click', ()=>{ const m = $('#avMenu'); if (m) m.style.display = 'none'; });
+document.querySelectorAll('#avMenu [data-me]').forEach(b=> b.onclick = e=>{
+  e.stopPropagation(); $('#avMenu').style.display = 'none';
+  if (b.dataset.me === 'logout') logoutNow(); else showMe(b.dataset.me);
+});
 $('#themeBtn').onclick=()=>{
   const r=document.documentElement;
   const dark = r.getAttribute('data-theme')==='dark' || (!r.getAttribute('data-theme') && matchMedia('(prefers-color-scheme: dark)').matches);
   r.setAttribute('data-theme', dark?'light':'dark');
 };
-$('#langBtn').onclick=()=>toast('Language switch comes in a later step');
+$('#langBtn').onclick=()=>toggleLang();
 document.querySelectorAll('#range button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('#range button').forEach(x=>x.classList.remove('on')); b.classList.add('on');
   range = b.dataset.range;
@@ -3058,7 +3875,7 @@ const PALS = [
 ];
 const DESIGNS = PALS.map((p,i)=>({ id:i, name:p[0], accent:p[1], ink:p[2], bg:p[3], layout:['split','center','banner'][i%3] }));
 const slugify = t => (t||'page').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,30) || 'page';
-const pageLink = p => 'rfurn.bd/lp/' + p.slug;
+const pageLink = p => location.href.replace(/[?#].*$/,'').replace(/[^/]*$/,'') + 'lp.html?s=' + encodeURIComponent(p.slug);
 const leadsFor = p => STATE.leads.filter(l=>l.pageId===p.id);
 function newPage(){
   const id = Date.now();
@@ -3343,8 +4160,8 @@ function renderLPEditor(){
     const room = 5 - (p.photos||[]).length;
     if (room<=0){ toast('Maximum 5 photos'); e.target.value=''; return; }
     const files = [...e.target.files].slice(0,room);
-    Promise.all(files.map(f=>new Promise(res=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.readAsDataURL(f); })))
-      .then(arr=>{ p.photos = (p.photos||[]).concat(arr).slice(0,5); e.target.value=''; renderLPEditor(); renderLPPreview(); toast('Photos added'); });
+    Promise.all(files.map(shrinkImage))
+      .then(arr=>{ p.photos = (p.photos||[]).concat(arr.filter(Boolean)).slice(0,5); e.target.value=''; renderLPEditor(); renderLPPreview(); toast('Photos added'); });
   };
   $('#lpEdit').querySelectorAll('[data-pdel]').forEach(b=>b.onclick=()=>{
     p.photos.splice(+b.dataset.pdel,1); renderLPEditor(); renderLPPreview();
@@ -3407,7 +4224,7 @@ function renderLPOrders(){
   });
   $('#lpoBody').querySelectorAll('[data-inv]').forEach(b=>b.onclick=()=>openInvoice(b.dataset.inv));
 }
-function confirmLead(l){
+async function confirmLead(l){
   if (!l || !l.name){ toast('No customer details yet'); return; }
   const p = STATE.pages.find(x=>x.id===l.pageId);
   const unit = p ? (p.price||0) : 0;
@@ -3415,12 +4232,13 @@ function confirmLead(l){
   const items = [{ name:pname, qty:l.qty||1, rate:unit }];
   if (l.delivery>0) items.push({ name:'Delivery charge', qty:1, rate:l.delivery });
   const total = l.total || items.reduce((a,x)=>a+x.qty*x.rate,0);
-  const inv = { no:nextNo(), date:new Date(), staff:'Landing page', status:'approved',
+  const inv = { no: await nextInvoiceNo(), date:new Date(), staff:'Landing page', status:'approved',
     customer:l.name, phone:l.phone, alt:'', dist:l.district,
     addr:[l.division,l.district,l.address].filter(Boolean).join(', '), time:'',
     items, total, paid:0, due:total, history:[] };
   addHist(inv, 'Created from landing page ' + l.pageTitle);
   STATE.invoices.push(inv);
+  saveInvoiceDoc(inv);
   l.status = 'confirmed'; l.invoice = inv.no;
   renderLPOrders(); renderDashboard(); toast('Confirmed · invoice ' + inv.no);
 }
@@ -3445,6 +4263,8 @@ function renderTemplates(){
 /* ---------- saving, undo and duplicate ---------- */
 function saveState(){
   cloudSaveSoon();
+  syncRunsSoon();
+  syncLandingSoon();
 }
 function loadState(){
   renderBadge();
