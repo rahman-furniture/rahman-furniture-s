@@ -320,6 +320,15 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:10px}
 .ask-btns .btn{width:100%;padding:11px 12px;font-weight:600;text-align:center}
 #askPop{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:center;justify-content:center;z-index:60;padding:20px}
 #askPop.open{display:flex}
+#drvPop{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:center;justify-content:center;z-index:61;padding:20px}
+#drvPop.open{display:flex}
+#drvPop .ask-box{max-height:90vh;overflow:auto}
+.drv-list{display:grid;gap:8px;margin-top:12px;max-height:190px;overflow:auto}
+.drv-row{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;font-size:14.5px}
+.drv-row small{color:var(--muted)}
+.drv-row .tick{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--line);display:grid;place-items:center;font-size:13px;color:#fff;flex:none}
+.drv-row.on{border-color:var(--sage);background:rgba(63,115,85,.08)}
+.drv-row.on .tick{background:var(--sage);border-color:var(--sage)}
 .ask-box{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:22px;max-width:380px;width:100%;box-shadow:0 18px 40px rgba(0,0,0,.2);animation:askIn .25s var(--ease)}
 .ask-box h3{font-size:20px;margin:0 0 8px}
 .ask-box p{margin:0;color:var(--muted);font-size:14.5px;line-height:1.5}
@@ -525,7 +534,7 @@ button,.btn,.it,.sec-h,.lnk,select,input{ touch-action:manipulation; }
           </div>
           <div>
             <div class="card" style="margin-top:14px"><h3>Customer tracking update</h3>
-            <div class="hint">Posted on the customer's tracking page. Staff notes stay private.</div>
+            <div class="hint">Posted on the customer's tracking page with your name and role (Owner / Admin / Manager / Staff). Private staff notes stay private.</div>
             <textarea id="puText" class="ta" rows="2" style="margin-top:8px"></textarea>
             <div style="margin-top:8px"><button class="btn" id="puSend">Post update</button></div></div>
           <div class="card" id="rejCard" style="display:none;border-color:var(--rust)"><h3 style="color:var(--rust)">Rejection and re-edit</h3><div id="rejTxt" style="margin-top:8px;font-size:14px"></div></div>
@@ -701,6 +710,22 @@ button,.btn,.it,.sec-h,.lnk,select,input{ touch-action:manipulation; }
     <div class="ask-btns" style="margin-top:18px">
       <button class="btn" id="askNo">No</button>
       <button class="btn primary" id="askYes">Yes</button>
+    </div>
+  </div>
+</div>
+<div id="drvPop" role="dialog" aria-modal="true">
+  <div class="ask-box">
+    <h3>Driver for delivery</h3>
+    <p>Tick a saved driver, or type a new name and number.</p>
+    <div class="drv-list" id="drvList"></div>
+    <div class="formgrid" style="margin-top:14px">
+      <label class="field">Driver name<input id="drvName"></label>
+      <label class="field">Driver number<input id="drvPhone" inputmode="tel"></label>
+    </div>
+    <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:14px"><input type="checkbox" id="drvSave" checked> Save this driver for next time</label>
+    <div class="ask-btns" style="margin-top:18px">
+      <button class="btn" id="drvNo">Cancel</button>
+      <button class="btn primary" id="drvYes">Confirm</button>
     </div>
   </div>
 </div>
@@ -2339,14 +2364,34 @@ function driverFor(inv){
   }
   return null;
 }
+function trackEvents(inv){
+  const iso = d => { const x = new Date(d); return isNaN(x) ? '' : x.toISOString(); };
+  const ev = [];
+  (inv.history || []).forEach(h => {
+    const t = String(h.text || ''); let m, text = '';
+    if (/^Invoice created by|^Created from landing page/.test(t)) text = 'Order received';
+    else if (/^Approved by/.test(t)) text = 'Order approved';
+    else if ((m = t.match(/^Status changed to (.+)$/))) text = 'Status updated as ' + m[1];
+    else if ((m = t.match(/^Out for delivery · driver (.+)$/))) text = 'Out for delivery with ' + m[1];
+    else if ((m = t.match(/^Driver: ([^·]+)/))) text = 'Driver assigned: ' + m[1].trim();
+    else if (/^Delivered ·/.test(t)) text = 'Order delivered';
+    if (text && iso(h.at)) ev.push({ at:iso(h.at), text });
+  });
+  (inv.publicUpdates || []).forEach(u => ev.push({ at:u.at, text:u.text, by:u.by || '', role:u.role || '' }));
+  return ev.sort((a, b) => new Date(a.at) - new Date(b.at)).slice(-30);
+}
 function syncTrack(inv){
   if (!FB || !inv) return;
   ensureToken(inv);
-  const drv = inv.status === 'out' ? driverFor(inv) : null;
+  const drv = inv.status === 'out' ? (inv.manualDriver || driverFor(inv)) : null;
+  const iso = d => { const x = new Date(d); return isNaN(x) ? '' : x.toISOString(); };
+  const apH = (inv.history || []).slice().reverse().find(h => /^Approved by|^Status changed to Approved/.test(h.text || ''));
   const doc = { no:inv.no, date:fmtDate(inv.date), customer:inv.customer, status:inv.status, statusLabel:ST[inv.status][0],
     items: inv.items.map(x => ({ name:x.name, qty:x.qty, rate:x.rate })), total:inv.total, paid:inv.paid || 0, due:inv.due || 0,
     discount:inv.discount || 0, delivery:inv.time || '', driver: drv,
-    updates: (inv.publicUpdates || []).slice(-20).map(u => ({ at:u.at, text:u.text })), updated:new Date().toISOString() };
+    phone:inv.phone || '', address:inv.addr || inv.dist || '', invoiceAddress:inv.addr || '',
+    createdAt:iso(inv.date), approvedAt:apH ? iso(apH.at) : '',
+    updates: trackEvents(inv), updated:new Date().toISOString() };
   FB.db.collection('tracking').doc(inv.trackToken).set(doc).catch(e => toast('Tracking update failed: ' + (e.code || e.message)));
 }
 let draft = null;   /* a landing page being created, not yet saved to the list */
@@ -2449,11 +2494,13 @@ function renderInvoice(no){
   $('#iTot').innerHTML = `<span>Total</span><span class="num">${fmt(inv.total)}</span><span>Paid</span><span class="num">${fmt(inv.paid)}</span><span>Due</span><span class="num" style="color:${inv.due>0?'var(--rust)':'var(--sage)'}">${fmt(inv.due)}</span>`;
   $('#steps').innerHTML = FLOW.map((f,i)=>`<div class="step${i<idx?' done':''}${i===idx?' now':''}" data-s="${f[0]}"><span class="n">${i+1}</span>${f[1]}</div>`).join('');
   const mgr = ROLE==='owner' || ROLE==='admin' || ROLE==='manager';
-  $('#steps').querySelectorAll('.step').forEach(el=>el.onclick=()=>{ if (mgr) setStatus(inv.no, el.dataset.s); });
+  $('#steps').querySelectorAll('.step').forEach(el=>el.onclick=()=>{ if (!mgr) return; if (el.dataset.s==='out') pickDriver(inv, ()=>setStatus(inv.no, 'out')); else setStatus(inv.no, el.dataset.s); });
   $('#track').innerHTML = `
     <div class="linkbox"><span>${trackPageUrl(inv)}</span><button class="btn" id="copyLink">Copy</button></div>
     <div class="hint" style="margin-top:10px">Customer sees: ${esc(TRACK_TEXT[inv.status])}</div>
-    <div class="hint">Due shown to customer: ${fmt(inv.due)}</div>`;
+    <div class="hint">Due shown to customer: ${fmt(inv.due)}</div>
+    ${inv.status==='out' && inv.manualDriver ? `<div class="hint" style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:8px"><span>Driver: <b>${esc(inv.manualDriver.name)}</b>${inv.manualDriver.phone ? ' · ' + esc(inv.manualDriver.phone) : ''}</span>${mgr ? '<button class="btn" id="chgDrv">Change</button>' : ''}</div>` : ''}`;
+  if ($('#chgDrv')) $('#chgDrv').onclick = ()=>pickDriver(inv, ()=>{ syncTrack(inv); renderInvoice(no); toast('Driver updated'); });
   $('#copyLink').onclick = ()=>{ try{ navigator.clipboard.writeText(trackPageUrl(inv)); }catch(e){} toast('Tracking link copied'); };
   $('#hist').innerHTML = inv.history.map(x=>`<div>${esc(x.text)}<div class="m">${fmtDate(x.at)} · ${fmtTime(x.at)} · Masum Billah</div></div>`).join('');
   $('#payBtn').onclick = ()=>{
@@ -2497,7 +2544,7 @@ function renderInvoice(no){
   $('#puSend').onclick = ()=>{
     const t = $('#puText').value.trim();
     if (!t){ toast('Write an update first'); return; }
-    (inv.publicUpdates = inv.publicUpdates || []).push({ at:new Date().toISOString(), text:t });
+    (inv.publicUpdates = inv.publicUpdates || []).push({ at:new Date().toISOString(), text:t, by:curName(), role:(ROLE_LABEL[ROLE] || ROLE_NAME[ROLE] || '') });
     $('#puText').value = ''; syncTrack(inv); saveState(); renderInvoice(no); toast('Update posted to tracking page');
   };
   $('#dlBtn').onclick = ()=>printInvoice(inv);
@@ -2526,6 +2573,36 @@ function renderInvoice(no){
   $('#backBtn').onclick = ()=>{ page=null; current={section:'sales',item:'All invoices'}; refresh(); };
 }
 
+function pickDriver(inv, done){
+  const pop = $('#drvPop'), list = $('#drvList'), nm = $('#drvName'), ph = $('#drvPhone'), sv = $('#drvSave');
+  const cur = inv.manualDriver || null;
+  nm.value = cur ? cur.name : ''; ph.value = cur ? (cur.phone || '') : '';
+  const isSaved = () => STATE.drivers.some(d => d.name === nm.value.trim() && (d.phone || '') === ph.value.trim());
+  const draw = () => {
+    list.innerHTML = STATE.drivers.length ? STATE.drivers.map(d => {
+      const on = nm.value.trim() === d.name && ph.value.trim() === (d.phone || '');
+      return `<div class="drv-row${on ? ' on' : ''}" data-id="${d.id}"><span class="tick">${on ? '✓' : ''}</span><span><b>${esc(d.name)}</b><br><small>${esc(d.phone || 'No number')}</small></span></div>`;
+    }).join('') : '<div class="hint">No saved drivers yet. Type the name and number below.</div>';
+    list.querySelectorAll('.drv-row').forEach(r => r.onclick = () => {
+      const d = STATE.drivers.find(x => String(x.id) === r.dataset.id);
+      if (d){ nm.value = d.name; ph.value = d.phone || ''; draw(); }
+    });
+    sv.parentElement.style.display = isSaved() ? 'none' : 'flex';
+  };
+  nm.oninput = draw; ph.oninput = draw;
+  draw();
+  $('#drvNo').onclick = () => pop.classList.remove('open');
+  $('#drvYes').onclick = () => {
+    const name = nm.value.trim(), phone = ph.value.trim();
+    if (!name){ toast('Driver name is required'); return; }
+    if (!isSaved() && sv.checked) STATE.drivers.push({ id:Date.now(), name, phone });
+    inv.manualDriver = { name, phone };
+    addHist(inv, 'Driver: ' + name + (phone ? ' · ' + phone : ''));
+    pop.classList.remove('open');
+    done(); saveState();
+  };
+  pop.classList.add('open');
+}
 function setStatus(no, s){
   const inv = findInv(no); if (!inv) return;
   inv.status = s;

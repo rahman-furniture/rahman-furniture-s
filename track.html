@@ -36,6 +36,23 @@
   .codebox span:first-child{ color:var(--muted); font-size:14px; }
   .code{ font-family:ui-monospace,Menlo,Consolas,monospace; font-weight:700; font-size:14px; letter-spacing:.02em; word-break:break-all; text-align:right; }
   .ibtn{ background:none; border:0; color:var(--sage); cursor:pointer; padding:2px; display:inline-grid; place-items:center; flex:none; }
+  .road{ position:relative; height:66px; margin-top:16px; }
+  .rail{ position:absolute; left:0; right:0; bottom:6px; height:10px; border-radius:6px; background:#ECE8DF; overflow:hidden; }
+  .fill{ height:100%; border-radius:6px; background:linear-gradient(90deg,var(--sage),#5E9C79); transition:width 1.8s cubic-bezier(.4,0,.2,1); }
+  .truck{ position:absolute; bottom:9px; width:78px; transform:translateX(-72%); transition:left 1.8s cubic-bezier(.4,0,.2,1); }
+  .truck svg{ display:block; width:100%; height:auto; animation:bob .45s ease-in-out infinite; }
+  .truck.stop svg{ animation:none; }
+  .truck:not(.stop)::before{ content:""; position:absolute; right:100%; top:48%; width:28px; height:8px; margin-right:-4px;
+    background:repeating-linear-gradient(90deg,rgba(168,124,61,.4) 0 8px,transparent 8px 15px); animation:dash .5s linear infinite; }
+  .wh{ transform-box:fill-box; transform-origin:center; animation:spin .6s linear infinite; }
+  .truck.stop .wh{ animation:none; }
+  @keyframes bob{ 0%,100%{ transform:translateY(0); } 50%{ transform:translateY(-1.5px); } }
+  @keyframes spin{ to{ transform:rotate(360deg); } }
+  @keyframes dash{ from{ background-position:0 0; } to{ background-position:-15px 0; } }
+  .rlab{ display:grid; grid-template-columns:repeat(6,1fr); margin-top:10px; text-align:center; font-size:11.5px; line-height:1.25; color:#9CA3AF; }
+  .rlab span.done{ color:var(--sage); } .rlab span.now{ color:var(--walnut); font-weight:700; }
+  .chip.bad{ background:#FBE4DE; color:var(--rust); border-color:#F2C4B8; }
+  .badnote{ margin-top:16px; padding:12px 14px; border-radius:12px; background:#FBE4DE; color:var(--rust); font-weight:600; font-size:14px; }
   .two{ display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:14px; }
   .two .k{ color:var(--muted); font-size:13px; } .two .v{ font-weight:600; font-size:14.5px; margin-top:2px; }
   .mini{ display:flex; gap:16px; margin-top:12px; font-size:13px; color:var(--muted); flex-wrap:wrap; }
@@ -79,6 +96,10 @@
   .h .ic{ width:34px; height:34px; border-radius:50%; display:grid; place-items:center; background:#F1EFEA; position:relative; z-index:1; }
   .h .ic i{ width:9px; height:9px; border-radius:50%; background:#9CA3AF; }
   .h.first .ic{ background:var(--sage); }
+  .by{ display:inline-flex; align-items:center; gap:6px; margin-top:6px; font-size:12px; font-weight:600; color:var(--muted); }
+  .by b{ padding:2px 9px; border-radius:20px; font-size:11.5px; background:var(--sage-soft); color:var(--sage); }
+  .by b.r-owner{ background:var(--walnut-soft); color:var(--walnut); }
+  .by b.r-admin,.by b.r-manager{ background:rgba(28,35,51,.08); color:var(--ink); }
   .h .tx{ font-size:16px; font-weight:600; line-height:1.35; } .h .tm{ color:var(--muted); font-size:13px; margin-top:3px; }
   .more{ display:block; width:100%; text-align:center; background:none; border:0; border-top:1px solid var(--line); margin-top:16px; padding-top:14px; color:var(--sage); font:inherit; font-weight:700; cursor:pointer; }
   .msg{ text-align:center; padding:40px 10px; }
@@ -117,14 +138,27 @@ const FB_CONFIG = {
   measurementId: "G-R1Z5FJQ5CS"
 };
 const STEPS = [
-  ['pending','Waiting for approval'], ['approved','Confirmed'], ['production','In production'],
+  ['pending','Pending approval'], ['approved','Approved'], ['production','In production'],
   ['ready','Ready for delivery'], ['out','Out for delivery'], ['delivered','Delivered']
 ];
+const TXT = { pending:'Your order is received and waiting for confirmation.', approved:'Your order is confirmed.', production:'Your furniture is being made.',
+  ready:'Your furniture is ready for delivery.', out:'Your furniture is on the way.', delivered:'Your furniture has been delivered. Thank you.',
+  cancelled:'This order has been cancelled.', rejected:'This order could not be confirmed. Please contact us.' };
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money = n => '৳' + Math.round(Number(n) || 0).toLocaleString('en-IN');
 const when = iso => { const d = new Date(iso); return isNaN(d) ? (iso || '') : d.toLocaleDateString('en-GB', {day:'2-digit', month:'short', year:'numeric'}) + ' at ' + d.toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'}); };
 const token = new URLSearchParams(location.search).get('t') || '';
-let order = null, showAll = false;
+let order = null, showAll = false, prevPct = 0;
+const SHORT = ['Pending approval','Approved','In production','Ready for delivery','Out for delivery','Delivered'];
+const TRUCK = '<svg viewBox="0 0 120 60" xmlns="http://www.w3.org/2000/svg">'
+  + '<rect x="2" y="6" width="66" height="36" rx="4" fill="#fff" stroke="#1C2333" stroke-width="2"/>'
+  + '<text x="35" y="29" text-anchor="middle" font-size="10" font-weight="700" fill="#A87C3D" font-family="Plus Jakarta Sans,Arial,sans-serif">RAHMAN</text>'
+  + '<path d="M70 18h22l15 15v9H70z" fill="#A87C3D" stroke="#1C2333" stroke-width="2" stroke-linejoin="round"/>'
+  + '<path d="M76 22h13l9 9H76z" fill="#DDEBF2"/>'
+  + '<rect x="2" y="42" width="106" height="5" fill="#1C2333"/>'
+  + '<g class="wh"><circle cx="24" cy="49" r="8" fill="#1C2333"/><circle cx="24" cy="49" r="3" fill="#D9D5CB"/><path d="M24 43v12M18 49h12" stroke="#D9D5CB" stroke-width="1.2"/></g>'
+  + '<g class="wh"><circle cx="88" cy="49" r="8" fill="#1C2333"/><circle cx="88" cy="49" r="3" fill="#D9D5CB"/><path d="M88 43v12M82 49h12" stroke="#D9D5CB" stroke-width="1.2"/></g>'
+  + '</svg>';
 
 const I = {
   wa:'<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.1 14c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.2-4.600-4.100-4.700-4.300-.1-.2-1.100-1.500-1.100-2.800 0-1.300.7-1.900.9-2.200.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .5l-.4.6c-.1.2-.3.3-.1.600.2.300.8 1.300 1.800 2.100 1.200 1 2.200 1.300 2.500 1.500.3.100.5.100.6-.1l.9-1.100c.2-.3.400-.2.700-.1l1.900.9c.3.100.5.200.5.300.1.200.1.800-.1 1.400z"/></svg>',
@@ -176,6 +210,7 @@ function render(){
   const mapUrl = order.mapLink || (addr ? 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(addr) : '');
   const initials = String(order.customer || '?').trim().split(/\s+/).slice(0,2).map(w => w[0]).join('').toUpperCase();
   const lot = (order.items || []).reduce((s,x)=> s + (Number(x.qty) || 0), 0);
+  const pct = idx < 0 ? 0 : (isDelivered ? 100 : Math.max(9, (idx + 0.5) / STEPS.length * 100));
   const hist = history();
   const shown = showAll ? hist : hist.slice(0, 4);
 
@@ -186,15 +221,15 @@ function render(){
   app.innerHTML = `
   <div class="card">
     <div class="row">
-      <div><span class="chip ${isDelivered ? 'done' : ''}">${esc(order.statusLabel || (STEPS[idx] ? STEPS[idx][1] : 'Pending'))}</span>
-        <div class="muted" style="margin-top:8px">${esc(STEPS[idx] ? STEPS[idx][1] : '')}</div></div>
+      <div><span class="chip ${isDelivered ? 'done' : (idx < 0 ? 'bad' : '')}">${esc(order.statusLabel || (STEPS[idx] ? STEPS[idx][1] : 'Pending'))}</span>
+        <div class="muted" style="margin-top:8px">${esc(TXT[order.status] || '')}</div></div>
       <div class="right"><div class="muted">${due > 0 ? 'Due bill' : 'Payment'}</div>
         <div class="big ${due > 0 ? 'due' : 'ok'}">${due > 0 ? money(due) : 'Paid'}</div>
         <div class="muted" style="margin-top:2px">Total ${money(order.total)} · Paid ${money(order.paid)}</div></div>
     </div>
-    <div class="codebox"><span>Tracking</span>
-      <span style="display:flex;align-items:center;gap:8px"><span class="code">${esc(code)}</span>
-      <button class="ibtn" onclick="cp('${esc(code)}')" aria-label="Copy tracking code">${I.copy}</button></span></div>
+    ${idx < 0 ? `<div class="badnote">${esc(TXT[order.status] || order.statusLabel || '')}</div>` : `<div class="road"><div class="rail"><div class="fill" id="rFill" style="width:${prevPct}%"></div></div>
+      <div class="truck ${isDelivered ? 'stop' : ''}" id="rTruck" style="left:${prevPct}%">${TRUCK}</div></div>
+    <div class="rlab">${SHORT.map((l,i)=>`<span class="${i < idx ? 'done' : ''}${i === idx ? ' now' : ''}">${l}</span>`).join('')}</div>`}
     <div class="two">
       <div><div class="k">Created</div><div class="v">${esc(when(created) || '—')}</div></div>
       <div><div class="k">Approved</div><div class="v">${esc(approved ? when(approved) : 'Waiting')}</div></div>
@@ -212,7 +247,7 @@ function render(){
       </div></div>` : ''}
     <div class="addr">
       <div class="t">${I.pin}<div>${esc(addr || 'Address not available')}</div></div>
-      ${invAddr ? `<div class="sub muted">Invoice address: ${esc(invAddr)}</div>` : ''}
+      ${invAddr && invAddr !== addr ? `<div class="sub muted">Invoice address: ${esc(invAddr)}</div>` : ''}
       ${addr ? `<div class="acts"><a class="pill" href="${esc(mapUrl)}" target="_blank" rel="noopener">${I.nav} Get directions</a>
         <button class="pill alt" onclick="cp(${esc(JSON.stringify(addr)).replace(/&quot;/g,'&quot;')})">${I.copy} Copy address</button></div>` : ''}
     </div>
@@ -235,7 +270,7 @@ function render(){
     <div class="node done"><span class="dot">${I.box}</span>
       <div><div class="lb">Order hub</div><div class="nm">${esc(hub)}</div></div><span></span></div>
     <div class="node ${approvedDone ? 'done' : 'now'}"><span class="dot">${approvedDone ? I.check : '<i></i>'}</span>
-      <div><div class="lb">Approved</div><div class="nm">${approvedDone ? 'Confirmed' : 'Waiting for approval'}</div></div><span></span></div>
+      <div><div class="lb">Approved</div><div class="nm">${approvedDone ? 'Approved' : 'Pending approval'}</div></div><span></span></div>
     <div class="node ${riderDone ? 'done' : (idx >= 2 ? 'now' : '')}"><span class="dot">${riderDone ? I.check : (idx >= 2 ? '<i></i>' : '')}</span>
       <div><div class="lb">Rider</div><div class="nm">${driver ? esc(driver.name) : 'Unassigned'}</div>
         ${driver && driver.phone ? `<div class="muted">${esc(driver.phone)}</div>` : ''}</div>
@@ -245,12 +280,18 @@ function render(){
   ${hist.length ? `<div class="sec"><span>Tracking history</span></div>
   <div class="card"><div class="hist">
     ${shown.map((u,i)=>`<div class="h ${i === 0 ? 'first' : ''}"><span class="ic">${i === 0 ? I.bld : '<i></i>'}</span>
-      <div><div class="tx">${esc(u.text)}</div><div class="tm">${esc(when(u.at))}</div></div></div>`).join('')}
+      <div><div class="tx">${esc(u.text)}</div>
+        ${u.by ? `<div class="by"><b class="r-${esc(String(u.role || '').toLowerCase())}">${esc(u.role || 'Staff')}</b>${esc(u.by)}</div>` : ''}
+        <div class="tm">${esc(when(u.at))}</div></div></div>`).join('')}
     </div>
     ${hist.length > 4 ? `<button class="more" id="moreBtn">${showAll ? 'Show less ▴' : 'Show more ▾'}</button>` : ''}
   </div>` : ''}
   <div class="muted" style="text-align:center;margin-top:12px">Last updated ${esc(when(order.updated))}</div>`;
 
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    const f = document.getElementById('rFill'), t = document.getElementById('rTruck');
+    if (f && t){ f.style.width = pct + '%'; t.style.left = pct + '%'; prevPct = pct; }
+  }));
   document.getElementById('pdfBtn').onclick = makePdf;
   const mb = document.getElementById('moreBtn'); if (mb) mb.onclick = ()=>{ showAll = !showAll; render(); };
 }
