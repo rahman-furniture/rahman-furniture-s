@@ -785,6 +785,7 @@ button,.btn,.it,.sec-h,.lnk,select,input{ touch-action:manipulation; }
       <div class="view" id="v-ledger"><div class="head"><div><h1>Advance ledger</h1><div class="sub">Advances and deductions for each employee, with the running balance.</div></div></div><div id="ledBody"></div></div>
       <div class="view" id="v-exp"><div class="head"><div><h1>Expense sheet</h1><div class="sub">Monthly pickup and shop costs, with the grand total.</div></div></div><div id="expBody"></div></div>
       <div class="view" id="v-letter"><div class="head"><div><h1>Letter pad</h1><div class="sub">Write on the company letterhead, then print or save as PDF.</div></div></div><div id="letBody"></div></div>
+      <div class="view" id="v-emp"><div class="head"><div><h1>Employees</h1><div class="sub">Add everyone here. Give a sign-in only to people who need one.</div></div></div><div class="card" id="empForm" style="margin-bottom:14px"></div><div class="card" style="overflow-x:auto"><table class="tbl" style="min-width:1000px"><thead><tr><th>#</th><th>Name</th><th>Phone</th><th>Designation</th><th>Branch</th><th>Role</th><th class="r">Salary</th><th>Login</th><th>Status</th><th></th></tr></thead><tbody id="empBody"></tbody></table></div></div>
       <div class="view" id="v-generic"><div class="empty card"><b id="gTitle"></b><span id="gSub"></span></div></div>
     </section>
   </main>
@@ -3619,6 +3620,74 @@ async function letterPdf(){
   finally { pa.style.cssText = ''; pa.innerHTML = ''; }
 }
 
+/* ---------- employees (everyone) and login accounts (only those who sign in) ---------- */
+function renderEmployees(){
+  const emps = STATE.accounts.filter(a => a.role !== 'owner');
+  $('#empForm').innerHTML = `<h3>Add an employee</h3>
+    <div class="formgrid" style="margin-top:12px">
+      <label class="field">Full name<input id="emName"></label>
+      <label class="field">Phone number<input id="emPhone" inputmode="tel"></label>
+      <label class="field">Designation<input id="emDesig" placeholder="Sales executive, Delivery man..."></label>
+      <label class="field">Branch<select id="emBranch"><option>Store</option><option>Mirpur</option><option>Keraniganj</option><option>Savar</option><option>Uttara</option></select></label>
+      <label class="field">Role<select id="emRole"><option value="staff">Staff</option><option value="manager">Manager</option><option value="driver">Driver</option></select></label>
+      <label class="field">Monthly salary (৳)<input id="emSalary" type="number" min="0" value="0"></label></div>
+    <div style="margin-top:12px"><button class="btn primary" id="emAdd">Add employee</button>
+      <span class="hint" style="margin-left:10px">No sign-in is needed to be listed here.</span></div>`;
+  $('#emAdd').onclick = ()=>{
+    const name = $('#emName').value.trim(), phone = phoneKey($('#emPhone').value);
+    if (!name){ toast('Enter the name'); return; }
+    if (phone && STATE.accounts.some(a => a.phone === phone)){ toast('This phone is already listed'); return; }
+    STATE.accounts.push({ id:Date.now(), name, phone, email:'', designation:$('#emDesig').value.trim(), branch:$('#emBranch').value,
+      role:$('#emRole').value, salary:+$('#emSalary').value || 0, active:true, hasLogin:false, joined:dayKey() });
+    saveState(); renderEmployees(); toast('Employee added');
+  };
+  $('#empBody').innerHTML = emps.map((a,i)=>`<tr><td>${i+1}</td><td><b>${esc(a.name)}</b></td><td>${esc(a.phone || '—')}</td><td>${esc(a.designation || '—')}</td><td>${esc(a.branch || '—')}</td>
+    <td>${ROLE_LABEL[a.role] || a.role}</td><td class="r num">${fmt(a.salary || 0)}</td>
+    <td>${a.uid ? '<span class="st ok">Has login</span>' : `<button class="btn" data-gl="${a.id}" style="padding:5px 9px">Give login</button>`}</td>
+    <td><span class="st ${a.active !== false ? 'ok' : 'cx'}">${a.active !== false ? 'Active' : 'Inactive'}</span></td>
+    <td><button class="btn ghost" data-tg="${a.id}" style="padding:5px 9px">${a.active !== false ? 'Deactivate' : 'Activate'}</button></td></tr>`).join('')
+    || '<tr><td colspan="10" class="empty" style="padding:18px">No employees yet.</td></tr>';
+  $('#empBody').querySelectorAll('[data-gl]').forEach(b=> b.onclick = ()=> giveLogin(STATE.accounts.find(x => String(x.id) === b.dataset.gl)));
+  $('#empBody').querySelectorAll('[data-tg]').forEach(b=> b.onclick = ()=> toggleEmp(b.dataset.tg));
+}
+async function giveLogin(a){
+  if (!a){ return; }
+  if (!signedInUser()){ toast('Cloud is not connected'); return; }
+  if (!a.phone){ toast('Add the phone number first, then give login'); return; }
+  const email = (prompt('Gmail for ' + a.name + ' (leave empty to log in with the phone number only):', '') || '').trim().toLowerCase();
+  const pw = prompt('Temporary password for ' + a.name + ' (at least 6 characters). They will set a 6-digit PIN at first sign-in:', '') || '';
+  if (pw.length < 6){ toast('Temporary password must be at least 6 characters'); return; }
+  try {
+    const loginExists = await FB.db.collection('loginIds').doc(a.phone).get();
+    if (loginExists.exists){ toast('This phone already has a login'); return; }
+    const authEmail = email || (a.phone + '@rfurn.staff');
+    const uid = await createCloudUser(authEmail, pw, { name:a.name, phone:a.phone, email, role:a.role, salary:a.salary || 0,
+      branch:a.branch || '', designation:a.designation || '', active:a.active !== false, mustChangePin:true, createdAt:new Date().toISOString() });
+    await FB.db.collection('loginIds').doc(a.phone).set({ email:authEmail, uid });
+    a.uid = uid; a.email = email; a.hasLogin = true;
+    saveState(); renderEmployees(); toast('Login created. Give the phone number and the temporary password to ' + a.name + '.');
+  } catch(e){ toast('Could not create login: ' + (e.message || e.code)); }
+}
+function toggleEmp(id){
+  const a = STATE.accounts.find(x => String(x.id) === String(id)); if (!a) return;
+  a.active = a.active === false;
+  if (a.uid && signedInUser()) FB.db.collection('users').doc(a.uid).update({ active:a.active }).catch(()=>{});
+  saveState();
+  if (current.item === 'Employees') renderEmployees(); else renderLoginAccounts();
+  toast(a.active ? 'Activated' : 'Deactivated' + (a.uid ? ' (sign-in is blocked)' : ''));
+}
+function renderLoginAccounts(){
+  $('#acForm').innerHTML = `<h3>Login accounts</h3><div class="hint" style="margin-top:6px">Only people who sign in appear here. Add everyone as an employee first, then give a login from the Employees page.</div>
+    <div style="margin-top:10px"><button class="btn primary" id="goEmp">Go to Employees</button></div>`;
+  $('#goEmp').onclick = ()=>{ current.item = 'Employees'; buildMenu(); showView(); };
+  const rows = STATE.accounts.filter(a => a.uid);
+  $('#acBody').innerHTML = rows.map((a,i)=>`<tr><td>${i+1}</td><td>${esc(a.name)}</td><td>${esc(a.phone || '')}</td><td>${ROLE_LABEL[a.role] || a.role}</td>
+    <td class="r num">${fmt(a.salary || 0)}</td><td><span class="st ${a.active !== false ? 'ok' : 'cx'}">${a.active !== false ? 'Active' : 'Inactive'}</span></td>
+    <td><button class="btn" data-lg="${a.id}" style="padding:5px 9px">${a.active !== false ? 'Deactivate' : 'Activate'}</button></td></tr>`).join('')
+    || '<tr><td colspan="7" class="empty" style="padding:18px">No login accounts yet.</td></tr>';
+  $('#acBody').querySelectorAll('[data-lg]').forEach(b=> b.onclick = ()=> toggleEmp(b.dataset.lg));
+}
+
 let draft = null;   /* a landing page being created, not yet saved to the list */
 function selPage(){ return lpSel==='draft' ? draft : (STATE.pages.find(p=>p.id===lpSel) || null); }
 function startDraft(){
@@ -3678,7 +3747,8 @@ function showView(){
   else if (current.item==='Provider & balance'){ $('#v-sms').classList.add('on'); renderSmsHub(); }
   else if (current.item==='Templates' || current.item==='SMS & templates'){ $('#v-smst').classList.add('on'); renderSmsTemplates(); }
   else if (current.item==='Logs'){ $('#v-smsl').classList.add('on'); renderSmsLogs(); }
-  else if (current.item==='Staff accounts'){ $('#v-accts').classList.add('on'); renderAccounts(); }
+  else if (current.item==='Staff accounts'){ $('#v-accts').classList.add('on'); renderLoginAccounts(); }
+  else if (current.item==='Employees'){ $('#v-emp').classList.add('on'); renderEmployees(); }
   else {
     const g = $('#v-generic');
     $('#gTitle').textContent = current.item;
