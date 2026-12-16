@@ -782,6 +782,9 @@ button,.btn,.it,.sec-h,.lnk,select,input{ touch-action:manipulation; }
       <div class="view" id="v-drA"><div class="head"><div><h1>Daily reports</h1><div class="sub">Approve or reject each report. A rejected report goes back to the person with your note.</div></div></div><div id="drABody"></div></div>
       <div class="view" id="v-salary"><div class="head"><div><h1>Salary sheet</h1><div class="sub">Commission is 1% of delivered sales and is calculated automatically.</div></div></div><div id="salBody"></div></div>
       <div class="view" id="v-settle"><div class="head"><div><h1>Final delivery settlement</h1><div class="sub">Automatic totals from the run. Enter the expenses and the amounts the driver deposited.</div></div></div><div id="setBody"></div></div>
+      <div class="view" id="v-ledger"><div class="head"><div><h1>Advance ledger</h1><div class="sub">Advances and deductions for each employee, with the running balance.</div></div></div><div id="ledBody"></div></div>
+      <div class="view" id="v-exp"><div class="head"><div><h1>Expense sheet</h1><div class="sub">Monthly pickup and shop costs, with the grand total.</div></div></div><div id="expBody"></div></div>
+      <div class="view" id="v-letter"><div class="head"><div><h1>Letter pad</h1><div class="sub">Write on the company letterhead, then print or save as PDF.</div></div></div><div id="letBody"></div></div>
       <div class="view" id="v-generic"><div class="empty card"><b id="gTitle"></b><span id="gSub"></span></div></div>
     </section>
   </main>
@@ -2194,7 +2197,9 @@ function applyCloudSnap(snap){
   const d = JSON.parse(json, (k,v)=> (k === 'date' || k === 'at') && typeof v === 'string' ? new Date(v) : v);
   if (d.invoices && d.invoices.length) LEGACY_INVOICES = d.invoices;
   STATE.salaryMonths = d.salaryMonths || {};
-  STATE.settlements = d.settlements || []; STATE.pages = d.pages || []; STATE.leads = d.leads || [];
+  STATE.settlements = d.settlements || [];
+  STATE.ledgers = d.ledgers || {};
+  STATE.expenseSheets = d.expenseSheets || {}; STATE.pages = d.pages || []; STATE.leads = d.leads || [];
   STATE.notifications = d.notifications || []; STATE.accounts = d.accounts || []; STATE.payouts = d.payouts || [];
   STATE.products = d.products || []; STATE.moves = d.moves || []; STATE.suppliers = d.suppliers || [];
   STATE.pos = d.pos || []; STATE.drivers = d.drivers || []; STATE.vehicles = d.vehicles || []; STATE.runs = d.runs || [];
@@ -2212,7 +2217,7 @@ function cloudSaveSoon(){
   cloudTimer = setTimeout(cloudSaveNow, 800);
 }
 async function cloudSaveNow(){
-  const json = JSON.stringify({ settlements:STATE.settlements, salaryMonths:STATE.salaryMonths, pages:STATE.pages, leads:STATE.leads, notifications:STATE.notifications,
+  const json = JSON.stringify({ ledgers:STATE.ledgers, expenseSheets:STATE.expenseSheets, settlements:STATE.settlements, salaryMonths:STATE.salaryMonths, pages:STATE.pages, leads:STATE.leads, notifications:STATE.notifications,
       accounts:STATE.accounts, payouts:STATE.payouts, products:STATE.products, moves:STATE.moves, suppliers:STATE.suppliers,
       pos:STATE.pos, drivers:STATE.drivers, vehicles:STATE.vehicles, runs:STATE.runs },
     (k,v)=> (k === 'src' || k === 'photos') ? undefined : v);
@@ -2596,7 +2601,7 @@ function attachInvoiceListener(){
   }, err=> cloudBanner('Invoice live update stopped: ' + (err.code || err.message)));
 }
 function fullBackupJson(withoutInvoices){
-  const o = { settlements:STATE.settlements, salaryMonths:STATE.salaryMonths, pages:STATE.pages, leads:STATE.leads, notifications:STATE.notifications, accounts:STATE.accounts,
+  const o = { ledgers:STATE.ledgers, expenseSheets:STATE.expenseSheets, settlements:STATE.settlements, salaryMonths:STATE.salaryMonths, pages:STATE.pages, leads:STATE.leads, notifications:STATE.notifications, accounts:STATE.accounts,
       payouts:STATE.payouts, products:STATE.products, moves:STATE.moves, suppliers:STATE.suppliers, pos:STATE.pos,
       drivers:STATE.drivers, vehicles:STATE.vehicles, runs:STATE.runs, savedAt:new Date().toISOString() };
   if (!withoutInvoices) o.invoices = STATE.invoices;
@@ -2991,112 +2996,113 @@ function monthKey(d){ const x = d || new Date(); return x.getFullYear() + '-' + 
 function daysIn(mk){ const [y,m] = mk.split('-').map(Number); return new Date(y, m, 0).getDate(); }
 function salaryRows(mk){
   STATE.salaryMonths = STATE.salaryMonths || {};
-  const saved = (STATE.salaryMonths[mk] = STATE.salaryMonths[mk] || {});
-  const staff = STATE.accounts.filter(a => (a.role === 'staff' || a.role === 'manager') && a.active !== false);
+  const saved = STATE.salaryMonths[mk] = STATE.salaryMonths[mk] || {};
   const days = daysIn(mk);
-  return staff.map(a=>{
+  const staff = STATE.accounts.filter(a => (a.role === 'staff' || a.role === 'manager') && a.active !== false);
+  const auto = staff.map(a=>{
     const s = saved[a.id] || {};
-    const mode = s.mode || 'monthly';
-    const worked = s.days == null ? days : +s.days;
+    const worked = (s.days == null || s.days === '') ? days : Math.min(days, +s.days || 0);
     const salary = +a.salary || 0;
-    const base = mode === 'daily' ? Math.round(salary / days * worked) : salary;
-    const inv = STATE.invoices.filter(i => i.staff === a.name && i.status !== 'rejected' && i.status !== 'cancelled' && monthKey(new Date(i.date)) === mk);
-    const commOK = inv.filter(i => i.status === 'delivered').reduce((x,i)=> x + Math.round((+i.total || 0) * COMMISSION), 0);
-    const commPend = inv.filter(i => i.status !== 'delivered').reduce((x,i)=> x + Math.round((+i.total || 0) * COMMISSION), 0);
-    const advance = +s.advance || 0, deduct = +s.deduct || 0;
-    const net = base + commOK - advance - deduct;
-    const paidSoFar = STATE.payouts.filter(x => x.accId === a.id && x.salaryMonth === mk).reduce((x,p)=> x + (+p.amount || 0), 0);
-    return { acc:a, mode, worked, days, salary, base, commOK, commPend, advance, deduct, net, paidSoFar, due: net - paidSoFar, salesCount: inv.filter(i=>i.status==='delivered').length };
+    const basic = worked < days ? Math.round(salary / days * worked) : salary;
+    const sales = STATE.invoices.filter(i => i.staff === a.name && i.status === 'delivered' && monthKey(new Date(i.date)) === mk)
+      .reduce((x,i) => x + (+i.total || 0), 0);
+    const commission = Math.round(sales * COMMISSION);
+    const advance = ledgerAdvanceIn(a.id, mk) + (+s.deduct || 0);
+    return { key:a.id, auto:true, name:a.name, designation:a.designation || ROLE_LABEL[a.role] || a.role, days:worked, daysIn:days,
+      basic, sales, commission, advance, net: basic + commission - advance };
   });
+  const extra = (saved.extra || []).map(x=>{
+    const sales = +x.sales || 0, commission = Math.round(sales * COMMISSION);
+    return { key:x.id, auto:false, name:x.name || '', designation:x.designation || '', days:'', daysIn:days,
+      basic:+x.basic || 0, sales, commission, advance:+x.advance || 0, net:(+x.basic || 0) + commission - (+x.advance || 0) };
+  });
+  return auto.concat(extra);
 }
 function renderSalarySheet(){
   const mk = $('#salMonth') ? $('#salMonth').value : monthKey();
   const rows = salaryRows(mk);
-  const saved = STATE.salaryMonths[mk] || {};
-  const total = rows.reduce((x,r)=>x + r.net, 0), paidTotal = rows.reduce((x,r)=>x + r.paidSoFar, 0);
+  const sum = k => rows.reduce((x,r) => x + (+r[k] || 0), 0);
+  const saved = STATE.salaryMonths[mk] = STATE.salaryMonths[mk] || {};
+  const inp = (attrs, val, w) => `<input type="number" min="0" ${attrs} value="${val}" style="width:${w}px;text-align:right">`;
   $('#salBody').innerHTML = `
     <div class="card" style="margin-bottom:14px;display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
       <label class="field" style="max-width:220px">Month<input type="month" id="salMonth" value="${mk}"></label>
+      <div class="muted" style="padding-bottom:8px">Employees: <b>${rows.length}</b> · Total payroll: <b>${fmt(sum('net'))}</b></div>
       <div style="flex:1"></div>
-      <button class="btn" id="salPrint">Print</button>
-      <button class="btn" id="salPdf">Download PDF</button>
-    </div>
-    <div class="card" style="overflow-x:auto"><table class="tbl" style="min-width:1100px">
-      <thead><tr><th>Name</th><th>Role</th><th>Pay type</th><th class="r">Monthly salary</th><th class="r">Days worked</th>
-        <th class="r">Salary</th><th class="r">Sales delivered</th><th class="r">Commission 1%</th><th class="r">Pending comm.</th>
-        <th class="r">Advance</th><th class="r">Deduction</th><th class="r">Net pay</th><th class="r">Paid</th><th>Action</th></tr></thead>
-      <tbody>${rows.length ? rows.map(r=>`<tr>
-        <td><b>${esc(r.acc.name)}</b><div class="muted" style="font-size:12px">${esc(r.acc.branch || '')}</div></td>
-        <td>${esc(ROLE_LABEL[r.acc.role] || r.acc.role)}</td>
-        <td><select data-sf="${r.acc.id}" data-k="mode" style="min-width:110px"><option value="monthly"${r.mode==='monthly'?' selected':''}>Monthly</option><option value="daily"${r.mode==='daily'?' selected':''}>Per day</option></select></td>
-        <td class="r"><input type="number" min="0" value="${r.salary}" data-sal="${r.acc.id}" style="width:110px;text-align:right"></td>
-        <td class="r"><input type="number" min="0" max="${r.days}" value="${r.worked}" data-sf="${r.acc.id}" data-k="days" style="width:80px;text-align:right"></td>
-        <td class="r num">${fmt(r.base)}</td>
-        <td class="r num">${r.salesCount}</td>
-        <td class="r num">${fmt(r.commOK)}</td>
-        <td class="r num muted">${fmt(r.commPend)}</td>
-        <td class="r"><input type="number" min="0" value="${r.advance}" data-sf="${r.acc.id}" data-k="advance" style="width:100px;text-align:right"></td>
-        <td class="r"><input type="number" min="0" value="${r.deduct}" data-sf="${r.acc.id}" data-k="deduct" style="width:100px;text-align:right"></td>
+      <button class="btn" id="salAdd">+ Add row</button>
+      <button class="btn" id="salSave">Save month</button>
+      <button class="btn" id="salSlip">Print slips</button>
+      <button class="btn" id="salLedger">Advance ledger</button>
+      <button class="btn primary" id="salPrint">Print full sheet</button>
+      <button class="btn" id="salPdf">Download PDF</button></div>
+    <div class="card" style="overflow-x:auto"><table class="tbl" style="min-width:1180px">
+      <thead><tr><th>SL</th><th>Employee name</th><th>Designation</th><th class="r">Days</th><th class="r">Basic salary (৳)</th><th class="r">Total sales (৳)</th>
+        <th class="r">Commission 1% (৳)</th><th class="r">Advance / salary deduction (৳)</th><th class="r">Net total (৳)</th><th>Signature</th><th></th></tr></thead>
+      <tbody>${rows.map((r,i)=>`<tr>
+        <td>${i+1}</td>
+        <td>${r.auto ? `<b>${esc(r.name)}</b>` : `<input data-xr="${r.key}" data-k="name" value="${esc(r.name)}" placeholder="Employee name">`}</td>
+        <td>${r.auto ? esc(r.designation) : `<input data-xr="${r.key}" data-k="designation" value="${esc(r.designation)}" placeholder="Designation">`}</td>
+        <td class="r">${r.auto ? `<input type="number" min="0" max="${r.daysIn}" data-sf="${r.key}" data-k="days" value="${r.days}" style="width:64px;text-align:right">` : '—'}</td>
+        <td class="r num">${r.auto ? fmt(r.basic) : inp(`data-xr="${r.key}" data-k="basic"`, r.basic, 110)}</td>
+        <td class="r num">${r.auto ? fmt(r.sales) : inp(`data-xr="${r.key}" data-k="sales"`, r.sales, 110)}</td>
+        <td class="r num">${fmt(r.commission)}</td>
+        <td class="r">${r.auto ? `<span class="num">${fmt(r.advance)}</span>${' '}<input type="number" min="0" data-sf="${r.key}" data-k="deduct" value="${(saved[r.key] && saved[r.key].deduct) || ''}" placeholder="other" style="width:80px;text-align:right">` : inp(`data-xr="${r.key}" data-k="advance"`, r.advance, 110)}</td>
         <td class="r num"><b>${fmt(r.net)}</b></td>
-        <td class="r num">${fmt(r.paidSoFar)}</td>
-        <td><button class="btn" data-pay="${r.acc.id}" style="padding:5px 9px">${r.due > 0 ? 'Pay ' + fmt(r.due) : 'Paid'}</button></td>
-      </tr>`).join('') : '<tr><td colspan="14" class="empty" style="padding:22px">No staff accounts yet.</td></tr>'}</tbody>
-      <tfoot><tr><td colspan="11"><b>Total net pay</b></td><td class="r num"><b>${fmt(total)}</b></td><td class="r num">${fmt(paidTotal)}</td><td></td></tr></tfoot>
-    </table></div>
-    <div class="hint" style="margin-top:10px">Commission counts only invoices of this month that are not rejected or cancelled. Delivered sales are confirmed; the rest are pending. Per-day pay = salary ÷ days in the month × days worked.</div>`;
-  const save = (id, k, v)=>{
-    const m = STATE.salaryMonths[mk] = STATE.salaryMonths[mk] || {};
-    m[id] = Object.assign({}, m[id] || {}, { [k]: v });
-    saveState(); renderSalarySheet();
-  };
+        <td style="min-width:120px;border-bottom:1px dashed var(--line)"></td>
+        <td>${r.auto ? '' : `<button class="btn ghost" data-xdel="${r.key}" style="padding:4px 8px">×</button>`}</td></tr>`).join('')
+        || '<tr><td colspan="11" class="empty" style="padding:18px">No staff accounts yet.</td></tr>'}</tbody>
+      <tfoot><tr class="tot"><td colspan="4"><b>Grand total</b></td><td class="r num"><b>${fmt(sum('basic'))}</b></td><td class="r num"><b>${fmt(sum('sales'))}</b></td>
+        <td class="r num"><b>${fmt(sum('commission'))}</b></td><td class="r num"><b>${fmt(sum('advance'))}</b></td><td class="r num"><b>${fmt(sum('net'))}</b></td><td colspan="2"></td></tr></tfoot></table></div>
+    <div class="hint" style="margin-top:10px">Commission is 1% of delivered sales. Advances come from the Advance ledger for this month. Enter fewer days to reduce the basic salary.</div>`;
+  const save = ()=>{ saveState(); };
   $('#salMonth').onchange = renderSalarySheet;
   $('#salBody').querySelectorAll('[data-sf]').forEach(el=> el.onchange = ()=>{
-    const k = el.dataset.k, v = k === 'mode' ? el.value : (+el.value || 0);
-    save(el.dataset.sf, k, v);
+    const m = STATE.salaryMonths[mk] = STATE.salaryMonths[mk] || {};
+    m[el.dataset.sf] = Object.assign({}, m[el.dataset.sf] || {}, { [el.dataset.k]: el.value === '' ? '' : (+el.value || 0) });
+    save(); renderSalarySheet();
   });
-  $('#salBody').querySelectorAll('[data-sal]').forEach(el=> el.onchange = ()=>{
-    const a = STATE.accounts.find(x => x.id === el.dataset.sal);
-    if (a){ a.salary = +el.value || 0; saveState(); renderSalarySheet(); }
+  $('#salBody').querySelectorAll('[data-xr]').forEach(el=> el.onchange = ()=>{
+    const list = saved.extra || []; const x = list.find(q => String(q.id) === el.dataset.xr); if (!x) return;
+    x[el.dataset.k] = el.type === 'number' ? (+el.value || 0) : el.value; save(); renderSalarySheet();
   });
-  $('#salBody').querySelectorAll('[data-pay]').forEach(b=> b.onclick = ()=>{
-    const r = rows.find(x => x.acc.id === b.dataset.pay);
-    if (!r || r.due <= 0){ toast('Nothing due'); return; }
-    const amt = +prompt('Amount paid to ' + r.acc.name + ' (due ' + fmt(r.due) + ')', r.due) || 0;
-    if (amt <= 0) return;
-    STATE.payouts.push({ id:Date.now(), accId:r.acc.id, amount:amt, at:new Date(), salaryMonth:mk, note:'Salary ' + mk + ' paid by ' + curName() });
-    saveState(); renderSalarySheet(); toast('Payment recorded');
+  $('#salBody').querySelectorAll('[data-xdel]').forEach(b=> b.onclick = ()=>{
+    saved.extra = (saved.extra || []).filter(q => String(q.id) !== b.dataset.xdel); save(); renderSalarySheet();
   });
+  $('#salAdd').onclick = ()=>{ saved.extra = saved.extra || []; saved.extra.push({ id:Date.now(), name:'', designation:'', basic:0, sales:0, advance:0 }); save(); renderSalarySheet(); };
+  $('#salSave').onclick = ()=>{ save(); toast('Month saved'); };
+  $('#salLedger').onclick = ()=>{ current.item = 'Advance ledger'; buildMenu(); showView(); };
+  $('#salSlip').onclick = ()=> salarySlipPrint(mk, rows);
   $('#salPrint').onclick = ()=> salaryPrint(mk, rows);
   $('#salPdf').onclick = ()=> salaryPdf(mk, rows);
 }
 function salarySheetHtml(mk, rows){
   const [y,m] = mk.split('-').map(Number);
   const title = new Date(y, m - 1, 1).toLocaleDateString('en-GB', { month:'long', year:'numeric' });
-  const tot = rows.reduce((x,r)=>x + r.net, 0);
-  return `<style>
-    #printArea .sal{ font-family:"Plus Jakarta Sans",Arial,sans-serif; color:#111; font-size:11px; padding:10mm; }
-    #printArea .sal h1{ font-family:"Playfair Display",Georgia,serif; font-size:22px; margin:0; color:#1C2333; }
-    #printArea .sal table{ width:100%; border-collapse:collapse; margin-top:12px; }
-    #printArea .sal th{ background:#1C2333; color:#fff; padding:7px 6px; text-align:left; font-size:10px; letter-spacing:.04em; }
-    #printArea .sal td{ border-bottom:1px solid #E5E0D6; padding:7px 6px; }
-    #printArea .sal .r{ text-align:right; } #printArea .sal .tot td{ background:#F6F3EC; font-weight:700; border-top:2px solid #1C2333; }
-    #printArea .sal .sig{ display:flex; justify-content:space-between; margin-top:40px; }
-    #printArea .sal .sig div{ width:30%; border-top:1px solid #1C2333; text-align:center; padding-top:4px; font-size:10px; }
-  </style>
-  <div class="sal">
-    <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #A87C3D;padding-bottom:8px">
-      <div><h1>RAHMAN FURNITURE</h1><div>Salary sheet · ${title}</div></div>
-      <div style="text-align:right">Madaninagar Gol Chattar, Siddhirganj, Narayanganj<br>+880 1794-526688</div>
-    </div>
-    <table>
-      <thead><tr><th>Name</th><th>Role</th><th>Branch</th><th class="r">Basis</th><th class="r">Salary</th><th class="r">Commission 1%</th><th class="r">Advance</th><th class="r">Deduction</th><th class="r">Net pay</th><th class="r">Paid</th></tr></thead>
-      <tbody>${rows.map(r=>`<tr><td>${esc(r.acc.name)}</td><td>${esc(ROLE_LABEL[r.acc.role] || r.acc.role)}</td><td>${esc(r.acc.branch || '')}</td>
-        <td class="r">${r.mode === 'daily' ? r.worked + ' of ' + r.days + ' days' : 'Monthly'}</td><td class="r">${fmt(r.base)}</td><td class="r">${fmt(r.commOK)}</td>
-        <td class="r">${fmt(r.advance)}</td><td class="r">${fmt(r.deduct)}</td><td class="r"><b>${fmt(r.net)}</b></td><td class="r">${fmt(r.paidSoFar)}</td></tr>`).join('')}
-        <tr class="tot"><td colspan="8">Total</td><td class="r">${fmt(tot)}</td><td class="r">${fmt(rows.reduce((x,r)=>x+r.paidSoFar,0))}</td></tr></tbody>
-    </table>
-    <div class="sig"><div>Prepared by</div><div>Checked by</div><div>Approved by owner</div></div>
-  </div>`;
+  const sum = k => rows.reduce((x,r) => x + (+r[k] || 0), 0);
+  return `<style>${SHEET_CSS}</style><div class="sh">${sheetHead('SALARY SLIP / PAY SLIP', `<b>Month:</b> ${esc(title)}`)}
+    <table><thead><tr><th class="c">SL</th><th>Employee name</th><th>Designation</th><th class="r">Basic salary</th><th class="r">Total sales</th><th class="r">Commission 1%</th><th class="r">Advance / deduction</th><th class="r">Net total</th><th>Signature</th></tr></thead>
+      <tbody>${rows.map((r,i)=>`<tr><td class="c">${i+1}</td><td>${esc(r.name)}</td><td>${esc(r.designation)}</td><td class="r">${fmt(r.basic)}</td><td class="r">${fmt(r.sales)}</td>
+        <td class="r">${fmt(r.commission)}</td><td class="r">${fmt(r.advance)}</td><td class="r"><b>${fmt(r.net)}</b></td><td></td></tr>`).join('')}</tbody>
+      <tfoot><tr class="tot"><td colspan="3">Grand total</td><td class="r">${fmt(sum('basic'))}</td><td class="r">${fmt(sum('sales'))}</td><td class="r">${fmt(sum('commission'))}</td><td class="r">${fmt(sum('advance'))}</td><td class="r">${fmt(sum('net'))}</td><td></td></tr></tfoot></table>
+    <div class="sig"><div>Prepared by</div><div>Checked by</div><div>Approved by owner</div></div></div>`;
+}
+function salarySlipHtml(mk, r){
+  const [y,m] = mk.split('-').map(Number);
+  const title = new Date(y, m - 1, 1).toLocaleDateString('en-GB', { month:'long', year:'numeric' });
+  return `<div class="sh" style="page-break-after:always">${sheetHead('SALARY SLIP', `<b>Month:</b> ${esc(title)}`)}
+    <table style="margin-top:8px"><tr><td style="border:0"><b>Name</b></td><td style="border:0">: ${esc(r.name)}</td><td style="border:0"><b>Designation</b></td><td style="border:0">: ${esc(r.designation)}</td></tr>
+      <tr><td style="border:0"><b>Days worked</b></td><td style="border:0">: ${r.days === '' ? '—' : r.days + ' of ' + r.daysIn}</td><td style="border:0"></td><td style="border:0"></td></tr></table>
+    <table style="margin-top:12px"><thead><tr><th>Item</th><th class="r">Amount (৳)</th></tr></thead><tbody>
+      <tr><td>Basic salary</td><td class="r">${fmt(r.basic)}</td></tr>
+      <tr><td>Commission 1% of delivered sales (sales ${fmt(r.sales)})</td><td class="r">${fmt(r.commission)}</td></tr>
+      <tr><td>Advance / salary deduction</td><td class="r">- ${fmt(r.advance)}</td></tr>
+      <tr class="tot"><td>Net pay</td><td class="r">${fmt(r.net)}</td></tr></tbody></table>
+    <div class="sig"><div>Employee signature</div><div>Owner</div></div></div>`;
+}
+async function salarySlipPrint(mk, rows){
+  $('#printArea').innerHTML = `<style>${SHEET_CSS}</style>` + rows.map(r=> salarySlipHtml(mk, r)).join('');
+  await waitImages($('#printArea'));
+  try { window.print(); } catch(e){ toast('Printing is not available in this preview'); }
 }
 async function salaryPrint(mk, rows){
   $('#printArea').innerHTML = salarySheetHtml(mk, rows);
@@ -3340,42 +3346,33 @@ function renderSettlement(){
 function settlementHtml(run, st){
   const c = settleCalc(run, st);
   const now = new Date();
-  const row = (l, v, b) => `<tr><td>${l}</td><td class="r">${b ? '<b>' : ''}${v}${b ? '</b>' : ''}</td></tr>`;
-  const expRows = EXP_KEYS.map(([k,l]) => row(l, fmt(c.exp[k]))).join('');
-  return `<style>
-    #printArea .stl{ font-family:"Plus Jakarta Sans",Arial,sans-serif; color:#1C2333; font-size:11px; padding:10mm; }
-    #printArea .stl h1{ font-family:"Playfair Display",Georgia,serif; font-size:22px; margin:0; color:#1C2333; }
-    #printArea .stl h2{ font-family:"Playfair Display",Georgia,serif; font-size:15px; margin:14px 0 6px; color:#A87C3D; }
-    #printArea .stl table{ width:100%; border-collapse:collapse; margin-top:6px; }
-    #printArea .stl th{ background:#1C2333; color:#fff; padding:6px; text-align:left; font-size:10px; letter-spacing:.04em; }
-    #printArea .stl td{ border-bottom:1px solid #E5E0D6; padding:6px; }
-    #printArea .stl .r{ text-align:right; }
-    #printArea .stl .tot td{ background:#F6F3EC; font-weight:700; border-top:2px solid #1C2333; }
-    #printArea .stl .sig{ display:flex; justify-content:space-between; margin-top:48px; }
-    #printArea .stl .sig div{ width:32%; border-top:1px solid #1C2333; text-align:center; padding-top:4px; font-size:10px; }
-  </style>
-  <div class="stl">
-    <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #A87C3D;padding-bottom:8px">
-      <div><h1>RAHMAN FURNITURE</h1><div>Madaninagar Gol Chattar, Nurbag 2nd Goli, Siddhirganj, Narayanganj · +880 1794-526688</div></div>
-      <div style="text-align:right"><b>Date:</b> ${now.toLocaleDateString('en-GB')}<br><b>Time:</b> ${now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}<br><b>Run:</b> ${esc(run.no || '')}</div>
-    </div>
-    <h2 style="text-align:center">Final Delivery Settlement</h2>
-    <table><tr><td><b>Route / from</b></td><td>${esc(st.route || '')}</td><td><b>Drop points</b></td><td>${esc(c.drops.join(', '))}</td></tr>
-      <tr><td><b>Driver</b></td><td>${esc(run.driver || '')}</td><td><b>Labour</b></td><td>${esc(st.labour || '')}</td></tr></table>
-    <h2>Invoices</h2>
-    <table><thead><tr><th>#</th><th>Invoice</th><th>Customer</th><th>Sales person</th><th class="r">Amount</th><th class="r">Collected</th></tr></thead>
-      <tbody>${c.invs.map((o,i)=>`<tr><td>${i+1}</td><td>${esc(o.s.invNo)}</td><td>${esc(o.inv.customer || '')}</td><td>${esc(o.inv.staff || '')}</td><td class="r">${fmt(o.inv.total || 0)}</td><td class="r">${fmt((+o.s.cash||0)+(+o.s.bank||0)+(+o.s.bkash||0)+(+o.s.cheque||0))}</td></tr>`).join('')}
-      <tr class="tot"><td colspan="4">Total</td><td class="r">${fmt(c.amount)}</td><td class="r">${fmt(c.collected)}</td></tr></tbody></table>
-    <h2>Delivery expenses</h2>
-    <table><tbody>${expRows}${row('Expenses paid from', c.fromCash ? 'Cash collected' : "Driver's own money")}
-      <tr class="tot"><td>Total expenses</td><td class="r">${fmt(c.expTotal)}</td></tr></tbody></table>
-    ${st.otherNote ? `<div style="margin-top:4px">Other: ${esc(st.otherNote)}</div>` : ''}
-    <h2>Deposit</h2>
-    <table><thead><tr><th>Method</th><th class="r">Expected</th><th class="r">Deposited</th><th class="r">Difference</th></tr></thead><tbody>
-      ${['cash','bank','bkash','cheque'].map(k=>`<tr><td>${({cash:'Cash',bank:'Bank',bkash:'bKash',cheque:'Cheque'})[k]}</td><td class="r">${fmt(c.expect[k])}</td><td class="r">${fmt(c.got[k])}</td><td class="r">${(c.diff[k]>0?'+':'')}${fmt(c.diff[k])}</td></tr>`).join('')}
-      <tr class="tot"><td>Total</td><td class="r">${fmt(c.expectTotal)}</td><td class="r">${fmt(c.gotTotal)}</td><td class="r">${(c.diffTotal>0?'+':'')}${fmt(c.diffTotal)}</td></tr></tbody></table>
-    ${st.note ? `<h2>Note</h2><div>${esc(st.note)}</div>` : ''}
-    <div class="sig"><div>Owner's signature</div><div>Account manager</div><div>Driver</div></div>
+  const e = k => c.exp[k] ? fmt(c.exp[k]) : '';
+  const due = c.expectTotal - c.gotTotal;
+  const cell = v => esc(v || '');
+  return `<style>${SHEET_CSS}
+    .sh table.g td, .sh table.g th{ border:1px solid #1C2333; }
+    .sh table.g th{ background:#fff; color:#1C2333; text-align:left; font-weight:700; width:18%; }
+    .sh .red{ color:#B04A32; } .sh .grn{ color:#3F7355; }
+  </style><div class="sh">
+    ${sheetHead('Final Delivery Settlement', `<div style="border:1px solid #1C2333;padding:6px 10px"><b>Date:</b> ${now.toLocaleDateString('en-GB')}<br><b>Time:</b> ${now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}</div>`)}
+    <table class="g"><tr><th>Route / Location</th><td>${cell(st.route)}</td><th>Drop Points</th><td>${cell(c.drops.join(', '))}</td></tr>
+      <tr><th>Driver Name</th><td>${cell(run.driver)}</td><th>Labour Name(s)</th><td>${cell(st.labour)}</td></tr></table>
+    <table class="g" style="margin-top:10px"><thead><tr><th class="c">SL No.</th><th>Invoice No.</th><th>Sales person</th><th class="r">Amount</th></tr></thead>
+      <tbody>${c.invs.map((o,i)=>`<tr><td class="c">${i+1}.</td><td>${cell(o.s.invNo)}</td><td>${cell(o.inv.staff)}</td><td class="r">${fmt(o.inv.total || 0)}</td></tr>`).join('') || '<tr><td colspan="4" class="c">No invoices</td></tr>'}</tbody>
+      <tfoot><tr><td colspan="3" class="r red"><b>Total</b></td><td class="r"><b>${fmt(c.amount)}</b></td></tr></tfoot></table>
+    <div class="ttl red" style="font-size:14px;text-decoration:none;margin:14px 0 6px;color:#B04A32">Total Delivery Expenses</div>
+    <table class="g"><tr><th>Oil (Multiple)</th><td class="r">${e('oil')}</td><th>Mileage</th><td class="r">${e('mileage')}</td></tr>
+      <tr><th>Toll</th><td class="r">${e('toll')}</td><th>Labour Cost</th><td class="r">${e('labour')}</td></tr>
+      <tr><th>Driver Meal</th><td class="r">${e('meal')}</td><th>Other Expenses</th><td class="r">${e('other')}${st.otherNote ? `<div style="font-size:9px;text-align:left">${cell(st.otherNote)}</div>` : ''}</td></tr>
+      <tr><td colspan="3" class="r red"><b>Total</b></td><td class="r"><b>${fmt(c.expTotal)}</b></td></tr></table>
+    <table class="g" style="margin-top:12px;width:62%"><tr><th>Total Amount</th><td class="r">${fmt(c.amount)}</td></tr>
+      <tr><th class="red">Total Delivery Expenses</th><td class="r">${fmt(c.expTotal)}</td></tr>
+      <tr><th class="grn">Total Amount Collected</th><td class="r"><b>${fmt(c.collected)}</b></td></tr></table>
+    <table class="g" style="margin-top:12px"><tr><th style="width:auto">Total Deposit</th><td class="c">Cash <b>${fmt(c.got.cash)}</b></td><td class="c">Bank <b>${fmt(c.got.bank)}</b></td><td class="c">bKash <b>${fmt(c.got.bkash)}</b></td><td class="c">Cheque <b>${fmt(c.got.cheque)}</b></td></tr>
+      <tr><th class="grn">Total Pays</th><td colspan="4" class="r"><b>${fmt(c.gotTotal)}</b></td></tr>
+      <tr><th class="red">Due</th><td colspan="4" class="r"><b>${due > 0 ? fmt(due) : (due < 0 ? 'Excess ' + fmt(-due) : fmt(0))}</b></td></tr></table>
+    <div style="margin-top:12px"><b>Note:</b><div style="border:1px solid #E5E0D6;min-height:40px;padding:6px;white-space:pre-wrap">${cell(st.note)}</div></div>
+    <div class="sig"><div>Owner's Signature</div><div>Account Manager</div></div>
   </div>`;
 }
 async function settlementPrint(run, st){
@@ -3396,6 +3393,228 @@ async function settlementPdf(run, st){
     if (hgt > 277){ hgt = 277; w = hgt * canvas.width / canvas.height; }
     pdf.addImage(canvas.toDataURL('image/png'), 'PNG', (210 - w) / 2, 10, w, hgt);
     pdf.save('settlement-' + (run.no || 'run') + '.pdf');
+  } catch(e){ toast('Could not create the PDF'); }
+  finally { pa.style.cssText = ''; pa.innerHTML = ''; }
+}
+
+/* ---------- shared print helpers: logo, base style ---------- */
+function logoSrc(){ const im = document.querySelector('.brand img, .lgLogo img, .lg img'); return im ? im.src : ''; }
+const SHEET_CSS = `
+  .sh{ font-family:"Plus Jakarta Sans",Arial,sans-serif; color:#1C2333; font-size:11px; padding:10mm; }
+  .sh .hd{ display:flex; align-items:center; gap:14px; border-bottom:2px solid #A87C3D; padding-bottom:8px; }
+  .sh .hd img{ width:64px; height:64px; object-fit:contain; background:#fff; border-radius:12px; }
+  .sh .hd .co{ flex:1; text-align:center; }
+  .sh .hd h1{ font-family:"Playfair Display",Georgia,serif; font-size:22px; margin:0; color:#1C2333; letter-spacing:.02em; }
+  .sh .hd .ad{ font-size:10px; color:#4B5563; }
+  .sh .ttl{ font-family:"Playfair Display",Georgia,serif; text-align:center; font-size:16px; color:#A87C3D; text-decoration:underline; margin:12px 0 8px; }
+  .sh table{ width:100%; border-collapse:collapse; margin-top:6px; }
+  .sh th{ background:#1C2333; color:#fff; padding:6px; text-align:left; font-size:10px; letter-spacing:.04em; }
+  .sh td{ border-bottom:1px solid #E5E0D6; padding:6px; }
+  .sh .r{ text-align:right; } .sh .c{ text-align:center; }
+  .sh .tot td{ background:#F6F3EC; font-weight:700; border-top:2px solid #1C2333; }
+  .sh .sig{ display:flex; justify-content:space-between; margin-top:44px; }
+  .sh .sig div{ width:30%; border-top:1px solid #1C2333; text-align:center; padding-top:4px; font-size:10px; }
+`;
+function sheetHead(title, dateBox){
+  return `<div class="hd">${logoSrc() ? `<img src="${logoSrc()}" alt="">` : '<div style="width:64px"></div>'}
+    <div class="co"><h1>RAHMAN FURNITURE</h1><div class="ad">Madaninagar Gol Chattar, Nurbag 2nd Goli, Siddhirganj, Narayanganj</div><div class="ad">Phone: +880 1794-526688</div></div>
+    <div style="font-size:10px;text-align:right;min-width:120px">${dateBox || ''}</div></div>
+    ${title ? `<div class="ttl">${esc(title)}</div>` : ''}`;
+}
+
+/* ---------- advance ledger: each employee's advances, with running balance ---------- */
+let LEDGER_SEL = null, LEDGER_MONTH = null;
+function ledgerOf(id){ STATE.ledgers = STATE.ledgers || {}; STATE.ledgers[id] = STATE.ledgers[id] || []; return STATE.ledgers[id]; }
+function ledgerAdvanceIn(id, mk){ return ledgerOf(id).filter(e => String(e.date).slice(0,7) === mk).reduce((x,e) => x + (+e.amount || 0), 0); }
+function renderLedger(){
+  const body = $('#ledBody');
+  const staff = STATE.accounts.filter(a => (a.role === 'staff' || a.role === 'manager') && a.active !== false);
+  if (!staff.length){ body.innerHTML = '<div class="card"><div class="hint">Add staff accounts first (People → Staff accounts).</div></div>'; return; }
+  const a = staff.find(x => x.id === LEDGER_SEL) || staff[0]; LEDGER_SEL = a.id;
+  const mk = LEDGER_MONTH || monthKey(); LEDGER_MONTH = mk;
+  const list = ledgerOf(a.id).slice().sort((x,y) => String(x.date).localeCompare(String(y.date)));
+  let run = +a.salary || 0;
+  const rows = list.map(e => { run -= (+e.amount || 0); return { ...e, bal: run }; });
+  const advMonth = ledgerAdvanceIn(a.id, mk);
+  const withdrawn = list.reduce((x,e) => x + (+e.amount || 0), 0);
+  body.innerHTML = `
+    <div class="card" style="margin-bottom:14px;display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
+      <label class="field" style="min-width:230px">Employee<select id="ledSel">${staff.map(x=>`<option value="${x.id}"${x.id===a.id?' selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
+      <label class="field" style="max-width:200px">Month<input type="month" id="ledMonth" value="${mk}"></label>
+      <div style="flex:1"></div><button class="btn primary" id="ledPrint">Print statement</button></div>
+    <div class="card" style="margin-bottom:14px;display:grid;grid-template-columns:1.3fr 1fr;gap:14px;align-items:center">
+      <div style="display:grid;gap:6px;font-size:14px">
+        <div><span class="muted">Name</span> : <b>${esc(a.name)}</b></div>
+        <div><span class="muted">Phone</span> : ${esc(a.phone || '—')}</div>
+        <div><span class="muted">Position</span> : ${esc(a.designation || ROLE_LABEL[a.role] || a.role)}</div>
+        <div><span class="muted">Salary</span> : ${fmt(a.salary || 0)}</div>
+        <div><span class="muted">Month</span> : ${new Date(mk + '-01').toLocaleDateString('en-GB', { month:'long', year:'numeric' })}</div></div>
+      <div class="card" style="text-align:center;margin:0"><div class="muted" style="letter-spacing:.14em;font-size:11px">OPENING BALANCE</div>
+        <div style="font-size:28px;font-weight:800;color:var(--sage)">${fmt(a.salary || 0)}</div><div class="muted">Monthly salary</div></div></div>
+    <div class="card" style="margin-bottom:14px">
+      <div class="formgrid">
+        <label class="field">Date<input type="date" id="ledDate" value="${dayKey()}"></label>
+        <label class="field">Reason<input id="ledReason" placeholder="advance salary, sick, bazar..."></label>
+        <label class="field">Paid via<select id="ledVia"><option>Cash</option><option>bKash</option><option>Nagad</option><option>Bank</option><option>Cheque</option></select></label>
+        <label class="field">Amount (৳)<input type="number" min="0" id="ledAmt"></label></div>
+      <div style="margin-top:10px"><button class="btn primary" id="ledAdd">Add entry</button>
+        <span class="hint" style="margin-left:10px">Advances in this month are deducted in the salary sheet.</span></div></div>
+    <div class="card" style="overflow-x:auto"><table class="tbl" style="min-width:720px">
+      <thead><tr><th>Date</th><th>Reason</th><th>Paid via</th><th class="r">Credit / debit</th><th class="r">Balance</th><th></th></tr></thead>
+      <tbody>${rows.length ? rows.map(r=>`<tr><td>${esc(r.date)}</td><td>${esc(r.reason || '')}</td><td>${esc(r.via || '')}</td>
+        <td class="r num" style="color:var(--rust)">- ${fmt(r.amount)}</td><td class="r num"><b>${fmt(r.bal)}</b></td>
+        <td><button class="btn ghost" data-ledel="${r.id}" style="padding:4px 8px">Delete</button></td></tr>`).join('')
+        : '<tr><td colspan="6" class="empty" style="padding:18px">No entries yet.</td></tr>'}</tbody>
+      <tfoot><tr><td colspan="3"><b>Total withdrawn</b></td><td class="r num"><b>${fmt(withdrawn)}</b></td><td class="r num"><b>${fmt(run)}</b></td><td></td></tr></tfoot></table></div>
+    <div class="card" style="margin-top:14px;display:flex;gap:28px;flex-wrap:wrap;justify-content:flex-end">
+      <div><div class="muted">Monthly salary</div><b>${fmt(a.salary || 0)}</b></div>
+      <div><div class="muted">Advance taken this month</div><b style="color:var(--rust)">${fmt(advMonth)}</b></div>
+      <div><div class="muted">Net payable this month</div><b style="color:var(--sage);font-size:18px">${fmt((+a.salary || 0) - advMonth)}</b></div></div>`;
+  $('#ledSel').onchange = e=>{ LEDGER_SEL = e.target.value; renderLedger(); };
+  $('#ledMonth').onchange = e=>{ LEDGER_MONTH = e.target.value; renderLedger(); };
+  $('#ledAdd').onclick = ()=>{
+    const amount = +$('#ledAmt').value || 0;
+    if (amount <= 0){ toast('Enter the amount'); return; }
+    ledgerOf(a.id).push({ id:Date.now(), date:$('#ledDate').value || dayKey(), reason:$('#ledReason').value.trim(), via:$('#ledVia').value, amount });
+    saveState(); renderLedger(); toast('Entry added');
+  };
+  body.querySelectorAll('[data-ledel]').forEach(b=> b.onclick = ()=>{
+    if (!confirm('Delete this entry?')) return;
+    const L = ledgerOf(a.id), i = L.findIndex(e => String(e.id) === b.dataset.ledel);
+    if (i >= 0) L.splice(i, 1); saveState(); renderLedger();
+  });
+  $('#ledPrint').onclick = ()=> ledgerPrint(a, rows, mk);
+}
+function ledgerHtml(a, rows, mk){
+  const mon = new Date(mk + '-01').toLocaleDateString('en-GB', { month:'long', year:'numeric' });
+  const tot = rows.reduce((x,r)=>x + (+r.amount || 0), 0);
+  return `<style>${SHEET_CSS}</style><div class="sh">${sheetHead('', '')}
+    <table style="margin-top:6px"><tr><td style="border:0"><b>Name</b></td><td style="border:0">: ${esc(a.name)}</td><td style="border:0"><b>Monthly salary</b></td><td style="border:0" class="r">${fmt(a.salary || 0)}</td></tr>
+      <tr><td style="border:0"><b>Phone</b></td><td style="border:0">: ${esc(a.phone || '—')}</td><td style="border:0"><b>Month</b></td><td style="border:0" class="r">${mon}</td></tr>
+      <tr><td style="border:0"><b>Position</b></td><td style="border:0">: ${esc(a.designation || ROLE_LABEL[a.role] || a.role)}</td><td style="border:0"></td><td style="border:0"></td></tr></table>
+    <table><thead><tr><th>Date</th><th>Reason</th><th>Paid via</th><th class="r">Credit / debit</th><th class="r">Balance</th></tr></thead>
+      <tbody>${rows.map(r=>`<tr><td>${esc(r.date)}</td><td>${esc(r.reason || '')}</td><td>${esc(r.via || '')}</td><td class="r">- ${fmt(r.amount)}</td><td class="r">${fmt(r.bal)}</td></tr>`).join('')}</tbody>
+      <tfoot><tr class="tot"><td colspan="3">Total withdrawn</td><td class="r">${fmt(tot)}</td><td class="r">${fmt(rows.length ? rows[rows.length-1].bal : (+a.salary || 0))}</td></tr></tfoot></table>
+    <div class="sig"><div>Employee signature</div><div>Accountant</div><div>Owner</div></div></div>`;
+}
+async function ledgerPrint(a, rows, mk){
+  $('#printArea').innerHTML = ledgerHtml(a, rows, mk); await waitImages($('#printArea'));
+  try { window.print(); } catch(e){ toast('Printing is not available in this preview'); }
+}
+
+/* ---------- expense sheet: monthly pickup and shop costs ---------- */
+let EXP_MONTH = null;
+function renderExpSheet(){
+  const body = $('#expBody');
+  const mk = EXP_MONTH || monthKey(); EXP_MONTH = mk;
+  STATE.expenseSheets = STATE.expenseSheets || {};
+  const sh = STATE.expenseSheets[mk] = STATE.expenseSheets[mk] || { title:'Monthly Pickup Cost', rows:[] };
+  let run = 0;
+  const total = sh.rows.reduce((x,r)=>x + (+r.amount || 0), 0);
+  body.innerHTML = `
+    <div class="card" style="margin-bottom:14px;display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
+      <label class="field" style="max-width:200px">Month<input type="month" id="expMonth" value="${mk}"></label>
+      <label class="field" style="min-width:260px">Sheet title<input id="expTitle" value="${esc(sh.title)}"></label>
+      <div style="flex:1"></div>
+      <button class="btn" id="expAdd">+ Add row</button>
+      <button class="btn primary" id="expPrint">Print</button>
+      <button class="btn" id="expPdf">Download PDF</button></div>
+    <div class="card" style="overflow-x:auto"><table class="tbl" style="min-width:820px">
+      <thead><tr><th>SL</th><th>Date</th><th>Items & reason</th><th class="r">Amount (৳)</th><th class="r">Running total (৳)</th><th></th></tr></thead>
+      <tbody>${sh.rows.length ? sh.rows.map((r,i)=>{ run += (+r.amount || 0); return `<tr><td>${i+1}</td>
+        <td><input type="date" data-er="${r.id}" data-k="date" value="${esc(r.date || '')}"></td>
+        <td><input data-er="${r.id}" data-k="item" value="${esc(r.item || '')}" placeholder="Item / reason" style="min-width:260px"></td>
+        <td class="r"><input type="number" min="0" data-er="${r.id}" data-k="amount" value="${r.amount || ''}" style="width:120px;text-align:right"></td>
+        <td class="r num">${fmt(run)}</td><td><button class="btn ghost" data-erdel="${r.id}" style="padding:4px 8px">×</button></td></tr>`; }).join('')
+        : '<tr><td colspan="6" class="empty" style="padding:18px">No rows yet. Press + Add row.</td></tr>'}</tbody>
+      <tfoot><tr class="tot"><td colspan="3"><b>Grand total</b></td><td class="r num"><b>${fmt(total)}</b></td><td colspan="2"></td></tr></tfoot></table></div>`;
+  $('#expMonth').onchange = e=>{ EXP_MONTH = e.target.value; renderExpSheet(); };
+  $('#expTitle').onchange = e=>{ sh.title = e.target.value; saveState(); };
+  $('#expAdd').onclick = ()=>{ sh.rows.push({ id:Date.now(), date:dayKey(), item:'', amount:0 }); saveState(); renderExpSheet(); };
+  body.querySelectorAll('[data-er]').forEach(el=> el.onchange = ()=>{
+    const r = sh.rows.find(x => String(x.id) === el.dataset.er); if (!r) return;
+    r[el.dataset.k] = el.dataset.k === 'amount' ? (+el.value || 0) : el.value; saveState(); renderExpSheet();
+  });
+  body.querySelectorAll('[data-erdel]').forEach(b=> b.onclick = ()=>{
+    sh.rows = sh.rows.filter(x => String(x.id) !== b.dataset.erdel); saveState(); renderExpSheet();
+  });
+  $('#expPrint').onclick = ()=> expPrint(mk, sh);
+  $('#expPdf').onclick = ()=> expPdf(mk, sh);
+}
+function expHtml(mk, sh){
+  let run = 0;
+  const total = sh.rows.reduce((x,r)=>x + (+r.amount || 0), 0);
+  return `<style>${SHEET_CSS}</style><div class="sh">${sheetHead('', `<b>Month:</b> ${esc(mk)}`)}
+    <table><thead><tr><th class="c">SL</th><th>Date</th><th>Items & reason</th><th class="r">Amount (৳)</th><th class="r">Total (৳)</th></tr></thead>
+    <tbody>${sh.rows.map((r,i)=>{ run += (+r.amount || 0); return `<tr><td class="c">${i+1}</td><td>${esc(r.date || '')}</td><td>${esc(r.item || '')}</td><td class="r">${fmt(r.amount || 0)}</td><td class="r">${fmt(run)}</td></tr>`; }).join('')}</tbody>
+    <tfoot><tr class="tot"><td colspan="3">Grand total</td><td class="r">${fmt(total)}</td><td></td></tr></tfoot></table></div>`;
+}
+async function expPrint(mk, sh){
+  $('#printArea').innerHTML = expHtml(mk, sh); await waitImages($('#printArea'));
+  try { window.print(); } catch(e){ toast('Printing is not available in this preview'); }
+}
+async function expPdf(mk, sh){
+  if (typeof html2canvas === 'undefined' || !window.jspdf){ toast('PDF tool is loading. Try again.'); return; }
+  const pa = $('#printArea'); pa.innerHTML = expHtml(mk, sh);
+  pa.style.cssText = 'display:block;position:fixed;left:-10000px;top:0;width:794px;background:#fff';
+  try {
+    const canvas = await html2canvas(pa, { scale:2, backgroundColor:'#ffffff' });
+    const { jsPDF } = window.jspdf; const pdf = new jsPDF('p','mm','a4');
+    let w = 190, hgt = w * canvas.height / canvas.width; if (hgt > 277){ hgt = 277; w = hgt * canvas.width / canvas.height; }
+    pdf.addImage(canvas.toDataURL('image/png'), 'PNG', (210 - w) / 2, 10, w, hgt); pdf.save('expense-sheet-' + mk + '.pdf');
+  } catch(e){ toast('Could not create the PDF'); }
+  finally { pa.style.cssText = ''; pa.innerHTML = ''; }
+}
+
+/* ---------- letter pad: company letterhead ---------- */
+function letterFields(){
+  return { to:$('#ltTo') ? $('#ltTo').value : '', subj:$('#ltSubj') ? $('#ltSubj').value : '', ref:$('#ltRef') ? $('#ltRef').value : '',
+    date:$('#ltDate') ? $('#ltDate').value : dayKey(), body:$('#ltBody') ? $('#ltBody').value : '',
+    sign:$('#ltSign') ? $('#ltSign').value : 'Owner', desig:$('#ltDesig') ? $('#ltDesig').value : 'Rahman Furniture' };
+}
+function letterHtml(f){
+  const d = f.date ? new Date(f.date) : new Date();
+  return `<style>${SHEET_CSS}
+    .lt{ font-family:"Plus Jakarta Sans",Arial,sans-serif; color:#1C2333; font-size:12px; padding:14mm 16mm; min-height:277mm; position:relative; }
+    .lt .body{ white-space:pre-wrap; line-height:1.7; margin-top:14px; min-height:120mm; }
+    .lt .foot{ position:absolute; left:16mm; right:16mm; bottom:10mm; border-top:2px solid #A87C3D; padding-top:6px; font-size:9px; text-align:center; color:#4B5563; }
+  </style><div class="lt">${sheetHead('', '')}
+    <div style="display:flex;justify-content:space-between;margin-top:12px"><div>${f.ref ? `Ref: ${esc(f.ref)}` : ''}</div><div>Date: ${d.toLocaleDateString('en-GB', { day:'2-digit', month:'long', year:'numeric' })}</div></div>
+    ${f.to ? `<div style="margin-top:12px"><b>To,</b><br>${esc(f.to).replace(/\n/g,'<br>')}</div>` : ''}
+    ${f.subj ? `<div style="margin-top:14px"><b>Subject: ${esc(f.subj)}</b></div>` : ''}
+    <div class="body">${esc(f.body)}</div>
+    <div style="margin-top:50px"><div style="width:200px;border-top:1px solid #1C2333;padding-top:4px"><b>${esc(f.sign)}</b><br>${esc(f.desig)}</div></div>
+    <div class="foot">Madaninagar Gol Chattar, Nurbag 2nd Goli, Siddhirganj, Narayanganj · +880 1794-526688</div></div>`;
+}
+function renderLetter(){
+  const body = $('#letBody');
+  const today = dayKey();
+  body.innerHTML = `
+    <div class="card" style="margin-bottom:14px"><div class="formgrid">
+      <label class="field">To (recipient)<textarea id="ltTo" class="ta" rows="2"></textarea></label>
+      <label class="field">Subject<input id="ltSubj"></label>
+      <label class="field">Reference no.<input id="ltRef"></label>
+      <label class="field">Date<input type="date" id="ltDate" value="${today}"></label>
+      <label class="field">Signed by<input id="ltSign" value="Owner"></label>
+      <label class="field">Designation<input id="ltDesig" value="Rahman Furniture"></label></div>
+      <label class="field" style="margin-top:12px">Letter<textarea id="ltBody" class="ta" rows="10" placeholder="Write the letter here..."></textarea></label>
+      <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="ltPrint">Print</button><button class="btn primary" id="ltPdf">Download PDF</button></div></div>
+    <div class="card" style="padding:0;overflow:hidden"><div id="ltPreview" style="background:#fff;color:#111;transform-origin:top left"></div></div>`;
+  const prev = () => { $('#ltPreview').innerHTML = letterHtml(letterFields()); };
+  body.querySelectorAll('input,textarea').forEach(el=> el.oninput = prev);
+  $('#ltPrint').onclick = async ()=>{ $('#printArea').innerHTML = letterHtml(letterFields()); await waitImages($('#printArea')); try { window.print(); } catch(e){ toast('Printing is not available in this preview'); } };
+  $('#ltPdf').onclick = letterPdf;
+  prev();
+}
+async function letterPdf(){
+  if (typeof html2canvas === 'undefined' || !window.jspdf){ toast('PDF tool is loading. Try again.'); return; }
+  const pa = $('#printArea'); pa.innerHTML = letterHtml(letterFields());
+  pa.style.cssText = 'display:block;position:fixed;left:-10000px;top:0;width:794px;background:#fff';
+  try {
+    const canvas = await html2canvas(pa, { scale:2, backgroundColor:'#ffffff' });
+    const { jsPDF } = window.jspdf; const pdf = new jsPDF('p','mm','a4');
+    let w = 210, hgt = w * canvas.height / canvas.width; if (hgt > 297){ hgt = 297; w = hgt * canvas.width / canvas.height; }
+    pdf.addImage(canvas.toDataURL('image/png'), 'PNG', (210 - w) / 2, 0, w, hgt); pdf.save('letter-' + dayKey() + '.pdf');
   } catch(e){ toast('Could not create the PDF'); }
   finally { pa.style.cssText = ''; pa.innerHTML = ''; }
 }
@@ -3451,6 +3670,9 @@ function showView(){
   else if (['Today\'s runs','Confirmations','Cash custody','Drivers','Vehicles','Settlements'].includes(current.item)){ $('#v-del').classList.add('on'); renderDel(current.item); }
   else if (RPT_TABS[current.item]){ $('#v-rpt').classList.add('on'); rptTab = RPT_TABS[current.item]; renderReports(); }
   else if (current.item==='Settlements'){ $('#v-settle').classList.add('on'); renderSettlement(); }
+  else if (current.item==='Advance ledger'){ $('#v-ledger').classList.add('on'); renderLedger(); }
+  else if (current.item==='Expense sheets'){ $('#v-exp').classList.add('on'); renderExpSheet(); }
+  else if (current.item==='Letter pad'){ $('#v-letter').classList.add('on'); renderLetter(); }
   else if (current.item==='Salary sheet'){ $('#v-salary').classList.add('on'); renderSalarySheet(); }
   else if (current.item==='Login history'){ $('#v-logins').classList.add('on'); renderLogins(); }
   else if (current.item==='Provider & balance'){ $('#v-sms').classList.add('on'); renderSmsHub(); }
@@ -3730,7 +3952,7 @@ function goHome(){ page = null;
   window.scrollTo(0,0);
 }
 
-const STATE = { invoices: [], products: [], notifications: [], pages: [], leads: [], accounts: [], payouts: [], moves: [], suppliers: [], pos: [], drivers: [], vehicles: [], runs: [], salaryMonths: {}, settlements: [] };
+const STATE = { invoices: [], products: [], notifications: [], pages: [], leads: [], accounts: [], payouts: [], moves: [], suppliers: [], pos: [], drivers: [], vehicles: [], runs: [], salaryMonths: {}, settlements: [], ledgers: {}, expenseSheets: {} };
 let range = 'month';
 const RANGE_LABEL = { today:'Today', week:'Last 7 days', month:'This month', custom:'This month (custom picker comes later)' };
 const DAY = 864e5;

@@ -468,7 +468,8 @@ button,.btn,.it,.sec-h,.lnk,select,input{ touch-action:manipulation; }
 </style>
 </head>
 <body>
-<div id="lpRoot"><div id="lpMsg">Loading…</div></div>
+<div id="lpRoot" style="display:block;min-height:60vh"><div id="lpMsg" style="display:block;font-family:Arial,sans-serif;color:#1C2333;text-align:center;padding:60px 16px;font-size:16px">Loading the page…</div></div>
+<div id="lpDebug" style="font-family:Arial,sans-serif;color:#B04A32;text-align:center;padding:0 16px 30px;font-size:13px"></div>
 
 <script>
 const FB_CONFIG = {
@@ -484,6 +485,8 @@ const fmt = n => '৳' + Math.round(n).toLocaleString('en-IN');
 const esc = s => String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const STATE = { leads:[], pages:[] };
 function toast(msg){ const m = $('#lpMsg'); if (m){ m.textContent = msg; m.style.display = 'block'; } else alert(msg); }
+function showError(err){ const d = document.getElementById('lpDebug'); if (d) d.textContent = 'Reason: ' + ((err && (err.code || err.message)) || String(err)); console.error(err); }
+window.addEventListener('error', e=> showError(e.error || e.message));
 function notify(){ /* the office is told by the app when the order arrives */ }
 
 const PALS = [
@@ -625,6 +628,11 @@ function buildLP(p, interactive){
 
 /* ---------- send an order to the office ---------- */
 const SLUG = new URLSearchParams(location.search).get('s') || ((location.pathname.match(/\/lp\/([^\/]+)/)||[])[1] || '');
+if (typeof firebase === 'undefined'){
+  const m = document.getElementById('lpMsg');
+  if (m) m.textContent = 'This preview cannot reach Firebase. Open the page from its GitHub or Firebase link.';
+  throw new Error('Firebase did not load');
+}
 firebase.initializeApp(FB_CONFIG);
 const db = firebase.firestore();
 function submitLead(l){
@@ -639,12 +647,14 @@ async function start(){
   if (!SLUG){ $('#lpMsg').textContent = 'This page is not available.'; return; }
   try {
     const s = await db.collection('landingPages').doc(SLUG).get();
-    if (!s.exists || s.data().active === false){ $('#lpMsg').textContent = 'This page is not available.'; return; }
+    if (!s.exists){ $('#lpMsg').textContent = 'This page is not available (not published yet).'; showError({ message:'landingPages/' + SLUG + ' not found' }); return; }
+    if (s.data().active === false){ $('#lpMsg').textContent = 'This page is turned off.'; return; }
     const p = JSON.parse(s.data().data);
     document.title = (p.title || 'Rahman Furniture') + ' · Rahman Furniture';
     $('#lpRoot').innerHTML = '';
     $('#lpRoot').appendChild(buildLP(p, true));
-  } catch(e){ $('#lpMsg').textContent = 'Could not load this page. Check the internet connection.'; }
+    $('#lpMsg') && ($('#lpMsg').style.display = 'none');
+  } catch(e){ $('#lpMsg').textContent = 'Could not load this page. Check the internet connection.'; showError(e); }
 }
 start();
 </script>
