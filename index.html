@@ -1634,9 +1634,11 @@ function delRuns(){
   $('#rSave').onclick = ()=>{
     const drv = STATE.drivers.find(d=>String(d.id)===$('#rDrv').value), veh = STATE.vehicles.find(v=>String(v.id)===$('#rVeh').value);
     const stops = [...$('#delBody').querySelectorAll('[data-stop]:checked')].map((c,i)=>({ invNo:c.dataset.stop, status: i===0 ? 'locked' : 'locked', cash:0, bank:0, done:false, otp:null, tries:0, pinned:false }));
-    if (!drv || !stops.length){ toast('Choose a driver and at least one invoice'); return; }
+    if (!drv){ toast('Choose a driver'); return; }
     STATE.runs.push({ id:Date.now(), no:nextRunNo(), driver:drv.name, driverId:drv.id, vehicle:veh ? veh.name : '', vehicleId: veh ? veh.id : null, date:new Date(), stops, link:null, expenses:[], submissions:[], settled:false });
-    delRuns(); toast('Run created');
+    SET_RUN_PREF = String(STATE.runs[STATE.runs.length - 1].id);
+    current.item = 'Settlements'; buildMenu(); showView();
+    toast('Run created. Settlement is ready below.');
   };
   $('#delBody').querySelectorAll('[data-unlock]').forEach(b=>b.onclick=()=>{
     const r = STATE.runs.find(x=>String(x.id)===b.dataset.run); const i = +b.dataset.unlock;
@@ -1836,68 +1838,9 @@ function settlementHTML(r){
   </div>`;
 }
 function delSettle(){
-  const runs = STATE.runs.slice().reverse();
-  if (!runs.length){ $('#delBody').innerHTML = '<div class="card empty"><b>No runs yet</b>Settlements appear after a run is created.</div>'; return; }
-  const r = runs.find(x=>x.id===stlSel) || runs[0]; stlSel = r.id;
-  $('#delBody').innerHTML = `
-    <div class="card" style="margin-bottom:14px">
-      <div class="formgrid">
-        <label class="field">Run<select id="stlRun">${runs.map(x=>`<option value="${x.id}"${x.id===r.id?' selected':''}>${esc(x.no)} · ${esc(x.driver)}</option>`).join('')}</select></label>
-        <label class="field">Route / location<input id="stlRoute" value="${esc(r.route||'')}"></label>
-        <label class="field">Labour name(s)<input id="stlLabour" value="${esc(r.labour||'')}"></label>
-        <label class="field">Note<input id="stlNote" value="${esc(r.note||'')}"></label>
-      </div>
-      ${r.settled ? '' : `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;align-items:flex-end">
-        <label class="field">Expense<select id="stlCat">${STL_CATS.map(c=>`<option value="${c[0]}">${c[1]}</option>`).join('')}</select></label>
-        <label class="field">Amount (৳)<input id="stlAmt" type="number" min="0" style="width:130px"></label>
-        <label class="field" style="flex:1;min-width:160px">Detail<input id="stlDet"></label>
-        <button class="btn" id="stlAdd">Add expense</button></div>`}
-      <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
-        ${r.settled ? '<span class="st ok">Settled</span>' : '<button class="btn primary" id="stlSettle">Verify and settle</button>'}
-        <button class="btn" id="stlImg">Download A4 image</button>
-        <button class="btn" id="stlPrint">Print / Save as PDF</button>
-      </div>
-      <div style="margin-top:12px">${(r.expenses||[]).map((x,k)=>`<div class="hint" style="display:flex;gap:8px;align-items:center;padding:3px 0">${STL_CATS.find(c=>c[0]===x.cat)[1]} · ${fmt(x.amt)} ${esc(x.det||'')} ${r.settled?'':`<button class="btn" data-xdel="${k}" style="padding:2px 8px">Remove</button>`}</div>`).join('')}</div>
-    </div>
-    <div class="card" id="stlSheet" style="padding:0;overflow:hidden">${settlementHTML(r)}</div>`;
-  const redraw = ()=>{ $('#stlSheet').innerHTML = settlementHTML(r); };
-  $('#stlRun').onchange = ()=>{ stlSel = +$('#stlRun').value; delSettle(); };
-  $('#stlRoute').oninput = ()=>{ r.route = $('#stlRoute').value; redraw(); };
-  $('#stlLabour').oninput = ()=>{ r.labour = $('#stlLabour').value; redraw(); };
-  $('#stlNote').oninput = ()=>{ r.note = $('#stlNote').value; redraw(); };
-  if (!r.settled){
-    $('#stlAdd').onclick = ()=>{
-      const amt = +$('#stlAmt').value;
-      if (!(amt>0)){ toast('Enter the amount'); return; }
-      (r.expenses = r.expenses || []).push({ cat:$('#stlCat').value, amt, det:$('#stlDet').value.trim() });
-      $('#stlAmt').value = ''; $('#stlDet').value = ''; delSettle(); toast('Expense added');
-    };
-    $('#delBody').querySelectorAll('[data-xdel]').forEach(b=>b.onclick=()=>{ r.expenses.splice(+b.dataset.xdel,1); delSettle(); });
-    $('#stlSettle').onclick = ()=>{
-      if (r.stops.some(s=>s.status!=='delivered')){ toast('Some stops are not delivered yet'); return; }
-      r.settled = true; r.settledAt = new Date(); delSettle(); toast('Run settled');
-    };
-  }
-  $('#stlImg').onclick = async ()=>{
-    if (typeof html2canvas === 'undefined'){ toast('Image tool is loading. Try again.'); return; }
-    const box = document.createElement('div');
-    box.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;background:#fff';
-    box.innerHTML = settlementHTML(r);
-    document.body.appendChild(box);
-    try {
-      const canvas = await html2canvas(box, { scale:2, backgroundColor:'#ffffff' });
-      const a = document.createElement('a');
-      a.href = canvas.toDataURL('image/png');
-      a.download = 'settlement-' + r.no + '-A4.png';
-      document.body.appendChild(a); a.click(); a.remove();
-      toast('A4 image downloaded');
-    } catch(e){ toast('Could not create the image'); }
-    finally { box.remove(); }
-  };
-  $('#stlPrint').onclick = ()=>{
-    $('#printArea').innerHTML = settlementHTML(r);
-    try { window.print(); } catch(e){ toast('Printing is not available in this preview'); }
-  };
+  $('#delActions').innerHTML = '';
+  $('#delBody').innerHTML = '<div id="setBody"></div>';
+  renderSettlement();
 }
 
 /* ---------- Reports: summary, staff, sales, collection, expenses, profit and loss ---------- */
@@ -3280,6 +3223,19 @@ function attachLeadInbox(){
 }
 
 /* ---------- final delivery settlement: automatic totals, +/- check, print and PDF ---------- */
+let SET_RUN_PREF = null;
+function linesCard(st){
+  const lines = st.lines || [];
+  const inp = (i,k,v,type='text',w='100%') => `<input type="${type}" ${type==='number'?'min="0"':''} data-ln="${i}" data-k="${k}" value="${esc(v ?? '')}" style="width:${w}">`;
+  return `<div class="card" style="margin-bottom:14px"><h3>Other deliveries (enter by hand)</h3>
+    <div class="hint" style="margin-top:6px">For old deliveries that are not in the system. Each line counts in the totals below.</div>
+    <div style="overflow-x:auto;margin-top:8px"><table class="tbl" style="min-width:900px"><thead><tr><th>Invoice / note</th><th>Customer</th><th>Sales person</th><th>Area</th><th class="r">Amount</th><th class="r">Cash</th><th class="r">Bank</th><th class="r">bKash</th><th class="r">Cheque</th><th></th></tr></thead>
+    <tbody>${lines.length ? lines.map((l,i)=>`<tr><td>${inp(i,'no',l.no)}</td><td>${inp(i,'customer',l.customer)}</td><td>${inp(i,'staff',l.staff)}</td><td>${inp(i,'district',l.district)}</td>
+      <td>${inp(i,'amount',l.amount,'number','110px')}</td><td>${inp(i,'cash',l.cash,'number','90px')}</td><td>${inp(i,'bank',l.bank,'number','90px')}</td><td>${inp(i,'bkash',l.bkash,'number','90px')}</td><td>${inp(i,'cheque',l.cheque,'number','90px')}</td>
+      <td><button class="btn ghost" data-lndel="${i}" style="padding:5px 9px">Remove</button></td></tr>`).join('') : '<tr><td colspan="10" class="empty" style="padding:16px">No manual lines.</td></tr>'}</tbody></table></div>
+    <div style="margin-top:10px"><button class="btn" id="lnAdd">+ Add delivery line</button></div></div>`;
+}
+
 const EXP_KEYS = [['oil','Oil (multiple)'],['mileage','Mileage'],['toll','Toll'],['labour','Labour cost'],['meal','Driver meal'],['other','Other expenses']];
 function runFor(id){ return STATE.runs.find(r => String(r.id) === String(id)); }
 function settleFor(runId){
@@ -3290,10 +3246,13 @@ function settleFor(runId){
 }
 function settleCalc(run, st){
   const stops = run.stops || [];
-  const invs = stops.map(s => ({ s, inv: invOf(s.invNo) || {} }));
+  const fromStops = stops.map(s => ({ s, inv: invOf(s.invNo) || {} }));
+  const fromLines = (st.lines || []).map((l, i) => ({ s:{ invNo:l.no || 'manual', cash:+l.cash || 0, bank:+l.bank || 0, bkash:+l.bkash || 0, cheque:+l.cheque || 0 },
+    inv:{ customer:l.customer || '', staff:l.staff || '', total:+l.amount || 0, district:l.district || '' }, manual:true, idx:i }));
+  const invs = fromStops.concat(fromLines);
   const amount = invs.reduce((x,o) => x + (+o.inv.total || 0), 0);
   const coll = { cash:0, bank:0, bkash:0, cheque:0 };
-  stops.forEach(s => { coll.cash += +s.cash || 0; coll.bank += +s.bank || 0; coll.bkash += +s.bkash || 0; coll.cheque += +s.cheque || 0; });
+  invs.forEach(o => { coll.cash += +o.s.cash || 0; coll.bank += +o.s.bank || 0; coll.bkash += +o.s.bkash || 0; coll.cheque += +o.s.cheque || 0; });
   const collected = coll.cash + coll.bank + coll.bkash + coll.cheque;
   const exp = {}; let expTotal = 0;
   EXP_KEYS.forEach(([k]) => { exp[k] = +((st.exp || {})[k]) || 0; expTotal += exp[k]; });
@@ -3310,7 +3269,8 @@ function renderSettlement(){
   const body = $('#setBody');
   const runs = [...STATE.runs].sort((a,b) => String(b.id).localeCompare(String(a.id)));
   if (!runs.length){ body.innerHTML = '<div class="card"><div class="hint">No delivery run yet. Create a run first.</div></div>'; return; }
-  const runId = $('#setRun') ? $('#setRun').value : String(runs[0].id);
+  const runId = $('#setRun') ? $('#setRun').value : (SET_RUN_PREF && runs.some(r=>String(r.id)===String(SET_RUN_PREF)) ? String(SET_RUN_PREF) : String(runs[0].id));
+  SET_RUN_PREF = null;
   const run = runFor(runId) || runs[0];
   const st = settleFor(run.id);
   const c = settleCalc(run, st);
@@ -3338,6 +3298,7 @@ function renderSettlement(){
       <tbody>${c.invs.map((o,i)=>`<tr><td>${i+1}</td><td>${esc(o.s.invNo)}</td><td>${esc(o.inv.customer || '')}</td><td>${esc(o.inv.staff || '')}</td>
         <td class="r num">${money(o.inv.total || 0)}</td><td class="r num">${money((+o.s.cash||0)+(+o.s.bank||0)+(+o.s.bkash||0)+(+o.s.cheque||0))}</td></tr>`).join('') || '<tr><td colspan="6" class="empty" style="padding:18px">No invoices.</td></tr>'}
       </tbody><tfoot><tr><td colspan="4"><b>Total</b></td><td class="r num"><b>${money(c.amount)}</b></td><td class="r num"><b>${money(c.collected)}</b></td></tr></tfoot></table></div>
+    ${linesCard(st)}
     <div class="card" style="margin-bottom:14px"><h3>Delivery expenses</h3>
       <div class="formgrid" style="margin-top:8px">
         ${EXP_KEYS.map(([k,l])=>`<label class="field">${l} (৳)<input type="number" min="0" data-exp="${k}" value="${st.exp && st.exp[k] ? st.exp[k] : ''}"></label>`).join('')}
@@ -3369,6 +3330,12 @@ function renderSettlement(){
   $('#setSave').onclick = ()=>{ st.status = 'settled'; st.savedAt = new Date().toISOString(); save(); toast('Settlement saved'); };
   $('#setPrint').onclick = ()=> settlementPrint(run, st);
   $('#setPdf').onclick = ()=> settlementPdf(run, st);
+  body.querySelectorAll('[data-ln]').forEach(el=> el.onchange = ()=>{
+    st.lines = st.lines || []; const ln = st.lines[+el.dataset.ln]; if (!ln) return;
+    ln[el.dataset.k] = el.type === 'number' ? (+el.value || 0) : el.value; save(); pick();
+  });
+  body.querySelectorAll('[data-lndel]').forEach(b=> b.onclick = ()=>{ st.lines.splice(+b.dataset.lndel, 1); save(); pick(); });
+  const addLn = $('#lnAdd'); if (addLn) addLn.onclick = ()=>{ st.lines = st.lines || []; st.lines.push({ no:'', customer:'', staff:'', district:'', amount:0, cash:0, bank:0, bkash:0, cheque:0 }); save(); pick(); };
 }
 function settlementHtml(run, st){
   const c = settleCalc(run, st);
