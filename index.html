@@ -7,7 +7,7 @@
 <meta name="claude:search" content="Rahman Furniture management system: labeled sidebar with grouped sections, animated menu, light and dark theme. English only.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Noto+Serif+Bengali:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
 :root{
   --charcoal:#1C2333; --paper:#F6F3EC; --walnut:#A87C3D; --sage:#3F7355; --rust:#B04A32; --line:#E5E0D6;
@@ -704,7 +704,7 @@ button,.btn,.it,.sec-h,.lnk,select,input{ touch-action:manipulation; }
 
       <div class="view" id="v-sdash">
         <div class="head">
-          <div><div class="sub" id="sToday"></div><h1>My dashboard</h1></div>
+          <div><div class="sub" id="sToday"></div><h1 id="sGreet">My dashboard</h1></div>
           <div class="actions"><button class="btn primary" id="sNew">+ New invoice</button></div>
         </div>
         <div class="grid4">
@@ -1195,7 +1195,7 @@ function renderStaffDash(){
   const salary = ACCOUNT ? (ACCOUNT.salary||0) : 0;
   const paid = myPayoutsThisMonth().reduce((x,p)=>x+p.amount, 0);
   const earned = salary + commOK;
-  $('#sToday').textContent = new Date().toLocaleDateString('en-GB',{weekday:'long',day:'2-digit',month:'short',year:'numeric'}).toUpperCase();
+  liveClock();
   $('#sSales').textContent = fmt(sales); $('#sSalesN').textContent = list.length + ' invoices';
   $('#sDel').textContent = fmt(delAmt); $('#sPend').textContent = fmt(pendAmt);
   $('#sBal').textContent = fmt(earned - paid);
@@ -2184,6 +2184,7 @@ async function cloudLoad(){
   const snap = await FB.db.collection('appdata').doc('main').get();
   applyCloudSnap(snap);
   cloudReady = true;
+  syncStaffMoney();
 }
 let lastCloudJson = '', applyingRemote = false;
 function applyCloudSnap(snap){
@@ -2228,7 +2229,25 @@ async function cloudSaveNow(){
     await FB.db.collection('appdata').doc('main').set({ json, updated:new Date().toISOString() });
     lastCloudJson = json;
     mirrorBackup();
+    syncStaffMoney();
   } catch(e){ toast('Cloud save failed: ' + (e.code || e.message)); }
+}
+const sentMoney = {};
+function syncStaffMoney(){
+  if (!signedInUser() || !isTopRole()) return;
+  STATE.accounts.filter(a => a.uid && a.role !== 'owner').forEach(a=>{
+    const pays = STATE.payouts.filter(x => x.accId === a.id).map(x => ({ at:new Date(x.at).toISOString(), amount:+x.amount || 0, note:x.note || '' }))
+      .concat(ledgerOf(a.id).map(e => ({ at:new Date(e.date).toISOString(), amount:+e.amount || 0, note:['Advance', e.reason, e.via].filter(Boolean).join(' · ') })));
+    const money = { salary:+a.salary || 0, pays }, key = JSON.stringify(money);
+    if (sentMoney[a.uid] === key) return;
+    sentMoney[a.uid] = key;
+    FB.db.collection('users').doc(a.uid).update({ money, salary:money.salary }).catch(e=>{ delete sentMoney[a.uid]; toast('Staff statement not updated: ' + (e.code || e.message)); });
+  });
+}
+function applyMyMoney(uid, money){
+  if (!money) return;
+  STATE.payouts = (money.pays || []).map((p,i)=>({ id:i, accId:uid, amount:p.amount, at:new Date(p.at), note:p.note }));
+  if (ACCOUNT) ACCOUNT.salary = money.salary;
 }
 function cloudBanner(msg){
   let b = $('#cloudBanner');
@@ -2275,7 +2294,8 @@ function initFirebase(){
     if (prof.mustChangePin){ showSetPin(user); return; }
     // a suspended account ends its session at once, on every device
     FB.db.collection('users').doc(user.uid).onSnapshot(s=>{
-      if (!s.exists || s.data().active === false){ FB.auth.signOut().then(()=> location.reload()); }
+      if (!s.exists || s.data().active === false){ FB.auth.signOut().then(()=> location.reload()); return; }
+      if (!isTopRole() && booted){ applyMyMoney(user.uid, s.data().money); if (!page) showView(); }
     });
     ROLE = prof.role;
     MY_PROFILE = Object.assign({}, prof, { email: user.email || prof.email || '' });
@@ -2292,6 +2312,7 @@ function initFirebase(){
       }
     } else {
       STATE.accounts = [{ id:user.uid, uid:user.uid, name:prof.name, role:prof.role, salary:prof.salary || 0, active:true, phone:prof.phone || '' }];
+      applyMyMoney(user.uid, prof.money);
     }
     logLogin(user, prof);
     try { await loadInvoices(); }
@@ -2999,7 +3020,7 @@ function salaryRows(mk){
   STATE.salaryMonths = STATE.salaryMonths || {};
   const saved = STATE.salaryMonths[mk] = STATE.salaryMonths[mk] || {};
   const days = daysIn(mk);
-  const staff = STATE.accounts.filter(a => (a.role === 'staff' || a.role === 'manager') && a.active !== false);
+  const staff = STATE.accounts.filter(a => a.role !== 'owner' && a.active !== false);
   const auto = staff.map(a=>{
     const s = saved[a.id] || {};
     const worked = (s.days == null || s.days === '') ? days : Math.min(days, +s.days || 0);
@@ -3014,8 +3035,9 @@ function salaryRows(mk){
   });
   const extra = (saved.extra || []).map(x=>{
     const sales = +x.sales || 0, commission = Math.round(sales * COMMISSION);
+    const taken = ledgerAdvanceIn(x.id, mk), advance = (+x.advance || 0) + taken;
     return { key:x.id, auto:false, name:x.name || '', designation:x.designation || '', days:'', daysIn:days,
-      basic:+x.basic || 0, sales, commission, advance:+x.advance || 0, net:(+x.basic || 0) + commission - (+x.advance || 0) };
+      basic:+x.basic || 0, sales, commission, advance, other:+x.advance || 0, taken, net:(+x.basic || 0) + commission - advance };
   });
   return auto.concat(extra);
 }
@@ -3047,11 +3069,11 @@ function renderSalarySheet(){
         <td class="r num">${r.auto ? fmt(r.basic) : inp(`data-xr="${r.key}" data-k="basic"`, r.basic, 110)}</td>
         <td class="r num">${r.auto ? fmt(r.sales) : inp(`data-xr="${r.key}" data-k="sales"`, r.sales, 110)}</td>
         <td class="r num">${fmt(r.commission)}</td>
-        <td class="r">${r.auto ? `<span class="num">${fmt(r.advance)}</span>${' '}<input type="number" min="0" data-sf="${r.key}" data-k="deduct" value="${(saved[r.key] && saved[r.key].deduct) || ''}" placeholder="other" style="width:80px;text-align:right">` : inp(`data-xr="${r.key}" data-k="advance"`, r.advance, 110)}</td>
+        <td class="r">${r.auto ? `<span class="num">${fmt(r.advance)}</span>${' '}<input type="number" min="0" data-sf="${r.key}" data-k="deduct" value="${(saved[r.key] && saved[r.key].deduct) || ''}" placeholder="other" style="width:80px;text-align:right">` : (r.taken ? `<span class="num">${fmt(r.taken)}</span> ` : '') + inp(`data-xr="${r.key}" data-k="advance"`, r.other, 110)}</td>
         <td class="r num"><b>${fmt(r.net)}</b></td>
         <td style="min-width:120px;border-bottom:1px dashed var(--line)"></td>
         <td>${r.auto ? '' : `<button class="btn ghost" data-xdel="${r.key}" style="padding:4px 8px">×</button>`}</td></tr>`).join('')
-        || '<tr><td colspan="11" class="empty" style="padding:18px">No staff accounts yet.</td></tr>'}</tbody>
+        || '<tr><td colspan="11" class="empty" style="padding:18px">No employees yet.</td></tr>'}</tbody>
       <tfoot><tr class="tot"><td colspan="4"><b>Grand total</b></td><td class="r num"><b>${fmt(sum('basic'))}</b></td><td class="r num"><b>${fmt(sum('sales'))}</b></td>
         <td class="r num"><b>${fmt(sum('commission'))}</b></td><td class="r num"><b>${fmt(sum('advance'))}</b></td><td class="r num"><b>${fmt(sum('net'))}</b></td><td colspan="2"></td></tr></tfoot></table></div>
     <div class="hint" style="margin-top:10px">Commission is 1% of delivered sales. Advances come from the Advance ledger for this month. Enter fewer days to reduce the basic salary.</div>`;
@@ -3427,22 +3449,46 @@ function sheetHead(title, dateBox){
 let LEDGER_SEL = null, LEDGER_MONTH = null;
 function ledgerOf(id){ STATE.ledgers = STATE.ledgers || {}; STATE.ledgers[id] = STATE.ledgers[id] || []; return STATE.ledgers[id]; }
 function ledgerAdvanceIn(id, mk){ return ledgerOf(id).filter(e => String(e.date).slice(0,7) === mk).reduce((x,e) => x + (+e.amount || 0), 0); }
+function ledgerAddHtml(hidden){
+  return `<div class="card" id="ledNew" style="margin-bottom:14px${hidden ? ';display:none' : ''}"><h3>Add a name</h3>
+    <div class="formgrid" style="margin-top:12px">
+      <label class="field">Full name<input id="lnName"></label>
+      <label class="field">Phone (optional)<input id="lnPhone" inputmode="tel"></label>
+      <label class="field">Designation<input id="lnDesig" placeholder="Sales executive, Delivery man..."></label>
+      <label class="field">Monthly salary (৳)<input id="lnSalary" type="number" min="0"></label></div>
+    <div style="margin-top:10px"><button class="btn primary" id="lnAdd">Save name</button>
+      <span class="hint" style="margin-left:10px">The name also appears in Employees and the Salary sheet.</span></div></div>`;
+}
+function bindLedgerAdd(){
+  const open = $('#ledNewBtn');
+  if (open) open.onclick = ()=>{ const c = $('#ledNew'); c.style.display = c.style.display === 'none' ? '' : 'none'; if (!c.style.display) $('#lnName').focus(); };
+  $('#lnAdd').onclick = ()=>{
+    const name = $('#lnName').value.trim(), phone = phoneKey($('#lnPhone').value);
+    if (!name){ toast('Enter the name'); return; }
+    if (phone && STATE.accounts.some(a => a.phone === phone)){ toast('This phone is already listed'); return; }
+    const id = Date.now();
+    STATE.accounts.push({ id, name, phone, email:'', designation:$('#lnDesig').value.trim(), branch:'', role:'staff', salary:+$('#lnSalary').value || 0, active:true, hasLogin:false, joined:dayKey() });
+    LEDGER_SEL = id; saveState(); renderLedger(); toast('Name added');
+  };
+}
 function renderLedger(){
   const body = $('#ledBody');
-  const staff = STATE.accounts.filter(a => (a.role === 'staff' || a.role === 'manager') && a.active !== false);
-  if (!staff.length){ body.innerHTML = '<div class="card"><div class="hint">Add staff accounts first (People → Staff accounts).</div></div>'; return; }
-  const a = staff.find(x => x.id === LEDGER_SEL) || staff[0]; LEDGER_SEL = a.id;
   const mk = LEDGER_MONTH || monthKey(); LEDGER_MONTH = mk;
+  const manual = ((STATE.salaryMonths || {})[mk] || {}).extra || [];
+  const staff = STATE.accounts.filter(a => a.role !== 'owner' && a.active !== false)
+    .concat(manual.filter(x => x.name).map(x => ({ id:x.id, name:x.name, designation:x.designation, salary:+x.basic || 0 })));
+  if (!staff.length){ body.innerHTML = ledgerAddHtml(false); bindLedgerAdd(); return; }
+  const a = staff.find(x => String(x.id) === String(LEDGER_SEL)) || staff[0]; LEDGER_SEL = a.id;
   const list = ledgerOf(a.id).slice().sort((x,y) => String(x.date).localeCompare(String(y.date)));
   let run = +a.salary || 0;
   const rows = list.map(e => { run -= (+e.amount || 0); return { ...e, bal: run }; });
   const advMonth = ledgerAdvanceIn(a.id, mk);
   const withdrawn = list.reduce((x,e) => x + (+e.amount || 0), 0);
-  body.innerHTML = `
+  body.innerHTML = ledgerAddHtml(true) + `
     <div class="card" style="margin-bottom:14px;display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
       <label class="field" style="min-width:230px">Employee<select id="ledSel">${staff.map(x=>`<option value="${x.id}"${x.id===a.id?' selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
       <label class="field" style="max-width:200px">Month<input type="month" id="ledMonth" value="${mk}"></label>
-      <div style="flex:1"></div><button class="btn primary" id="ledPrint">Print statement</button></div>
+      <div style="flex:1"></div><button class="btn" id="ledNewBtn">+ Add name</button><button class="btn primary" id="ledPrint">Print statement</button></div>
     <div class="card" style="margin-bottom:14px;display:grid;grid-template-columns:1.3fr 1fr;gap:14px;align-items:center">
       <div style="display:grid;gap:6px;font-size:14px">
         <div><span class="muted">Name</span> : <b>${esc(a.name)}</b></div>
@@ -3471,6 +3517,7 @@ function renderLedger(){
       <div><div class="muted">Monthly salary</div><b>${fmt(a.salary || 0)}</b></div>
       <div><div class="muted">Advance taken this month</div><b style="color:var(--rust)">${fmt(advMonth)}</b></div>
       <div><div class="muted">Net payable this month</div><b style="color:var(--sage);font-size:18px">${fmt((+a.salary || 0) - advMonth)}</b></div></div>`;
+  bindLedgerAdd();
   $('#ledSel').onchange = e=>{ LEDGER_SEL = e.target.value; renderLedger(); };
   $('#ledMonth').onchange = e=>{ LEDGER_MONTH = e.target.value; renderLedger(); };
   $('#ledAdd').onclick = ()=>{
@@ -3571,21 +3618,25 @@ async function expPdf(mk, sh){
 function letterFields(){
   return { to:$('#ltTo') ? $('#ltTo').value : '', subj:$('#ltSubj') ? $('#ltSubj').value : '', ref:$('#ltRef') ? $('#ltRef').value : '',
     date:$('#ltDate') ? $('#ltDate').value : dayKey(), body:$('#ltBody') ? $('#ltBody').value : '',
-    sign:$('#ltSign') ? $('#ltSign').value : 'Owner', desig:$('#ltDesig') ? $('#ltDesig').value : 'Rahman Furniture' };
+    font:$('#ltFont') ? $('#ltFont').value : 'uni', sign:$('#ltSign') ? $('#ltSign').value : 'Owner', desig:$('#ltDesig') ? $('#ltDesig').value : 'Rahman Furniture' };
 }
+const LT_FONTS = { uni:"'SutonnyOMJ','Noto Serif Bengali',serif", bijoy:"'SutonnyMJ',serif" };
 function letterHtml(f){
   const d = f.date ? new Date(f.date) : new Date();
-  return `<style>${SHEET_CSS}
-    .lt{ font-family:"Plus Jakarta Sans",Arial,sans-serif; color:#1C2333; font-size:12px; padding:14mm 16mm; min-height:277mm; position:relative; }
-    .lt .body{ white-space:pre-wrap; line-height:1.7; margin-top:14px; min-height:120mm; }
-    .lt .foot{ position:absolute; left:16mm; right:16mm; bottom:10mm; border-top:2px solid #A87C3D; padding-top:6px; font-size:9px; text-align:center; color:#4B5563; }
-  </style><div class="lt">${sheetHead('', '')}
+  const bn = `style="font-family:${LT_FONTS[f.font] || LT_FONTS.uni};font-size:15px"`;
+  return `<style>
+    .lt{ box-sizing:border-box; display:flex; flex-direction:column; min-height:268mm; padding:6mm 8mm; color:#111; font-size:14px; font-family:${LT_FONTS.uni}; }
+    .lt .top{ display:flex; gap:10px; align-items:center; border-bottom:1.5px solid #A87C3D; padding-bottom:8px; }
+    .lt .top img{ width:46px; height:46px; object-fit:contain; }
+    .lt .top b{ display:block; font-size:15px; }
+    .lt .top span{ display:block; font-size:10px; line-height:1.4; color:#4B5563; }
+    .lt .body{ white-space:pre-wrap; line-height:1.65; margin-top:12px; }
+  </style><div class="lt"><div class="top">${logoSrc() ? `<img src="${logoSrc()}" alt="">` : ''}<div><b>RAHMAN FURNITURE</b><span>Madaninagar Gol Chattar, Nurbag 2nd Goli, Siddhirganj, Narayanganj</span><span>Phone: +880 1794-526688</span></div></div>
     <div style="display:flex;justify-content:space-between;margin-top:12px"><div>${f.ref ? `Ref: ${esc(f.ref)}` : ''}</div><div>Date: ${d.toLocaleDateString('en-GB', { day:'2-digit', month:'long', year:'numeric' })}</div></div>
-    ${f.to ? `<div style="margin-top:12px"><b>To,</b><br>${esc(f.to).replace(/\n/g,'<br>')}</div>` : ''}
-    ${f.subj ? `<div style="margin-top:14px"><b>Subject: ${esc(f.subj)}</b></div>` : ''}
-    <div class="body">${esc(f.body)}</div>
-    <div style="margin-top:50px"><div style="width:200px;border-top:1px solid #1C2333;padding-top:4px"><b>${esc(f.sign)}</b><br>${esc(f.desig)}</div></div>
-    <div class="foot">Madaninagar Gol Chattar, Nurbag 2nd Goli, Siddhirganj, Narayanganj · +880 1794-526688</div></div>`;
+    ${f.to ? `<div style="margin-top:12px"><b>To,</b><div ${bn}>${esc(f.to).replace(/\n/g,'<br>')}</div></div>` : ''}
+    ${f.subj ? `<div style="margin-top:12px"><b>Subject: <span ${bn}>${esc(f.subj)}</span></b></div>` : ''}
+    <div class="body" ${bn}>${esc(f.body.replace(/\s+$/,''))}</div>
+    <div style="margin-top:44px;break-inside:avoid"><div style="width:200px;border-top:1px solid #111;padding-top:4px"><b>${esc(f.sign)}</b><br>${esc(f.desig)}</div></div></div>`;
 }
 function renderLetter(){
   const body = $('#letBody');
@@ -3596,13 +3647,14 @@ function renderLetter(){
       <label class="field">Subject<input id="ltSubj"></label>
       <label class="field">Reference no.<input id="ltRef"></label>
       <label class="field">Date<input type="date" id="ltDate" value="${today}"></label>
+      <label class="field">Writing font<select id="ltFont"><option value="uni">Bangla Unicode / English</option><option value="bijoy">SutonnyMJ (Bijoy typing)</option></select></label>
       <label class="field">Signed by<input id="ltSign" value="Owner"></label>
       <label class="field">Designation<input id="ltDesig" value="Rahman Furniture"></label></div>
       <label class="field" style="margin-top:12px">Letter<textarea id="ltBody" class="ta" rows="10" placeholder="Write the letter here..."></textarea></label>
       <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="ltPrint">Print</button><button class="btn primary" id="ltPdf">Download PDF</button></div></div>
     <div class="card" style="padding:0;overflow:hidden"><div id="ltPreview" style="background:#fff;color:#111;transform-origin:top left"></div></div>`;
   const prev = () => { $('#ltPreview').innerHTML = letterHtml(letterFields()); };
-  body.querySelectorAll('input,textarea').forEach(el=> el.oninput = prev);
+  body.querySelectorAll('input,textarea,select').forEach(el=> el.oninput = prev);
   $('#ltPrint').onclick = async ()=>{ $('#printArea').innerHTML = letterHtml(letterFields()); await waitImages($('#printArea')); try { window.print(); } catch(e){ toast('Printing is not available in this preview'); } };
   $('#ltPdf').onclick = letterPdf;
   prev();
@@ -3628,7 +3680,7 @@ function renderEmployees(){
       <label class="field">Full name<input id="emName"></label>
       <label class="field">Phone number<input id="emPhone" inputmode="tel"></label>
       <label class="field">Designation<input id="emDesig" placeholder="Sales executive, Delivery man..."></label>
-      <label class="field">Branch<select id="emBranch"><option>Store</option><option>Mirpur</option><option>Keraniganj</option><option>Savar</option><option>Uttara</option></select></label>
+      <label class="field">Branch<input id="emBranch" list="branchList" placeholder="Type the branch name"><datalist id="branchList">${[...new Set(['Store','Mirpur','Keraniganj','Savar','Uttara', ...STATE.accounts.map(a=>a.branch).filter(Boolean)])].map(b=>`<option value="${esc(b)}">`).join('')}</datalist></label>
       <label class="field">Role<select id="emRole"><option value="staff">Staff</option><option value="manager">Manager</option><option value="driver">Driver</option></select></label>
       <label class="field">Monthly salary (৳)<input id="emSalary" type="number" min="0" value="0"></label></div>
     <div style="margin-top:12px"><button class="btn primary" id="emAdd">Add employee</button>
@@ -3637,7 +3689,7 @@ function renderEmployees(){
     const name = $('#emName').value.trim(), phone = phoneKey($('#emPhone').value);
     if (!name){ toast('Enter the name'); return; }
     if (phone && STATE.accounts.some(a => a.phone === phone)){ toast('This phone is already listed'); return; }
-    STATE.accounts.push({ id:Date.now(), name, phone, email:'', designation:$('#emDesig').value.trim(), branch:$('#emBranch').value,
+    STATE.accounts.push({ id:Date.now(), name, phone, email:'', designation:$('#emDesig').value.trim(), branch:$('#emBranch').value.trim(),
       role:$('#emRole').value, salary:+$('#emSalary').value || 0, active:true, hasLogin:false, joined:dayKey() });
     saveState(); renderEmployees(); toast('Employee added');
   };
@@ -3676,10 +3728,46 @@ function toggleEmp(id){
   if (current.item === 'Employees') renderEmployees(); else renderLoginAccounts();
   toast(a.active ? 'Activated' : 'Deactivated' + (a.uid ? ' (sign-in is blocked)' : ''));
 }
+async function createStaffAccount(){
+  const name = $('#acName').value.trim(), phone = phoneKey($('#acPhone').value), pw = $('#acPw').value;
+  const email = $('#acEmail').value.trim().toLowerCase(), role = $('#acRole').value, salary = +$('#acSalary').value || 0;
+  if (!signedInUser()){ toast('Cloud is not connected'); return; }
+  if (!name || !phone){ toast('Enter the name and phone number'); return; }
+  if (pw.length < 6){ toast('Temporary password must be at least 6 characters'); return; }
+  const pick = $('#acPick').value;
+  let a = STATE.accounts.find(x => pick ? String(x.id) === pick : x.phone === phone);
+  if (a && (a.uid || a.role === 'owner')){ toast('This phone already has an account'); return; }
+  if (STATE.accounts.some(x => x !== a && x.phone === phone)){ toast('This phone is listed for someone else'); return; }
+  const btn = $('#acAdd'); btn.disabled = true;
+  try {
+    if ((await FB.db.collection('loginIds').doc(phone).get()).exists){ toast('This phone already has a login'); btn.disabled = false; return; }
+    const authEmail = email || (phone + '@rfurn.staff');
+    const info = { name, phone, role, salary, branch:(a && a.branch) || '', designation:(a && a.designation) || '', active:a ? a.active !== false : true };
+    const uid = await createCloudUser(authEmail, pw, { ...info, email, mustChangePin:true, createdAt:new Date().toISOString() });
+    await FB.db.collection('loginIds').doc(phone).set({ email:authEmail, uid });
+    if (!a){ a = { id:Date.now(), joined:dayKey() }; STATE.accounts.push(a); }
+    Object.assign(a, info, { uid, email, hasLogin:true });
+    saveState(); renderLoginAccounts(); toast('Account created for ' + name);
+  } catch(e){ btn.disabled = false; toast('Could not create login: ' + (e.message || e.code)); }
+}
 function renderLoginAccounts(){
-  $('#acForm').innerHTML = `<h3>Login accounts</h3><div class="hint" style="margin-top:6px">Only people who sign in appear here. Add everyone as an employee first, then give a login from the Employees page.</div>
-    <div style="margin-top:10px"><button class="btn primary" id="goEmp">Go to Employees</button></div>`;
-  $('#goEmp').onclick = ()=>{ current.item = 'Employees'; buildMenu(); showView(); };
+  const free = STATE.accounts.filter(a => a.role !== 'owner' && !a.uid);
+  $('#acForm').innerHTML = `<h3>Create staff account</h3><div class="hint" style="margin-top:6px">This creates a sign-in. To list someone without a sign-in, use People → Employees.</div>
+    <div class="formgrid" style="margin-top:12px">
+      <label class="field">Existing employee (optional)<select id="acPick"><option value="">New person</option>${free.map(a=>`<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select></label>
+      <label class="field">Full name<input id="acName"></label>
+      <label class="field">Phone number<input id="acPhone" inputmode="tel"></label>
+      <label class="field">Gmail (optional)<input id="acEmail" type="email"></label>
+      <label class="field">Temporary password<input id="acPw" type="text" autocomplete="off" placeholder="at least 6 characters"></label>
+      <label class="field">Role<select id="acRole"><option value="staff">Staff</option><option value="manager">Manager</option><option value="driver">Driver</option></select></label>
+      <label class="field">Monthly salary (৳)<input id="acSalary" type="number" min="0" value="0"></label></div>
+    <div style="margin-top:12px"><button class="btn primary" id="acAdd">Create account</button></div>`;
+  $('#acPick').onchange = e=>{
+    const x = free.find(a => String(a.id) === e.target.value);
+    $('#acName').value = x ? x.name : ''; $('#acPhone').value = x ? (x.phone || '') : '';
+    $('#acRole').value = x ? x.role : 'staff'; $('#acSalary').value = x ? (x.salary || 0) : 0;
+  };
+  $('#acAdd').onclick = createStaffAccount;
   const rows = STATE.accounts.filter(a => a.uid);
   $('#acBody').innerHTML = rows.map((a,i)=>`<tr><td>${i+1}</td><td>${esc(a.name)}</td><td>${esc(a.phone || '')}</td><td>${ROLE_LABEL[a.role] || a.role}</td>
     <td class="r num">${fmt(a.salary || 0)}</td><td><span class="st ${a.active !== false ? 'ok' : 'cx'}">${a.active !== false ? 'Active' : 'Inactive'}</span></td>
@@ -4259,9 +4347,18 @@ document.querySelectorAll('#range button').forEach(b=>b.onclick=()=>{
 });
 
 const d=new Date();
-$('#today').textContent = d.toLocaleDateString('en-GB',{weekday:'long',day:'2-digit',month:'short',year:'numeric'}).toUpperCase();
-const h=d.getHours();
-$('#greet').textContent = (h<12?'Good morning':h<17?'Good afternoon':'Good evening');
+function liveClock(){
+  const now = new Date(), h = now.getHours(), bn = LANG === 'bn';
+  let name = (MY_PROFILE && MY_PROFILE.name) || (ACCOUNT && ACCOUNT.name) || '';
+  if (!name || name === 'Owner') name = isStaff() ? '' : 'Masum Billah';
+  const hello = h < 12 ? (bn ? 'শুভ সকাল' : 'Good morning') : h < 17 ? (bn ? 'শুভ অপরাহ্ন' : 'Good afternoon') : (bn ? 'শুভ সন্ধ্যা' : 'Good evening');
+  const line = now.toLocaleDateString('en-GB',{weekday:'long',day:'2-digit',month:'short',year:'numeric'}).toUpperCase() + ' · ' + now.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  const set = (id, t) => { const el = $(id); if (el && el.textContent !== t) el.textContent = t; };
+  set('#today', line); set('#sToday', line);
+  const g = hello + (name ? ', ' + name : '');
+  set('#greet', g); set('#sGreet', g);
+}
+setTimeout(()=>{ liveClock(); setInterval(liveClock, 1000); }, 0);
 
 /* ---------- date range for dashboard ---------- */
 function rangeBounds(){
