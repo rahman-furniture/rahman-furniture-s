@@ -503,7 +503,7 @@ button,.btn,.it,.sec-h,.lnk,select,input{ touch-action:manipulation; }
   <main class="main">
     <header class="topbar">
       <div class="crumb" id="crumb">Overview / Dashboard</div>
-      <input class="search" placeholder="Search invoice, customer, phone, SKU…" aria-label="Search">
+      <input class="search" id="topSearch" type="search" autocomplete="off" placeholder="Search invoice, customer, phone, sales person…" aria-label="Search">
       <select id="roleSel" class="btn" style="display:none" title="Preview as role" aria-label="Preview as role"><option value="owner">Owner</option><option value="admin">Admin</option><option value="manager">Manager</option><option value="staff">Staff</option></select>
       <div class="bellwrap"><button class="btn icon bell" id="bellBtn" aria-label="Notifications" title="Notifications"><svg class="i" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8zM10 21h4"/></svg></button><span class="badge" id="badge">0</span></div>
       <span id="bkStatus" class="crumb" style="white-space:nowrap">Auto backup …</span>
@@ -2801,6 +2801,7 @@ const LANG_BN = {
   'Designation':'পদবি','Address':'ঠিকানা','Total':'মোট','Paid':'পরিশোধ','Due':'বাকি','Status':'অবস্থা','Date':'তারিখ',
   'Customer':'গ্রাহক','Invoice':'ইনভয়েস','Amount':'পরিমাণ','Search':'খুঁজুন'
 };
+Object.assign(LANG_BN, {"My work": "আমার কাজ", "Daily report": "দৈনিক রিপোর্ট", "Statements": "হিসাব বিবরণী", "My dashboard": "আমার ড্যাশবোর্ড", "Download copy": "কপি ডাউনলোড", "Submit once a day. The admin reviews every report.": "দিনে একবার জমা দিন। অ্যাডমিন প্রতিটি রিপোর্ট দেখবেন।", "Report date": "রিপোর্টের তারিখ", "Not submitted": "জমা হয়নি", "Submitted": "জমা হয়েছে", "Rejected by admin": "অ্যাডমিন বাতিল করেছেন", "Please correct it and submit again.": "ঠিক করে আবার জমা দিন।", "Customers I talked to": "কতজন কাস্টমারের সাথে কথা বলেছেন", "Orders confirmed": "কনফার্ম হওয়া অর্ডার", "Customers I convinced": "কতজন কাস্টমারকে রাজি করাতে পেরেছেন", "Customer conversations (who, what was discussed, result)": "কাস্টমারের সাথে আলাপ (কে, কী কথা, ফলাফল)", "Confirmed orders (invoice numbers and customer names)": "কনফার্ম অর্ডার (ইনভয়েস নম্বর ও কাস্টমারের নাম)", "If there was no order today, why?": "আজ অর্ডার না হলে কেন?", "Travel details (where, why)": "যাতায়াতের বিবরণ (কোথায়, কেন)", "Problems, follow-ups for tomorrow": "সমস্যা ও আগামীকালের ফলো-আপ", "Submit daily report": "দৈনিক রিপোর্ট জমা দিন", "+ New invoice": "+ নতুন ইনভয়েস", "New invoice": "নতুন ইনভয়েস", "My sales · this month": "আমার বিক্রি · এই মাস", "Delivered": "ডেলিভারি হয়েছে", "Completed deliveries": "সম্পন্ন ডেলিভারি", "Pending delivery": "ডেলিভারি বাকি", "Not yet delivered": "এখনো ডেলিভারি হয়নি", "Balance": "ব্যালেন্স", "Earned minus paid this month": "এই মাসের আয় থেকে পাওয়া টাকা বাদ", "Commission · this month": "কমিশন · এই মাস", "Confirmed after delivery": "ডেলিভারির পর নিশ্চিত", "Salary": "বেতন", "Monthly salary": "মাসিক বেতন", "Earned": "আয়", "Paid this month": "এই মাসে পেয়েছেন", "My invoices · this month": "আমার ইনভয়েস · এই মাস", "Commission": "কমিশন", "No invoices this month.": "এই মাসে কোনো ইনভয়েস নেই।", "Print / Save as PDF": "প্রিন্ট / PDF সেভ", "Download A4 image": "A4 ছবি ডাউনলোড", "Commission (1%) confirmed": "নিশ্চিত কমিশন (১%)", "Commission pending delivery": "ডেলিভারি বাকি থাকা কমিশন", "Sales and commission": "বিক্রি ও কমিশন", "Sale": "বিক্রি", "Commission status": "কমিশনের অবস্থা", "No sales this month.": "এই মাসে কোনো বিক্রি নেই।", "Payments received": "পাওয়া টাকা", "Note": "নোট", "No payments this month.": "এই মাসে কোনো টাকা নেননি।", "Customer name": "কাস্টমারের নাম", "Phone (Bangladesh)": "ফোন (বাংলাদেশ)", "Alternative phone (optional)": "বিকল্প ফোন (ঐচ্ছিক)", "District": "জেলা", "Delivery time": "ডেলিভারির সময়", "PS (thana)": "থানা", "PO (post office)": "ডাকঘর", "NID / Passport (optional)": "NID / পাসপোর্ট (ঐচ্ছিক)", "Sold by": "বিক্রেতা", "Authorized signature name": "স্বাক্ষরকারীর নাম", "Note for delivery": "ডেলিভারির নোট", "Free delivery inside Dhaka": "ঢাকার ভেতরে ফ্রি ডেলিভারি", "20 Years Guarantee (print on invoice)": "২০ বছরের গ্যারান্টি (ইনভয়েসে ছাপা হবে)", "Items": "পণ্যের তালিকা", "+ Add item": "+ পণ্য যোগ করুন", "Discount (৳)": "ছাড় (৳)", "Paid amount": "পরিশোধিত টাকা", "Payment method": "পেমেন্টের মাধ্যম", "Product photos (up to 6)": "পণ্যের ছবি (সর্বোচ্চ ৬টি)", "These photos print on the invoice in the same layout.": "এই ছবিগুলো ইনভয়েসে ছাপা হবে।", "Save invoice": "ইনভয়েস সেভ করুন"});
 function trTextNode(node){
   if (node.nodeType !== 3) return;
   const par = node.parentNode;
@@ -2932,7 +2933,7 @@ async function renderDailyForm(){
     <div class="formgrid">
       <label class="field">Customers I talked to<input id="drCust" type="number" min="0" value="${v('customers')}"></label>
       <label class="field">Orders confirmed<input id="drOrders" type="number" min="0" value="${v('orders')}"></label>
-      <label class="field">Travel / convenience expense (৳)<input id="drExp" type="number" min="0" value="${v('expense')}"></label>
+      <label class="field">Customers I convinced<input id="drConv" type="number" min="0" value="${v('convinced')}"></label>
     </div>
     <label class="field">Customer conversations (who, what was discussed, result)<textarea id="drTalks" class="ta" rows="3">${esc(v('talks'))}</textarea></label>
     <label class="field">Confirmed orders (invoice numbers and customer names)<textarea id="drConfirmed" class="ta" rows="2">${esc(v('confirmed'))}</textarea></label>
@@ -2948,7 +2949,7 @@ async function renderDailyForm(){
     if (!cust && !orders && !talks){ toast('Write what you did today'); return; }
     if (!orders && !noOrder){ toast('No order today? Write the reason in the "why" box'); return; }
     const doc = { uid, name: MY_PROFILE ? MY_PROFILE.name : '', role: MY_PROFILE ? MY_PROFILE.role : '', branch: MY_PROFILE ? (MY_PROFILE.branch || '') : '',
-      date, customers: cust, orders, expense: +$('#drExp').value || 0, talks, confirmed: $('#drConfirmed').value.trim(),
+      date, customers: cust, orders, convinced: +$('#drConv').value || 0, talks, confirmed: $('#drConfirmed').value.trim(),
       noOrderReason: noOrder, travel: $('#drTravel').value.trim(), notes: $('#drNotes').value.trim(),
       status: 'submitted', reviewNote: '', submittedAt: new Date().toISOString() };
     try { await FB.db.collection('dailyReports').doc(uid + '_' + date).set(doc); toast('Daily report submitted'); renderDailyForm(); }
@@ -2972,9 +2973,9 @@ async function renderDailyAdmin(){
     <div class="card" style="margin-bottom:14px;display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
       <label class="field" style="max-width:220px">Date<input type="date" id="drADate" value="${date}"></label>
       <div class="hint">${rows.length} submitted · ${missing.length} not submitted</div></div>
-    <div class="card" style="margin-bottom:14px"><table class="tbl"><thead><tr><th>Name</th><th>Branch</th><th>Role</th><th class="r">Customers</th><th class="r">Orders</th><th class="r">Travel ৳</th><th>Status</th><th>Action</th></tr></thead><tbody>${
+    <div class="card" style="margin-bottom:14px"><table class="tbl"><thead><tr><th>Name</th><th>Branch</th><th>Role</th><th class="r">Customers</th><th class="r">Orders</th><th class="r">Convinced</th><th>Status</th><th>Action</th></tr></thead><tbody>${
       rows.length ? rows.map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(r.branch || '')}</td><td>${esc(ROLE_LABEL[r.role] || r.role)}</td>
-        <td class="r num">${r.customers || 0}</td><td class="r num">${r.orders || 0}</td><td class="r num">${fmt(r.expense || 0)}</td>
+        <td class="r num">${r.customers || 0}</td><td class="r num">${r.orders || 0}</td><td class="r num">${r.convinced || 0}</td>
         <td>${drStatusChip(r.status)}</td><td><button class="btn" data-dr="${r.id}" style="padding:5px 9px">Open</button></td></tr>`).join('')
       : '<tr><td colspan="8" class="empty" style="padding:22px">No reports for this date.</td></tr>'}</tbody></table></div>
     <div class="card" style="margin-bottom:14px"><h3>Not submitted yet</h3><div class="hint" style="margin-top:8px">${missing.length ? missing.map(m=>esc(m.name)).join(' · ') : 'Everyone has submitted.'}</div></div>
@@ -2991,7 +2992,7 @@ function drDetail(r){
     <div class="formgrid" style="margin-top:10px">
       <div><div class="muted" style="font-size:12px">Customers talked to</div><b>${r.customers || 0}</b></div>
       <div><div class="muted" style="font-size:12px">Orders confirmed</div><b>${r.orders || 0}</b></div>
-      <div><div class="muted" style="font-size:12px">Travel / convenience</div><b>${fmt(r.expense || 0)}</b></div>
+      <div><div class="muted" style="font-size:12px">Customers convinced</div><b>${r.convinced || 0}</b></div>
     </div>
     <div style="margin-top:12px">${f('Customer conversations', r.talks)}${f('Confirmed orders', r.confirmed)}${f('If no order, why', r.noOrderReason)}${f('Travel details', r.travel)}${f('Problems and follow-ups', r.notes)}</div>
     <label class="field">Note for the person (required to reject)<textarea id="drNote" class="ta" rows="2">${esc(r.reviewNote || '')}</textarea></label>
@@ -3857,6 +3858,45 @@ function trackLink(no){
   const num = no.replace(/\D/g,'').slice(-4);
   return 'rfurn.bd/t/' + num + '-' + ((parseInt(num,10)*7919)%9000+1000).toString(36);
 }
+
+/* ---------- top search: invoice no, customer, phone, sales person, product ---------- */
+const searchBox = $('#topSearch'), searchPop = document.createElement('div');
+searchPop.style.cssText = 'position:fixed;z-index:150;display:none;max-height:60vh;overflow:auto;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 34px rgba(0,0,0,.16)';
+document.body.appendChild(searchPop);
+let searchHits = [];
+const sNorm = v => String(v == null ? '' : v).toLowerCase().replace(/[০-৯]/g, c => '০১২৩৪৫৬৭৮৯'.indexOf(c));
+function runSearch(){
+  const q = sNorm(searchBox.value).trim();
+  if (!q){ searchPop.style.display = 'none'; searchHits = []; return; }
+  const digits = /^[\d\s+\-]+$/.test(q) ? q.replace(/\D/g, '').replace(/^880/, '0') : '';
+  const has = (...vals) => vals.some(v => sNorm(v).includes(q) || (digits.length >= 3 && sNorm(v).replace(/\D/g, '').replace(/^880/, '0').includes(digits)));
+  const go = (section, item) => () => { page = null; current = { section, item }; refresh(); };
+  searchHits = STATE.invoices.filter(i => has(i.no, i.customer, i.phone, i.alt, i.altPhone, i.phone2, i.staff))
+    .sort((a,b) => new Date(b.date) - new Date(a.date))
+    .map(i => ({ title:'#' + i.no + ' · ' + (i.customer || ''), sub:[i.phone, i.staff, fmt(i.total), ST[i.status] ? ST[i.status][0] : ''].filter(Boolean).join(' · '), run:() => openInvoice(i.no) }));
+  if (isTopRole() || !isStaff()){
+    STATE.accounts.filter(a => a.role !== 'owner' && has(a.name, a.phone))
+      .forEach(a => searchHits.push({ title:a.name, sub:['Employee', a.phone].filter(Boolean).join(' · '), run:go('people', 'Employees') }));
+    (STATE.products || []).filter(x => has(x.name, x.sku))
+      .forEach(x => searchHits.push({ title:x.name, sub:['Product', x.sku].filter(Boolean).join(' · '), run:go('inventory', 'Products') }));
+  }
+  const total = searchHits.length;
+  searchHits = searchHits.slice(0, 30);
+  searchPop.innerHTML = total ? searchHits.map((h,n) => `<div data-hit="${n}" style="padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer"><b>${esc(h.title)}</b><div class="muted" style="font-size:12px">${esc(h.sub)}</div></div>`).join('')
+    + (total > 30 ? `<div class="hint" style="padding:8px 12px">Showing 30 of ${total}. Type more to narrow down.</div>` : '')
+    : '<div class="hint" style="padding:12px">Nothing found</div>';
+  const r = searchBox.getBoundingClientRect(), w = Math.min(Math.max(r.width, 340), innerWidth - 16);
+  Object.assign(searchPop.style, { display:'block', width:w + 'px', top:(r.bottom + 6) + 'px', left:Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px' });
+}
+function pickHit(n){
+  const h = searchHits[n]; if (!h) return;
+  searchPop.style.display = 'none'; searchBox.value = ''; searchBox.blur(); h.run();
+}
+searchBox.addEventListener('input', runSearch);
+searchBox.addEventListener('focus', runSearch);
+searchBox.addEventListener('keydown', e => { if (e.key === 'Enter') pickHit(0); if (e.key === 'Escape') searchPop.style.display = 'none'; });
+searchPop.addEventListener('click', e => { const el = e.target.closest('[data-hit]'); if (el) pickHit(+el.dataset.hit); });
+document.addEventListener('click', e => { if (e.target !== searchBox && !searchPop.contains(e.target)) searchPop.style.display = 'none'; });
 
 function renderList(waitingOnly){
   const rows = [...(isStaff() ? visibleInvoices() : STATE.invoices)]
