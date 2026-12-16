@@ -654,7 +654,7 @@ button,.btn,.it,.sec-h,.lnk,select,input{ touch-action:manipulation; }
             <label class="field">NID / Passport (optional)<input id="fNid"></label>
             
             <label class="field" id="assignWrap">Sold by <span class="hint">Owner/Admin sale, or pick a staff member's customer</span><select id="fAssign"></select></label>
-            <label class="field">Authorized signature name <span class="hint">leave empty to use Sold by</span><span class="cb"><input id="fAuth" autocomplete="off" placeholder="Type a name or pick one"><span class="cb-list"></span></span></label>
+            <label class="field">Authorized signature name <span class="hint">the name typed here is used as Sold by and Authorized signature; empty = the staff chosen above</span><span class="cb"><input id="fAuth" autocomplete="off" placeholder="Type a name or pick one"><span class="cb-list"></span></span></label>
             
             
             
@@ -1728,7 +1728,7 @@ function completeStop(r, i, note){
     inv.status = 'delivered';
     addHist(inv, 'Delivered · ' + note + ' · cash ' + fmt(s.cash||0) + ' · bank ' + fmt(s.bank||0) + ' · bKash ' + fmt(s.bkash||0) + ' · cheque ' + fmt(s.cheque||0));
   }
-  if (inv) syncTrack(inv);
+  if (inv) { syncTrack(inv); autoSms(inv, 'delivered'); }
   saveState();
 }
 
@@ -2071,7 +2071,7 @@ function invoiceHTML(inv){
         <tr><th>PS:</th><td>${esc(inv.ps||'')}</td><th>PO:</th><td>${esc(inv.po||'')}</td></tr>
         <tr><th>District:</th><td>${esc(inv.dist||'')}</td><th>NID/Passport:</th><td>${esc(inv.nid||'—')}</td></tr>
         <tr><th>Alt Phone:</th><td>${esc(inv.alt||'—')}</td><th>Delivery Time:</th><td>${esc(inv.time||'—')}</td></tr>
-        <tr><th>Sold by:</th><td colspan="3">${esc(inv.staff)}</td></tr>
+        <tr><th>Sold by:</th><td colspan="3">${esc(inv.auth || inv.staff)}</td></tr>
       </table>
     </div>
     <table class="items">
@@ -2284,6 +2284,7 @@ function initFirebase(){
   }
   if (!firebase.apps.length) firebase.initializeApp(FB_CONFIG);
   FB = { auth: firebase.auth(), db: firebase.firestore(), fn: firebase.app().functions('asia-south1') };
+  FB.auth.setPersistence(firebase.auth.Auth.Persistence.SESSION).catch(()=>{});
   let listenersOn = false;
   FB.auth.onAuthStateChanged(async user=>{
     if (!user){ fbShowLogin(); return; }
@@ -2350,6 +2351,7 @@ const SMS_TEMPLATES = [
   ['delivered','Delivered + review','আপনার অর্ডার #{invoice} পৌঁছে গেছে। ধন্যবাদ! আমাদের সেবা কেমন লাগল জানাবেন। — রহমান ফার্নিচার'],
   ['due','Due reminder','আসসালামু আলাইকুম {customer}, অর্ডার #{invoice}-এর বাকি {due}। দয়া করে পরিশোধ করুন। — রহমান ফার্নিচার'],
   ['salary','Salary paid','প্রিয় {name}, {month} মাসের বেতন {amount} পরিশোধ করা হয়েছে। — রহমান ফার্নিচার'],
+  ['cancelled','Order cancelled','আসসালামু আলাইকুম {customer}, অর্ডার #{invoice} বাতিল করা হয়েছে। — রহমান ফার্নিচার'],
   ['otp','OTP','Your code is {code}. It is valid for 5 minutes.']
 ];
 async function callFn(name, data){
@@ -2420,6 +2422,7 @@ async function renderSmsHub(){
   };
 }
 const SMS_EVENTS = [
+  ['Order cancelled','Customer','cancelled'],
   ['Order approved · confirmed','Customer','confirmed'],
   ['Due reminder','Customer','due'],
   ['Payment received','Customer','payment'],
@@ -2474,49 +2477,74 @@ async function renderSmsLogs(){
 const SMS_CHOICES = [['confirmed','1. Order confirmed'],['confirmed_due','2. Order confirmed + due'],['delivery_date','3. Delivery date set'],['payment','4. Payment received']];
 function fillSms(text, inv){
   const map = { customer:inv.customer, invoice:inv.no, total:fmt(inv.total), due:fmt(inv.due), paid:fmt(inv.paid||0),
-    amount:fmt(inv.paid||0), date:inv.time||'', track_link:trackUrl(inv.no), driver:'', driverPhone:'', name:inv.customer, month:'', code:'' };
+    amount:fmt(inv.paid||0), date:inv.time||'', track_link:trackPageUrl(inv), driver:'', driverPhone:'', name:inv.customer, month:'', code:'' };
   return text.replace(/\{(\w+)\}/g, (m,k)=> map[k] !== undefined ? map[k] : m);
 }
 async function smsPopup(inv){
   if (inv.smsFor === inv.status || !inv.phone) return;
-  let chosen = 'confirmed';
+  let chosen = 'confirmed', focus = 'yes', busy = false;
   const box = document.createElement('div');
   box.id = 'smsPop';
   box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:65;padding:20px';
-  box.innerHTML = `<div class="ask-box">
+  box.innerHTML = `<div class="ask-box" style="max-width:440px;width:100%">
     <h3>Send SMS to customer?</h3>
     <p>${esc(inv.customer)} · ${esc(inv.phone)} · Invoice ${esc(inv.no)}</p>
-    <div style="display:grid;gap:8px;margin-top:14px">${SMS_CHOICES.map((c)=>`<button class="btn" data-c="${c[0]}">${c[1]}</button>`).join('')}</div>
-    <div class="ask-btns" style="margin-top:16px"><button class="btn" id="smsN">No (N / Esc)</button><button class="btn primary" id="smsY">Yes (Y / Enter)</button></div>
-    <div class="hint" id="smsPopMsg" style="margin-top:8px"></div></div>`;
+    <div class="hint" style="margin-top:8px">Keys: ↑ ↓ choose message · ← → Yes / No · Enter press · Y yes · N no</div>
+    <div style="display:grid;gap:8px;margin-top:12px">${SMS_CHOICES.map(c=>`<button class="btn" data-c="${c[0]}" style="text-align:left">${c[1]}</button>`).join('')}</div>
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px">
+      <button class="btn" id="smsN">No</button><button class="btn primary" id="smsY">Yes, send</button></div>
+    <div id="smsPopMsg" style="margin-top:10px;min-height:20px;font-size:13px"></div></div>`;
   document.body.appendChild(box);
-  const mark = ()=>box.querySelectorAll('[data-c]').forEach(b=>b.classList.toggle('primary', b.dataset.c === chosen));
+  const tpls = [...box.querySelectorAll('[data-c]')];
+  const yesB = box.querySelector('#smsY'), noB = box.querySelector('#smsN');
+  const ring = el => el.style.outline = '3px solid #A87C3D';
+  const paint = ()=>{
+    tpls.forEach(b=>{ b.classList.toggle('primary', b.dataset.c === chosen); b.style.outline = (focus === 'tpl' && b.dataset.c === chosen) ? '3px solid #A87C3D' : 'none'; });
+    yesB.style.outline = focus === 'yes' ? '3px solid #A87C3D' : 'none';
+    noB.style.outline = focus === 'no' ? '3px solid #A87C3D' : 'none';
+  };
+  const setMsg = (t, bad)=>{ const m = box.querySelector('#smsPopMsg'); m.textContent = t; m.style.color = bad ? '#B04A32' : '#3F7355'; };
   const close = ()=>{ document.removeEventListener('keydown', key); box.remove(); saveState(); };
   const skip = ()=>{ inv.smsFor = inv.status; close(); };
   const send = async ()=>{
-    if (!FB || !FB.fn){ $('#smsPopMsg').textContent = 'Cloud is not connected. SMS not sent.'; return; }
-    let saved = {};
-    try { const d = await FB.db.collection('smsTemplates').doc('main').get(); saved = d.exists ? d.data() : {}; } catch(e){}
-    const on = (saved._on || {});
-    const evt = chosen === 'confirmed' || chosen === 'confirmed_due' || chosen === 'delivery_date' || chosen === 'payment';
-    if (evt && on.confirmed === false && chosen.startsWith('confirmed')) { skip(); return; }
-    const base = saved[chosen] || SMS_TEMPLATES.find(x=>x[0] === chosen)[2];
+    if (busy) return;
+    if (!FB || !FB.fn){ setMsg('Cloud is not connected. SMS not sent.', true); return; }
+    busy = true; yesB.disabled = true; setMsg('Sending…', false);
     try {
+      let saved = {};
+      try { const d = await FB.db.collection('smsTemplates').doc('main').get(); saved = d.exists ? d.data() : {}; } catch(e){}
+      if (chosen.startsWith('confirmed') && (saved._on || {}).confirmed === false){ skip(); return; }
+      const base = saved[chosen] || SMS_TEMPLATES.find(x=>x[0] === chosen)[2];
       const r = await callFn('sendCustomerSms', { to: inv.phone, text: fillSms(base, inv), template: chosen, invoice: inv.no });
-      inv.smsFor = inv.status; toast('SMS ' + r.status);
-    } catch(e){ $('#smsPopMsg').textContent = 'SMS not sent: ' + (e.message || e); return; }
-    close();
+      if (r && r.status === 'sent'){ inv.smsFor = inv.status; toast('SMS sent to ' + inv.phone); close(); return; }
+      setMsg('The SMS provider did not accept the message. Check the balance, API key and sender ID in SMS Hub.', true);
+    } catch(e){ setMsg('SMS not sent: ' + (e.message || e.code || e), true); }
+    busy = false; yesB.disabled = false;
   };
-  const key = e=>{
-    if (e.key === 'Enter' || e.key.toLowerCase() === 'y'){ e.preventDefault(); send(); }
-    else if (e.key.toLowerCase() === 'n' || e.key === 'Escape'){ skip(); }
-    else if (['1','2','3','4'].includes(e.key)){ chosen = SMS_CHOICES[+e.key - 1][0]; mark(); }
-  };
-  box.querySelectorAll('[data-c]').forEach(b=>b.onclick = ()=>{ chosen = b.dataset.c; mark(); });
-  box.querySelector('#smsY').onclick = send;
-  box.querySelector('#smsN').onclick = skip;
+  function key(e){
+    const k = e.key;
+    if (k === 'ArrowDown'){ e.preventDefault(); focus = 'tpl'; chosen = SMS_CHOICES[(SMS_CHOICES.findIndex(c=>c[0]===chosen) + 1) % SMS_CHOICES.length][0]; }
+    else if (k === 'ArrowUp'){ e.preventDefault(); focus = 'tpl'; chosen = SMS_CHOICES[(SMS_CHOICES.findIndex(c=>c[0]===chosen) + SMS_CHOICES.length - 1) % SMS_CHOICES.length][0]; }
+    else if (k === 'ArrowLeft'){ e.preventDefault(); if (focus !== 'tpl') focus = 'yes'; else focus = 'yes'; }
+    else if (k === 'ArrowRight'){ e.preventDefault(); if (focus !== 'tpl') focus = 'no'; else focus = 'no'; }
+    else if (k === 'Enter'){
+      e.preventDefault();
+      if (focus === 'yes') send();
+      else if (focus === 'no') skip();
+      else focus = 'yes';
+    }
+    else if (k.toLowerCase() === 'y'){ e.preventDefault(); send(); }
+    else if (k.toLowerCase() === 'n' || k === 'Escape'){ e.preventDefault(); skip(); }
+    else if (['1','2','3','4'].includes(k)){ chosen = SMS_CHOICES[+k - 1][0]; focus = 'tpl'; }
+    else return;
+    paint();
+  }
+  tpls.forEach(b=> b.onclick = ()=>{ chosen = b.dataset.c; focus = 'tpl'; paint(); });
+  yesB.onclick = send;
+  noB.onclick = skip;
   document.addEventListener('keydown', key);
-  mark();
+  paint();
+  yesB.focus();
 }
 
 /* ---------- customer tracking: public page data (no login, token in the link) ---------- */
@@ -2570,20 +2598,24 @@ let LEGACY_INVOICES = null, lastSnapshotAt = 0;
 function signedInUser(){ return !!(FB && FB.auth && FB.auth.currentUser); }
 function isTopRole(){ return ROLE === 'owner' || ROLE === 'admin'; }
 async function nextInvoiceNo(){
+  const localMax = Math.max(5244, ...STATE.invoices.map(i=>parseInt(i.no,10)).filter(n=>!isNaN(n)));
   if (!signedInUser()){
     toast('Not connected to the cloud: number taken on this device only');
-    const m = Math.max(5244, ...STATE.invoices.map(i=>parseInt(i.no,10)).filter(n=>!isNaN(n)));
-    return String(m + 1);
+    return String(localMax + 1);
   }
   const ref = FB.db.collection('counters').doc('invoice');
   const n = await FB.db.runTransaction(async tx=>{
     const s = await tx.get(ref);
     const last = s.exists ? s.data().last : 5244;
-    const next = last + 1;
+    const next = Math.max(last, localMax) + 1;
     tx.set(ref, { last: next });
     return next;
   });
   return String(n);
+}
+function invoiceDocData(inv){
+  ensureToken(inv);
+  return JSON.parse(JSON.stringify(inv, (k,v)=> (k === 'photos' || k === 'src') ? undefined : v));
 }
 function reviveInvoice(raw, photos){
   const i = JSON.parse(JSON.stringify(raw), (k,v)=> (k==='date' || k==='at' || k==='rejectedAt') && typeof v==='string' ? new Date(v) : v);
@@ -2592,8 +2624,7 @@ function reviveInvoice(raw, photos){
 }
 function saveInvoiceDoc(inv){
   if (!signedInUser() || !inv || !inv.no) return;
-  ensureToken(inv);
-  const doc = JSON.parse(JSON.stringify(inv, (k,v)=> (k === 'photos' || k === 'src') ? undefined : v));
+  const doc = invoiceDocData(inv);
   FB.db.collection('invoices').doc(String(inv.no)).set(doc).catch(e=> toast('Invoice save failed: ' + (e.code || e.message)));
   FB.db.collection('invoiceBackup').doc(String(inv.no)).set(doc).catch(()=>{});
 }
@@ -3858,6 +3889,23 @@ function renderLoginAccounts(){
   $('#acBody').querySelectorAll('[data-lg]').forEach(b=> b.onclick = ()=> toggleEmp(b.dataset.lg));
 }
 
+/* ---------- automatic SMS when the status changes ---------- */
+const AUTO_SMS = { approved:'confirmed', ready:'ready', delivered:'delivered', cancelled:'cancelled' };
+async function autoSms(inv, status){
+  const key = AUTO_SMS[status];
+  if (!key || !inv || !inv.phone || !signedInUser()) return;
+  if (inv.smsFor === status) return;
+  let saved = {};
+  try { const d = await FB.db.collection('smsTemplates').doc('main').get(); saved = d.exists ? d.data() : {}; } catch(e){}
+  if ((saved._on || {})[key] === false) return;
+  const base = saved[key] || (SMS_TEMPLATES.find(x => x[0] === key) || [])[2];
+  if (!base) return;
+  try {
+    const r = await callFn('sendCustomerSms', { to: inv.phone, text: fillSms(base, inv), template: key, invoice: inv.no });
+    if (r && r.status === 'sent'){ inv.smsFor = status; toast('SMS sent to the customer'); saveState(); }
+    else toast('SMS not accepted. Check the balance in SMS Hub.');
+  } catch(e){ toast('SMS not sent: ' + (e.message || e.code || e)); }
+}
 let draft = null;   /* a landing page being created, not yet saved to the list */
 function selPage(){ return lpSel==='draft' ? draft : (STATE.pages.find(p=>p.id===lpSel) || null); }
 function startDraft(){
@@ -4061,7 +4109,7 @@ function renderInvoice(no){
   };
   $('#dlBtn').onclick = ()=>printInvoice(inv);
   $('#pdfBtn').onclick = ()=>downloadInvoicePdf(inv);
-  $('#apprBtn').onclick = ()=>askConfirm('Approve invoice', 'Approve this invoice? It will show in the owner and admin dashboards.', 'Yes, approve', 'No', ()=>{ inv.status='approved'; syncTrack(inv); addHist(inv, 'Approved by ' + curName()); renderInvoice(no); renderDashboard(); toast('Approved'); smsPopup(inv); });
+  $('#apprBtn').onclick = ()=>askConfirm('Approve invoice', 'Approve this invoice? It will show in the owner and admin dashboards.', 'Yes, approve', 'No', ()=>{ inv.status='approved'; syncTrack(inv); addHist(inv, 'Approved by ' + curName()); renderInvoice(no); renderDashboard(); toast('Approved'); autoSms(inv, 'approved'); });
   $('#rejBtn').onclick = ()=>askConfirm('Reject invoice', 'Write why this invoice is rejected. The staff member will see this note.', 'Yes, reject', 'No', (v)=>{
     inv.status='rejected'; syncTrack(inv); inv.rejectNote=v; inv.rejectedBy=curName(); inv.rejectedAt=new Date(); inv.editAllow=0;
     addHist(inv, 'Rejected by ' + curName() + ': ' + v);
@@ -4119,6 +4167,7 @@ function setStatus(no, s){
   const inv = findInv(no); if (!inv) return;
   inv.status = s;
   syncTrack(inv);
+  autoSms(inv, s);
   addHist(inv, 'Status changed to ' + ST[s][0]);
   renderInvoice(no); renderDashboard(); toast('Status: ' + ST[s][0]);
 }
@@ -4205,15 +4254,24 @@ async function saveInvoice(inv){
     target = inv;
   } else {
     target = { no: '', date:new Date(), staff: (isTop() && $('#fAssign').value) || curName(), staffUid: (ACCOUNT && ACCOUNT.uid) || '', status: isTop() ? 'approved' : 'pending', history:[], ...data };
-    target.no = await nextInvoiceNo();
     addHist(target, 'Invoice created by ' + curName());
+    if (signedInUser()){
+      let placed = false;
+      for (let k = 0; k < 5 && !placed; k++){
+        target.no = await nextInvoiceNo();
+        try { await FB.db.collection('invoices').doc(String(target.no)).create(invoiceDocData(target)); placed = true; }
+        catch(e){ if (k === 4){ toast('Could not save the invoice: ' + (e.code || e.message)); return; } }
+      }
+      FB.db.collection('invoiceBackup').doc(String(target.no)).set(invoiceDocData(target)).catch(()=>{});
+    } else {
+      target.no = await nextInvoiceNo();
+    }
     STATE.invoices.push(target);
-    saveInvoiceDoc(target);
     if (!isTop()) notify({ from:curName(), role:'Staff', type:'note', invoice:{ no:target.no, customer:target.customer }, text:'Invoice '+target.no+' sent for approval. Total '+fmt(target.total)+'.' });
   }
   page = { type:'invoice', no: target.no };
   syncTrack(target);
-  refresh(); renderDashboard(); toast('Invoice saved'); if (target.status === 'approved') smsPopup(target);
+  refresh(); renderDashboard(); toast('Invoice saved'); if (target.status === 'approved') autoSms(target, 'approved');
 }
 $('#dashNew').onclick = ()=>openForm(null);
 $('#newBtn').onclick = ()=>openForm(null);
@@ -4305,7 +4363,7 @@ function renderReport(){
   lastSum = { sales:sum(live), delivered:sum(groups.delivered), pending:sum(groups.pending), cancelled:sum(groups.cancelled),
               label:{all:'All invoices',pending:'Pending',delivered:'Delivered',cancelled:'Cancelled'}[rMode], from:f, to:t };
   $('#rBody').innerHTML = shown.length
-    ? shown.map((i,k)=>`<tr><td>${k+1}</td><td><span class="lnk" data-no="${esc(i.no)}">${esc(i.no)}</span></td><td>${fmtDate(i.date)}</td><td>${esc(i.customer)}</td><td class="r num">${fmt(i.total)}</td><td class="r num">${fmt(i.paid)}</td><td class="r num" style="color:${i.due>0?'var(--rust)':'inherit'}">${fmt(i.due)}</td><td><span class="st ${ST[i.status][1]}">${ST[i.status][0]}</span></td></tr>`).join('')
+    ? shown.map((i,k)=>`<tr style="${i.status==='cancelled'?'color:#B04A32':''}"><td>${k+1}</td><td><span class="lnk" data-no="${esc(i.no)}">${esc(i.no)}</span></td><td>${fmtDate(i.date)}</td><td>${esc(i.customer)}</td><td class="r num">${fmt(i.total)}</td><td class="r num">${fmt(i.paid)}</td><td class="r num" style="color:${i.due>0?'var(--rust)':'inherit'}">${fmt(i.due)}</td><td><span class="st ${ST[i.status][1]}">${ST[i.status][0]}</span></td></tr>`).join('')
     : '<tr><td colspan="8" class="empty" style="padding:22px">No invoices in this range.</td></tr>';
   $('#rBody').querySelectorAll('[data-no]').forEach(el=>el.onclick=()=>openInvoice(el.dataset.no));
 }
@@ -4324,16 +4382,17 @@ function printReport(){
     </div>
     <div class="pr-title">Sales report · ${lastSum.label}</div>
     <div class="pr-meta">Period: ${dt(lastSum.from)} to ${dt(lastSum.to)} · Printed: ${dt(new Date())}</div>
-    <table>
-      <thead><tr><th>No.</th><th>Invoice</th><th>Customer</th><th>Sales</th><th class="r">Total</th><th class="r">Due</th><th>Status</th></tr></thead>
-      <tbody>${lastRows.map((i,k)=>`<tr><td>${k+1}</td><td>${esc(i.no)}</td><td>${esc(i.customer)}</td><td>${esc(i.staff)}</td><td class="r">${fmt(i.total)}</td><td class="r">${fmt(i.due)}</td><td>${ST[i.status][0]}</td></tr>`).join('')}</tbody>
-    </table>
     <div class="pr-sum">
       <div>Sales (excl. cancelled)<br><b>${fmt(lastSum.sales)}</b></div>
       <div>Delivered<br><b>${fmt(lastSum.delivered)}</b></div>
       <div>Pending<br><b>${fmt(lastSum.pending)}</b></div>
       <div>Cancelled<br><b>${fmt(lastSum.cancelled)}</b></div>
-    </div>`;
+    </div>
+    <table>
+      <thead><tr><th>No.</th><th>Invoice</th><th>Customer</th><th>Sales</th><th class="r">Total</th><th class="r">Due</th><th>Status</th></tr></thead>
+      <tbody>${lastRows.map((i,k)=>`<tr style="${i.status==='cancelled'?'color:#B04A32':''}"><td>${k+1}</td><td>${esc(i.no)}</td><td>${esc(i.customer)}</td><td>${esc(i.staff)}</td><td class="r">${fmt(i.total)}</td><td class="r">${fmt(i.due)}</td><td>${ST[i.status][0]}</td></tr>`).join('')}</tbody>
+    </table>
+`;
   try { window.print(); } catch(e){ toast('Printing is not available in this preview'); }
 }
 $('#rPrint').onclick = printReport;
