@@ -2233,6 +2233,7 @@ async function cloudSaveNow(){
   } catch(e){ toast('Cloud save failed: ' + (e.code || e.message)); }
 }
 const sentMoney = {};
+let myMoneyJson = 'null';
 function syncStaffMoney(){
   if (!signedInUser() || !isTopRole()) return;
   STATE.accounts.filter(a => a.uid && a.role !== 'owner').forEach(a=>{
@@ -2295,7 +2296,12 @@ function initFirebase(){
     // a suspended account ends its session at once, on every device
     FB.db.collection('users').doc(user.uid).onSnapshot(s=>{
       if (!s.exists || s.data().active === false){ FB.auth.signOut().then(()=> location.reload()); return; }
-      if (!isTopRole() && booted){ applyMyMoney(user.uid, s.data().money); if (!page) showView(); }
+      const money = JSON.stringify(s.data().money || null);
+      if (!isTopRole() && booted && money !== myMoneyJson){
+        myMoneyJson = money; applyMyMoney(user.uid, s.data().money);
+        // refresh only the money screens, never a form that is being typed in
+        if (!page && current.item !== 'Daily report') showView();
+      }
     });
     ROLE = prof.role;
     MY_PROFILE = Object.assign({}, prof, { email: user.email || prof.email || '' });
@@ -2313,6 +2319,7 @@ function initFirebase(){
     } else {
       STATE.accounts = [{ id:user.uid, uid:user.uid, name:prof.name, role:prof.role, salary:prof.salary || 0, active:true, phone:prof.phone || '' }];
       applyMyMoney(user.uid, prof.money);
+      myMoneyJson = JSON.stringify(prof.money || null);
     }
     logLogin(user, prof);
     try { await loadInvoices(); }
