@@ -769,6 +769,7 @@ button,.btn,.it,.sec-h,.lnk,select,input{ touch-action:manipulation; }
       <div class="view" id="v-dr"><div class="head"><div><h1>Daily report</h1><div class="sub">Submit once a day. The admin reviews every report.</div></div></div><div id="drBody"></div></div>
       <div class="view" id="v-drA"><div class="head"><div><h1>Daily reports</h1><div class="sub">Approve or reject each report. A rejected report goes back to the person with your note.</div></div></div><div id="drABody"></div></div>
       <div class="view" id="v-salary"><div class="head"><div><h1>Salary sheet</h1><div class="sub">Commission is 1% of delivered sales and is calculated automatically.</div></div></div><div id="salBody"></div></div>
+      <div class="view" id="v-settle"><div class="head"><div><h1>Final delivery settlement</h1><div class="sub">Automatic totals from the run. Enter the expenses and the amounts the driver deposited.</div></div></div><div id="setBody"></div></div>
       <div class="view" id="v-generic"><div class="empty card"><b id="gTitle"></b><span id="gSub"></span></div></div>
     </section>
   </main>
@@ -2237,7 +2238,8 @@ function applyCloudSnap(snap){
   STATE.pages.forEach(g=>{ if (g.photos) keep['g' + g.id] = g.photos; });
   const d = JSON.parse(json, (k,v)=> (k === 'date' || k === 'at') && typeof v === 'string' ? new Date(v) : v);
   if (d.invoices && d.invoices.length) LEGACY_INVOICES = d.invoices;
-  STATE.salaryMonths = d.salaryMonths || {}; STATE.pages = d.pages || []; STATE.leads = d.leads || [];
+  STATE.salaryMonths = d.salaryMonths || {};
+  STATE.settlements = d.settlements || []; STATE.pages = d.pages || []; STATE.leads = d.leads || [];
   STATE.notifications = d.notifications || []; STATE.accounts = d.accounts || []; STATE.payouts = d.payouts || [];
   STATE.products = d.products || []; STATE.moves = d.moves || []; STATE.suppliers = d.suppliers || [];
   STATE.pos = d.pos || []; STATE.drivers = d.drivers || []; STATE.vehicles = d.vehicles || []; STATE.runs = d.runs || [];
@@ -2255,7 +2257,7 @@ function cloudSaveSoon(){
   cloudTimer = setTimeout(cloudSaveNow, 800);
 }
 async function cloudSaveNow(){
-  const json = JSON.stringify({ salaryMonths:STATE.salaryMonths, pages:STATE.pages, leads:STATE.leads, notifications:STATE.notifications,
+  const json = JSON.stringify({ settlements:STATE.settlements, salaryMonths:STATE.salaryMonths, pages:STATE.pages, leads:STATE.leads, notifications:STATE.notifications,
       accounts:STATE.accounts, payouts:STATE.payouts, products:STATE.products, moves:STATE.moves, suppliers:STATE.suppliers,
       pos:STATE.pos, drivers:STATE.drivers, vehicles:STATE.vehicles, runs:STATE.runs },
     (k,v)=> (k === 'src' || k === 'photos') ? undefined : v);
@@ -2639,7 +2641,7 @@ function attachInvoiceListener(){
   }, err=> cloudBanner('Invoice live update stopped: ' + (err.code || err.message)));
 }
 function fullBackupJson(withoutInvoices){
-  const o = { salaryMonths:STATE.salaryMonths, pages:STATE.pages, leads:STATE.leads, notifications:STATE.notifications, accounts:STATE.accounts,
+  const o = { settlements:STATE.settlements, salaryMonths:STATE.salaryMonths, pages:STATE.pages, leads:STATE.leads, notifications:STATE.notifications, accounts:STATE.accounts,
       payouts:STATE.payouts, products:STATE.products, moves:STATE.moves, suppliers:STATE.suppliers, pos:STATE.pos,
       drivers:STATE.drivers, vehicles:STATE.vehicles, runs:STATE.runs, savedAt:new Date().toISOString() };
   if (!withoutInvoices) o.invoices = STATE.invoices;
@@ -3265,6 +3267,160 @@ function attachLeadInbox(){
   });
 }
 
+/* ---------- final delivery settlement: automatic totals, +/- check, print and PDF ---------- */
+const EXP_KEYS = [['oil','Oil (multiple)'],['mileage','Mileage'],['toll','Toll'],['labour','Labour cost'],['meal','Driver meal'],['other','Other expenses']];
+function runFor(id){ return STATE.runs.find(r => String(r.id) === String(id)); }
+function settleFor(runId){
+  STATE.settlements = STATE.settlements || [];
+  let st = STATE.settlements.find(x => String(x.runId) === String(runId));
+  if (!st){ st = { id:Date.now(), runId:String(runId), route:'Dhaka Showroom', labour:'', exp:{}, dep:{}, expFrom:'cash', otherNote:'', note:'', status:'draft' }; STATE.settlements.push(st); }
+  return st;
+}
+function settleCalc(run, st){
+  const stops = run.stops || [];
+  const invs = stops.map(s => ({ s, inv: invOf(s.invNo) || {} }));
+  const amount = invs.reduce((x,o) => x + (+o.inv.total || 0), 0);
+  const coll = { cash:0, bank:0, bkash:0, cheque:0 };
+  stops.forEach(s => { coll.cash += +s.cash || 0; coll.bank += +s.bank || 0; coll.bkash += +s.bkash || 0; coll.cheque += +s.cheque || 0; });
+  const collected = coll.cash + coll.bank + coll.bkash + coll.cheque;
+  const exp = {}; let expTotal = 0;
+  EXP_KEYS.forEach(([k]) => { exp[k] = +((st.exp || {})[k]) || 0; expTotal += exp[k]; });
+  const fromCash = st.expFrom !== 'own';
+  const expect = { cash: coll.cash - (fromCash ? expTotal : 0), bank: coll.bank, bkash: coll.bkash, cheque: coll.cheque };
+  const got = { cash:+(st.dep || {}).cash || 0, bank:+(st.dep || {}).bank || 0, bkash:+(st.dep || {}).bkash || 0, cheque:+(st.dep || {}).cheque || 0 };
+  const diff = { cash:got.cash - expect.cash, bank:got.bank - expect.bank, bkash:got.bkash - expect.bkash, cheque:got.cheque - expect.cheque };
+  const drops = [...new Set(invs.map(o => o.inv.district).filter(Boolean))];
+  return { invs, amount, coll, collected, exp, expTotal, fromCash, expect, got, diff, drops,
+    expectTotal: Object.values(expect).reduce((a,b) => a + b, 0), gotTotal: Object.values(got).reduce((a,b) => a + b, 0),
+    diffTotal: Object.values(diff).reduce((a,b) => a + b, 0) };
+}
+function renderSettlement(){
+  const body = $('#setBody');
+  const runs = [...STATE.runs].sort((a,b) => String(b.id).localeCompare(String(a.id)));
+  if (!runs.length){ body.innerHTML = '<div class="card"><div class="hint">No delivery run yet. Create a run first.</div></div>'; return; }
+  const runId = $('#setRun') ? $('#setRun').value : String(runs[0].id);
+  const run = runFor(runId) || runs[0];
+  const st = settleFor(run.id);
+  const c = settleCalc(run, st);
+  const money = n => fmt(n);
+  const sign = n => (n > 0 ? '+' : '') + fmt(n);
+  const dcol = n => Math.abs(n) < 0.5 ? 'var(--sage)' : 'var(--rust)';
+  body.innerHTML = `
+    <div class="card" style="margin-bottom:14px;display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
+      <label class="field" style="min-width:240px">Delivery run<select id="setRun">${runs.map(r=>`<option value="${r.id}"${String(r.id)===String(run.id)?' selected':''}>${esc(r.no || 'Run')} · ${esc(r.driver || '')}</option>`).join('')}</select></label>
+      <div style="flex:1"></div>
+      <button class="btn" id="setSave">Save</button>
+      <button class="btn" id="setPrint">Print</button>
+      <button class="btn primary" id="setPdf">Download PDF</button>
+    </div>
+    <div class="card" style="margin-bottom:14px">
+      <div class="formgrid">
+        <div><div class="muted" style="font-size:12px">Driver</div><b>${esc(run.driver || '—')}</b></div>
+        <label class="field">Route / from<input id="setRoute" value="${esc(st.route || '')}"></label>
+        <div><div class="muted" style="font-size:12px">Drop points (auto)</div><b>${esc(c.drops.join(', ') || '—')}</b></div>
+        <label class="field">Labour name(s)<input id="setLabour" value="${esc(st.labour || '')}"></label>
+      </div>
+    </div>
+    <div class="card" style="margin-bottom:14px"><h3>Invoices in this run (auto)</h3>
+      <table class="tbl" style="margin-top:8px"><thead><tr><th>#</th><th>Invoice</th><th>Customer</th><th>Sales person</th><th class="r">Amount</th><th class="r">Collected</th></tr></thead>
+      <tbody>${c.invs.map((o,i)=>`<tr><td>${i+1}</td><td>${esc(o.s.invNo)}</td><td>${esc(o.inv.customer || '')}</td><td>${esc(o.inv.staff || '')}</td>
+        <td class="r num">${money(o.inv.total || 0)}</td><td class="r num">${money((+o.s.cash||0)+(+o.s.bank||0)+(+o.s.bkash||0)+(+o.s.cheque||0))}</td></tr>`).join('') || '<tr><td colspan="6" class="empty" style="padding:18px">No invoices.</td></tr>'}
+      </tbody><tfoot><tr><td colspan="4"><b>Total</b></td><td class="r num"><b>${money(c.amount)}</b></td><td class="r num"><b>${money(c.collected)}</b></td></tr></tfoot></table></div>
+    <div class="card" style="margin-bottom:14px"><h3>Delivery expenses</h3>
+      <div class="formgrid" style="margin-top:8px">
+        ${EXP_KEYS.map(([k,l])=>`<label class="field">${l} (৳)<input type="number" min="0" data-exp="${k}" value="${st.exp && st.exp[k] ? st.exp[k] : ''}"></label>`).join('')}
+        <label class="field">Other expenses note<input id="setOtherNote" value="${esc(st.otherNote || '')}"></label>
+      </div>
+      <div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="muted">Expenses paid from</span>
+        <select id="setExpFrom"><option value="cash"${st.expFrom !== 'own' ? ' selected' : ''}>Cash collected</option><option value="own"${st.expFrom === 'own' ? ' selected' : ''}>Driver's own money</option></select>
+        <b style="margin-left:auto">Total expenses: ${money(c.expTotal)}</b></div></div>
+    <div class="card" style="margin-bottom:14px"><h3>Deposit check</h3>
+      <table class="tbl" style="margin-top:8px"><thead><tr><th>Method</th><th class="r">Expected</th><th class="r">Deposited</th><th class="r">Difference</th></tr></thead>
+      <tbody>${['cash','bank','bkash','cheque'].map(k=>`<tr><td>${({cash:'Cash',bank:'Bank',bkash:'bKash',cheque:'Cheque'})[k]}</td>
+        <td class="r num">${money(c.expect[k])}</td>
+        <td class="r"><input type="number" min="0" data-dep="${k}" value="${st.dep && st.dep[k] ? st.dep[k] : ''}" style="width:130px;text-align:right"></td>
+        <td class="r num" style="color:${dcol(c.diff[k])};font-weight:700">${sign(c.diff[k])}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td><b>Total</b></td><td class="r num"><b>${money(c.expectTotal)}</b></td><td class="r num"><b>${money(c.gotTotal)}</b></td>
+        <td class="r num" style="color:${dcol(c.diffTotal)};font-weight:800">${sign(c.diffTotal)}</td></tr></tfoot></table>
+      <div class="hint" style="margin-top:10px">${Math.abs(c.diffTotal) < 0.5 ? 'Balanced. Everything is deposited.' : (c.diffTotal < 0 ? 'Short: the driver has deposited less than expected.' : 'Excess: the driver has deposited more than expected.')}</div></div>
+    <div class="card"><label class="field">Note<textarea id="setNote" class="ta" rows="3">${esc(st.note || '')}</textarea></label></div>`;
+  const pick = () => { renderSettlement(); };
+  $('#setRun').onchange = pick;
+  const save = ()=>{ saveState(); };
+  $('#setRoute').onchange = e=>{ st.route = e.target.value; save(); pick(); };
+  $('#setLabour').onchange = e=>{ st.labour = e.target.value; save(); pick(); };
+  $('#setOtherNote').onchange = e=>{ st.otherNote = e.target.value; save(); };
+  $('#setExpFrom').onchange = e=>{ st.expFrom = e.target.value; save(); pick(); };
+  $('#setNote').onchange = e=>{ st.note = e.target.value; save(); };
+  body.querySelectorAll('[data-exp]').forEach(el=> el.onchange = ()=>{ st.exp = Object.assign({}, st.exp || {}, { [el.dataset.exp]: +el.value || 0 }); save(); pick(); });
+  body.querySelectorAll('[data-dep]').forEach(el=> el.onchange = ()=>{ st.dep = Object.assign({}, st.dep || {}, { [el.dataset.dep]: +el.value || 0 }); save(); pick(); });
+  $('#setSave').onclick = ()=>{ st.status = 'settled'; st.savedAt = new Date().toISOString(); save(); toast('Settlement saved'); };
+  $('#setPrint').onclick = ()=> settlementPrint(run, st);
+  $('#setPdf').onclick = ()=> settlementPdf(run, st);
+}
+function settlementHtml(run, st){
+  const c = settleCalc(run, st);
+  const now = new Date();
+  const row = (l, v, b) => `<tr><td>${l}</td><td class="r">${b ? '<b>' : ''}${v}${b ? '</b>' : ''}</td></tr>`;
+  const expRows = EXP_KEYS.map(([k,l]) => row(l, fmt(c.exp[k]))).join('');
+  return `<style>
+    #printArea .stl{ font-family:"Plus Jakarta Sans",Arial,sans-serif; color:#1C2333; font-size:11px; padding:10mm; }
+    #printArea .stl h1{ font-family:"Playfair Display",Georgia,serif; font-size:22px; margin:0; color:#1C2333; }
+    #printArea .stl h2{ font-family:"Playfair Display",Georgia,serif; font-size:15px; margin:14px 0 6px; color:#A87C3D; }
+    #printArea .stl table{ width:100%; border-collapse:collapse; margin-top:6px; }
+    #printArea .stl th{ background:#1C2333; color:#fff; padding:6px; text-align:left; font-size:10px; letter-spacing:.04em; }
+    #printArea .stl td{ border-bottom:1px solid #E5E0D6; padding:6px; }
+    #printArea .stl .r{ text-align:right; }
+    #printArea .stl .tot td{ background:#F6F3EC; font-weight:700; border-top:2px solid #1C2333; }
+    #printArea .stl .sig{ display:flex; justify-content:space-between; margin-top:48px; }
+    #printArea .stl .sig div{ width:32%; border-top:1px solid #1C2333; text-align:center; padding-top:4px; font-size:10px; }
+  </style>
+  <div class="stl">
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #A87C3D;padding-bottom:8px">
+      <div><h1>RAHMAN FURNITURE</h1><div>Madaninagar Gol Chattar, Nurbag 2nd Goli, Siddhirganj, Narayanganj · +880 1794-526688</div></div>
+      <div style="text-align:right"><b>Date:</b> ${now.toLocaleDateString('en-GB')}<br><b>Time:</b> ${now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}<br><b>Run:</b> ${esc(run.no || '')}</div>
+    </div>
+    <h2 style="text-align:center">Final Delivery Settlement</h2>
+    <table><tr><td><b>Route / from</b></td><td>${esc(st.route || '')}</td><td><b>Drop points</b></td><td>${esc(c.drops.join(', '))}</td></tr>
+      <tr><td><b>Driver</b></td><td>${esc(run.driver || '')}</td><td><b>Labour</b></td><td>${esc(st.labour || '')}</td></tr></table>
+    <h2>Invoices</h2>
+    <table><thead><tr><th>#</th><th>Invoice</th><th>Customer</th><th>Sales person</th><th class="r">Amount</th><th class="r">Collected</th></tr></thead>
+      <tbody>${c.invs.map((o,i)=>`<tr><td>${i+1}</td><td>${esc(o.s.invNo)}</td><td>${esc(o.inv.customer || '')}</td><td>${esc(o.inv.staff || '')}</td><td class="r">${fmt(o.inv.total || 0)}</td><td class="r">${fmt((+o.s.cash||0)+(+o.s.bank||0)+(+o.s.bkash||0)+(+o.s.cheque||0))}</td></tr>`).join('')}
+      <tr class="tot"><td colspan="4">Total</td><td class="r">${fmt(c.amount)}</td><td class="r">${fmt(c.collected)}</td></tr></tbody></table>
+    <h2>Delivery expenses</h2>
+    <table><tbody>${expRows}${row('Expenses paid from', c.fromCash ? 'Cash collected' : "Driver's own money")}
+      <tr class="tot"><td>Total expenses</td><td class="r">${fmt(c.expTotal)}</td></tr></tbody></table>
+    ${st.otherNote ? `<div style="margin-top:4px">Other: ${esc(st.otherNote)}</div>` : ''}
+    <h2>Deposit</h2>
+    <table><thead><tr><th>Method</th><th class="r">Expected</th><th class="r">Deposited</th><th class="r">Difference</th></tr></thead><tbody>
+      ${['cash','bank','bkash','cheque'].map(k=>`<tr><td>${({cash:'Cash',bank:'Bank',bkash:'bKash',cheque:'Cheque'})[k]}</td><td class="r">${fmt(c.expect[k])}</td><td class="r">${fmt(c.got[k])}</td><td class="r">${(c.diff[k]>0?'+':'')}${fmt(c.diff[k])}</td></tr>`).join('')}
+      <tr class="tot"><td>Total</td><td class="r">${fmt(c.expectTotal)}</td><td class="r">${fmt(c.gotTotal)}</td><td class="r">${(c.diffTotal>0?'+':'')}${fmt(c.diffTotal)}</td></tr></tbody></table>
+    ${st.note ? `<h2>Note</h2><div>${esc(st.note)}</div>` : ''}
+    <div class="sig"><div>Owner's signature</div><div>Account manager</div><div>Driver</div></div>
+  </div>`;
+}
+async function settlementPrint(run, st){
+  $('#printArea').innerHTML = settlementHtml(run, st);
+  await waitImages($('#printArea'));
+  try { window.print(); } catch(e){ toast('Printing is not available in this preview'); }
+}
+async function settlementPdf(run, st){
+  if (typeof html2canvas === 'undefined' || !window.jspdf){ toast('PDF tool is loading. Try again.'); return; }
+  const pa = $('#printArea');
+  pa.innerHTML = settlementHtml(run, st);
+  pa.style.cssText = 'display:block;position:fixed;left:-10000px;top:0;width:794px;background:#fff';
+  try {
+    const canvas = await html2canvas(pa, { scale:2, backgroundColor:'#ffffff' });
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF('p', 'mm', 'a4');
+    let w = 190, hgt = w * canvas.height / canvas.width;
+    if (hgt > 277){ hgt = 277; w = hgt * canvas.width / canvas.height; }
+    pdf.addImage(canvas.toDataURL('image/png'), 'PNG', (210 - w) / 2, 10, w, hgt);
+    pdf.save('settlement-' + (run.no || 'run') + '.pdf');
+  } catch(e){ toast('Could not create the PDF'); }
+  finally { pa.style.cssText = ''; pa.innerHTML = ''; }
+}
+
 let draft = null;   /* a landing page being created, not yet saved to the list */
 function selPage(){ return lpSel==='draft' ? draft : (STATE.pages.find(p=>p.id===lpSel) || null); }
 function startDraft(){
@@ -3315,6 +3471,7 @@ function showView(){
   else if (['Products','Movements','Stock count','Transfers','Purchase orders','Suppliers'].includes(current.item)){ $('#v-inv').classList.add('on'); renderInv(current.item); }
   else if (['Today\'s runs','Confirmations','Cash custody','Drivers','Vehicles','Settlements'].includes(current.item)){ $('#v-del').classList.add('on'); renderDel(current.item); }
   else if (RPT_TABS[current.item]){ $('#v-rpt').classList.add('on'); rptTab = RPT_TABS[current.item]; renderReports(); }
+  else if (current.item==='Settlements'){ $('#v-settle').classList.add('on'); renderSettlement(); }
   else if (current.item==='Salary sheet'){ $('#v-salary').classList.add('on'); renderSalarySheet(); }
   else if (current.item==='Login history'){ $('#v-logins').classList.add('on'); renderLogins(); }
   else if (current.item==='Provider & balance'){ $('#v-sms').classList.add('on'); renderSmsHub(); }
@@ -3594,7 +3751,7 @@ function goHome(){ page = null;
   window.scrollTo(0,0);
 }
 
-const STATE = { invoices: [], products: [], notifications: [], pages: [], leads: [], accounts: [], payouts: [], moves: [], suppliers: [], pos: [], drivers: [], vehicles: [], runs: [], salaryMonths: {} };
+const STATE = { invoices: [], products: [], notifications: [], pages: [], leads: [], accounts: [], payouts: [], moves: [], suppliers: [], pos: [], drivers: [], vehicles: [], runs: [], salaryMonths: {}, settlements: [] };
 let range = 'month';
 const RANGE_LABEL = { today:'Today', week:'Last 7 days', month:'This month', custom:'This month (custom picker comes later)' };
 const DAY = 864e5;
