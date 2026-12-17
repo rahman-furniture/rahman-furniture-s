@@ -1334,7 +1334,7 @@ function renderAccounts(){
       const authEmail = email || (phone + '@rfurn.staff');
       const uid = await createCloudUser(authEmail, pw, { name, phone, email, role, salary, branch:$('#acBranch').value,
         designation:$('#acDesig').value.trim(), active:true, mustChangePin:true, createdAt:new Date().toISOString() });
-      if (phone) await FB.db.collection('loginIds').doc(phone).set({ email:authEmail, uid });
+      if (phone) await FB.db.collection('loginIds').doc(phone).set({ email:createCloudUser.lastEmail, uid });
       STATE.accounts.push({ id:Date.now(), uid, name, phone, email, role, salary, active:true });
       renderAccounts();
       toast('Account created. Give the phone or email and the temporary password to the person.');
@@ -2810,8 +2810,17 @@ function logLogin(user, prof){
 async function createCloudUser(email, pw, profile){
   const sec = firebase.apps.find(a=>a.name === 'secondary') || firebase.initializeApp(FB_CONFIG, 'secondary');
   const sAuth = sec.auth();
-  const cred = await sAuth.createUserWithEmailAndPassword(email, pw);
-  await FB.db.collection('users').doc(cred.user.uid).set(profile);
+  let authEmail = email, cred;
+  try { cred = await sAuth.createUserWithEmailAndPassword(authEmail, pw); }
+  catch(e){
+    // an old, removed sign-in can still hold this Gmail or number: make a fresh one, the person signs in by phone
+    if (e.code !== 'auth/email-already-in-use' || !profile.phone) throw e;
+    authEmail = profile.phone + '.' + Date.now() + '@rfurn.staff';
+    cred = await sAuth.createUserWithEmailAndPassword(authEmail, pw);
+  }
+  createCloudUser.lastEmail = authEmail;
+  try { await FB.db.collection('users').doc(cred.user.uid).set(profile); }
+  catch(e){ await cred.user.delete().catch(()=>{}); throw e; }   // never leave a half-made account
   await sAuth.signOut();
   return cred.user.uid;
 }
@@ -3884,11 +3893,11 @@ async function giveLogin(a){
   if (!v) return;
   const email = (v.email || '').trim().toLowerCase(), pw = v.pw;
   try {
-    if ((await FB.db.collection('loginIds').doc(a.phone).get()).exists){ await uiAlert('Already has a login', 'This phone number already has a login.'); return; }
+    if (await phoneTaken(a.phone)){ await uiAlert('Already has a login', 'This phone number already has a login.'); return; }
     const authEmail = email || (a.phone + '@rfurn.staff');
     const uid = await createCloudUser(authEmail, pw, { name:a.name, phone:a.phone, email, role:a.role, salary:a.salary || 0,
       branch:a.branch || '', designation:a.designation || '', active:a.active !== false, deleted:false, mustChangePin:true, createdAt:new Date().toISOString() });
-    await FB.db.collection('loginIds').doc(a.phone).set({ email:authEmail, uid });
+    await FB.db.collection('loginIds').doc(a.phone).set({ email:createCloudUser.lastEmail, uid });
     a.uid = uid; a.email = email; a.hasLogin = true;
     saveState(); renderEmployees();
     await uiAlert('Login created', 'Give ' + a.name + ' the phone number ' + a.phone + ' and the temporary password. They will set a 6-digit PIN at the first sign-in.');
@@ -3902,6 +3911,12 @@ function toggleEmp(id){
   if (current.item === 'Employees') renderEmployees(); else renderLoginAccounts();
   toast(a.active ? 'Activated' : 'Deactivated' + (a.uid ? ' (sign-in is blocked)' : ''));
 }
+async function phoneTaken(phone){
+  const l = await FB.db.collection('loginIds').doc(phone).get();
+  if (!l.exists) return false;
+  const u = await FB.db.collection('users').doc(l.data().uid).get();
+  return u.exists && !u.data().deleted;
+}
 async function createStaffAccount(){
   const name = $('#acName').value.trim(), phone = phoneKey($('#acPhone').value), pw = $('#acPw').value;
   const email = $('#acEmail').value.trim().toLowerCase(), role = $('#acRole').value, salary = +$('#acSalary').value || 0;
@@ -3914,13 +3929,13 @@ async function createStaffAccount(){
   if (STATE.accounts.some(x => x !== a && x.phone === phone)){ toast('This phone is listed for someone else'); return; }
   const btn = $('#acAdd'); btn.disabled = true;
   try {
-    if ((await FB.db.collection('loginIds').doc(phone).get()).exists){ btn.disabled = false; await uiAlert('Already has a login', 'This phone number already has a login. Open Staff accounts and use Edit to change it.'); return; }
+    if (await phoneTaken(phone)){ btn.disabled = false; await uiAlert('Already has a login', 'This phone number already has a login. Open Staff accounts and use Edit to change it.'); return; }
     const same = await FB.db.collection('users').where('phone', '==', phone).get();
     if (same.docs.some(d => !d.data().deleted)){ btn.disabled = false; await uiAlert('Already in use', 'Another login already uses this phone number.'); return; }
     const authEmail = email || (phone + '@rfurn.staff');
     const info = { name, phone, role, salary, branch:(a && a.branch) || '', designation:(a && a.designation) || '', active:a ? a.active !== false : true };
     const uid = await createCloudUser(authEmail, pw, { ...info, email, mustChangePin:true, createdAt:new Date().toISOString() });
-    await FB.db.collection('loginIds').doc(phone).set({ email:authEmail, uid });
+    await FB.db.collection('loginIds').doc(phone).set({ email:createCloudUser.lastEmail, uid });
     if (!a){ a = { id:Date.now(), joined:dayKey() }; STATE.accounts.push(a); }
     Object.assign(a, info, { uid, email, hasLogin:true });
     saveState(); renderLoginAccounts(); toast('Account created for ' + name);
@@ -4132,7 +4147,8 @@ async function editLogin(a){
   try {
     if (newPhone !== oldPhone){
       if ((await FB.db.collection('loginIds').doc(newPhone).get()).exists){ await uiAlert('Already in use', 'Another login uses this phone number.'); return; }
-      const authEmail = prof.email || (oldPhone + '@rfurn.staff');
+      const cur = await FB.db.collection('loginIds').doc(oldPhone).get();
+      const authEmail = cur.exists ? cur.data().email : (prof.email || (oldPhone + '@rfurn.staff'));
       await FB.db.collection('loginIds').doc(newPhone).set({ email:authEmail, uid:a.uid });
       await FB.db.collection('loginIds').doc(oldPhone).delete().catch(()=>{});
     }
