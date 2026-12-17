@@ -868,11 +868,11 @@ const ICON = {
 
 const OWNER = [
   { key:'overview', icon:'home', title:'Overview', crumb:'Overview', groups:[
-    { name:null, items:['Dashboard','Reports','Sales report','Daily reports'] } ]},
+    { name:null, items:['Dashboard','Reports','Sales report','Daily reports'] },
+    { name:'Approvals', items:['Waiting approval','Approved','Rejected'] } ]},
   { key:'landing', icon:'landing', title:'Landing pages', crumb:'Website', groups:[
     { name:null, items:['All pages','Orders from pages','Templates'] } ]},
   { key:'sales', icon:'sales', title:'Sales', crumb:'Sales', groups:[
-    { name:'Approvals', items:['Waiting approval','Approved','Rejected'] },
     { name:'Sales', items:['All invoices','Orders board','Orders & bookings','Customers','Returns & warranty'] } ]},
   { key:'inventory', icon:'box', title:'Inventory', crumb:'Inventory', groups:[
     { name:'Stock', items:['Products','Movements','Stock count','Transfers'] },
@@ -1119,7 +1119,8 @@ function makeCombo(inputEl, getOpts, emptyMsg){
 }
 makeCombo($('#fDist'), ()=>DISTRICTS, 'Type a district name');
 makeCombo($('#fPs'), ()=>{ const d = $('#fDist').value.trim(); return GEO[d] || []; }, 'Select a district first');
-makeCombo($('#fAuth'), ()=>['Owner','Admin',...STATE.accounts.filter(a=>a.active!==false && a.role!=='owner').map(a=>a.name)], 'Type a name');
+const authOpts = ()=>['Owner','Admin',...STATE.accounts.filter(a=>a.active!==false && a.role!=='owner').map(a=>a.name)];
+makeCombo($('#fAuth'), authOpts, 'Type a name');
 $('#fDist').addEventListener('change', ()=>{
   const d = $('#fDist').value.trim(), t = $('#fPs').value.trim();
   if (GEO[d] && t && !GEO[d].includes(t)) $('#fPs').value = '';
@@ -2731,6 +2732,7 @@ function attachInvoiceListener(){
   invRef().onSnapshot(snap=>{
     if (snap.metadata.hasPendingWrites) return;
     applyingRemote = true;
+    let freshApproval = false;
     try {
       snap.docChanges().forEach(ch=>{
         const no = String(ch.doc.id);
@@ -2738,7 +2740,22 @@ function attachInvoiceListener(){
         if (ch.type === 'removed'){ if (idx >= 0) STATE.invoices.splice(idx, 1); return; }
         const inv = reviveInvoice(ch.doc.data(), idx >= 0 ? STATE.invoices[idx].photos : undefined);
         if (idx >= 0) STATE.invoices[idx] = inv; else STATE.invoices.push(inv);
+        if (isTopRole() && !VIEW_AS && inv.status === 'pending' && ch.type !== 'removed'){
+          const h0 = (inv.history || [])[0], sub = h0 && h0.at ? new Date(h0.at).toISOString() : '';
+          if (!STATE.notifications.some(n=>n.type==='approval' && n.invoice && String(n.invoice.no)===no && n.sub===sub)){
+            STATE.notifications.unshift({ id:Date.now()+Math.random(), type:'approval', kind:'approval', sub, from:inv.staff || 'Staff', role:'Waiting for approval',
+              at:new Date(), read:false, staffRead:true, replies:[], invoice:{ no:inv.no, customer:inv.customer },
+              text:'Invoice ' + inv.no + ' · ' + (inv.customer || '') + ' · ' + fmt(inv.total) + ' is waiting for approval.' });
+            freshApproval = true;
+          }
+        }
       });
+      if (freshApproval){
+        saveState(); ding(); setTimeout(ding, 450);
+        const bell = $('#bellBtn'); bell.classList.remove('ring'); void bell.offsetWidth; bell.classList.add('ring');
+        toast('New invoice waiting for approval');
+        if ($('#npanel').classList.contains('open')) renderNotifs();
+      }
       if (!(page && page.type === 'form')){ buildMenu(); showView(); }
       renderBadge();
     } finally { applyingRemote = false; }
@@ -4604,6 +4621,12 @@ function renderForm(no){
   $('#fAssign').innerHTML = '<option value="">Owner / Admin sale (' + esc(curName()) + ')</option>' + STATE.accounts.filter(a=>a.role==='staff' && a.active!==false).map(a=>`<option value="${esc(a.name)}">${esc(a.name)}</option>`).join('');
   $('#fAssign').value = inv ? inv.staff : '';
   $('#fAuth').value = inv ? (inv.auth || '') : '';
+  if (isTop()){ makeCombo($('#fAuth'), authOpts, 'Type a name'); $('#fAuth').readOnly = false; }
+  else {
+    const f = $('#fAuth'); f.value = curName(); f.readOnly = true;
+    f.onfocus = f.oninput = f.onkeydown = f.onblur = null;
+    const l = f.parentElement.querySelector('.cb-list'); if (l) l.classList.remove('open');
+  }
   $('#assignWrap').style.display = isTop() ? '' : 'none';
   $('#saveInv').textContent = isTop() ? 'Save invoice' : 'Send for approval';
   $('#saveInv').onclick = ()=>saveInvoice(inv);
@@ -4641,7 +4664,7 @@ async function saveInvoice(inv){
   const data = {
     customer:name, phone:$('#fPhone').value.trim(), alt:$('#fAlt').value.trim(),
     dist:$('#fDist').value.trim(), addr:$('#fAddr').value.trim(), time:$('#fTime').value.trim(),
-    items, total, paid, due: total - paid, discount: +$('#fDisc').value||0, note: $('#fNote').value.trim(), ps: $('#fPs').value.trim(), po: $('#fPo').value.trim(), nid: $('#fNid').value.trim(), pay: $('#fPay').value, free: $('#fFree').checked, guar: $('#fGuar').checked ? '20 Years Guarantee' : '', photos: fPhotos.map(x=>({ src:x.src, cap:x.cap||'' })), auth: $('#fAuth').value.trim()
+    items, total, paid, due: total - paid, discount: +$('#fDisc').value||0, note: $('#fNote').value.trim(), ps: $('#fPs').value.trim(), po: $('#fPo').value.trim(), nid: $('#fNid').value.trim(), pay: $('#fPay').value, free: $('#fFree').checked, guar: $('#fGuar').checked ? '20 Years Guarantee' : '', photos: fPhotos.map(x=>({ src:x.src, cap:x.cap||'' })), auth: isTop() ? $('#fAuth').value.trim() : curName()
   };
   let target;
   if (inv){
@@ -4814,7 +4837,7 @@ $('#rMode').querySelectorAll('button').forEach(b=>b.onclick=()=>{
 
 
 /* ---------- notifications ---------- */
-const TYPE = { note:['Note','tag'], emergency:['Emergency','tag em'], delivery:['Delivery issue','tag'], report:['Daily report','tag'] };
+const TYPE = { note:['Note','tag'], emergency:['Emergency','tag em'], delivery:['Delivery issue','tag'], report:['Daily report','tag'], approval:['Approval','tag em'] };
 const fmtDate = d => new Date(d).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'});
 const fmtTime = d => new Date(d).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
 let audioCtx = null;
@@ -4832,7 +4855,7 @@ function ding(){
     o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t+1.7);
   }catch(e){}
 }
-function visibleNotifs(){ return isTop() ? STATE.notifications : STATE.notifications.filter(n=>n.from===curName()); }
+function visibleNotifs(){ return isTop() ? STATE.notifications.filter(n=>!((n.type==='report' || n.type==='approval') && n.read)) : STATE.notifications.filter(n=>n.from===curName()); }
 function isUnread(n){ return isTop() ? !n.read : !n.staffRead; }
 const unreadCount = () => visibleNotifs().filter(isUnread).length;
 function renderBadge(){
@@ -4875,6 +4898,9 @@ function openNotif(id){
   const n = STATE.notifications.find(x=>x.id===id); if (!n) return;
   if (isTop()) n.read = true; else n.staffRead = true;
   renderBadge(); togglePanel(false);
+  if (n.type === 'approval'){
+    page = null; openInvoice(n.invoice.no); return;
+  }
   if (n.type === 'report'){
     drOpen = { id:n.rid, date:n.date }; page = null; current = { section:'overview', item:'Daily reports' }; refresh(); return;
   }
