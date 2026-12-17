@@ -3864,28 +3864,35 @@ function renderEmployees(){
     <td>${ROLE_LABEL[a.role] || a.role}</td><td class="r num">${fmt(a.salary || 0)}</td>
     <td>${a.uid ? '<span class="st ok">Has login</span>' : `<button class="btn" data-gl="${a.id}" style="padding:5px 9px">Give login</button>`}</td>
     <td><span class="st ${a.active !== false ? 'ok' : 'cx'}">${a.active !== false ? 'Active' : 'Inactive'}</span></td>
-    <td><button class="btn ghost" data-tg="${a.id}" style="padding:5px 9px">${a.active !== false ? 'Deactivate' : 'Activate'}</button></td></tr>`).join('')
+    <td style="white-space:nowrap"><button class="btn ghost" data-tg="${a.id}" style="padding:5px 9px">${a.active !== false ? 'Deactivate' : 'Activate'}</button> <button class="btn" data-ed="${a.id}" style="padding:5px 9px">Edit</button> <button class="btn ghost" data-del="${a.id}" style="padding:5px 9px;color:#B04A32">Delete</button></td></tr>`).join('')
     || '<tr><td colspan="10" class="empty" style="padding:18px">No employees yet.</td></tr>';
   $('#empBody').querySelectorAll('[data-gl]').forEach(b=> b.onclick = ()=> giveLogin(STATE.accounts.find(x => String(x.id) === b.dataset.gl)));
   $('#empBody').querySelectorAll('[data-tg]').forEach(b=> b.onclick = ()=> toggleEmp(b.dataset.tg));
+  $('#empBody').querySelectorAll('[data-ed]').forEach(b=> b.onclick = ()=> editPerson(STATE.accounts.find(x => String(x.id) === b.dataset.ed)));
+  $('#empBody').querySelectorAll('[data-del]').forEach(b=> b.onclick = ()=> deleteEmployee(STATE.accounts.find(x => String(x.id) === b.dataset.del)));
 }
 async function giveLogin(a){
-  if (!a){ return; }
-  if (!signedInUser()){ toast('Cloud is not connected'); return; }
-  if (!a.phone){ toast('Add the phone number first, then give login'); return; }
-  const email = (prompt('Gmail for ' + a.name + ' (leave empty to log in with the phone number only):', '') || '').trim().toLowerCase();
-  const pw = prompt('Temporary password for ' + a.name + ' (at least 6 characters). They will set a 6-digit PIN at first sign-in:', '') || '';
-  if (pw.length < 6){ toast('Temporary password must be at least 6 characters'); return; }
+  if (!a) return;
+  if (!signedInUser()){ await uiAlert('Not connected', 'The cloud is not connected. Open the app from its hosting link.'); return; }
+  if (!a.phone){ await uiAlert('Phone number needed', 'Add the phone number first, then give the login.'); return; }
+  const v = await uiModal({ title:'Give login to ' + a.name,
+    text:'The person signs in with the phone number and the temporary password. At the first sign-in they set a 6-digit PIN.',
+    fields:[ { key:'email', label:'Gmail (optional, leave empty to use the phone number only)', placeholder:'name@gmail.com', type:'email' },
+             { key:'pw', label:'Temporary password (at least 6 characters)', type:'text', placeholder:'e.g. 123456' } ],
+    okText:'Create login',
+    validate: x => (x.pw || '').length < 6 ? 'The temporary password must be at least 6 characters.' : '' });
+  if (!v) return;
+  const email = (v.email || '').trim().toLowerCase(), pw = v.pw;
   try {
-    const loginExists = await FB.db.collection('loginIds').doc(a.phone).get();
-    if (loginExists.exists){ toast('This phone already has a login'); return; }
+    if ((await FB.db.collection('loginIds').doc(a.phone).get()).exists){ await uiAlert('Already has a login', 'This phone number already has a login.'); return; }
     const authEmail = email || (a.phone + '@rfurn.staff');
     const uid = await createCloudUser(authEmail, pw, { name:a.name, phone:a.phone, email, role:a.role, salary:a.salary || 0,
-      branch:a.branch || '', designation:a.designation || '', active:a.active !== false, mustChangePin:true, createdAt:new Date().toISOString() });
+      branch:a.branch || '', designation:a.designation || '', active:a.active !== false, deleted:false, mustChangePin:true, createdAt:new Date().toISOString() });
     await FB.db.collection('loginIds').doc(a.phone).set({ email:authEmail, uid });
     a.uid = uid; a.email = email; a.hasLogin = true;
-    saveState(); renderEmployees(); toast('Login created. Give the phone number and the temporary password to ' + a.name + '.');
-  } catch(e){ toast('Could not create login: ' + (e.message || e.code)); }
+    saveState(); renderEmployees();
+    await uiAlert('Login created', 'Give ' + a.name + ' the phone number ' + a.phone + ' and the temporary password. They will set a 6-digit PIN at the first sign-in.');
+  } catch(e){ await uiAlert('Could not create the login', friendlyErr(e)); }
 }
 function toggleEmp(id){
   const a = STATE.accounts.find(x => String(x.id) === String(id)); if (!a) return;
@@ -3907,7 +3914,9 @@ async function createStaffAccount(){
   if (STATE.accounts.some(x => x !== a && x.phone === phone)){ toast('This phone is listed for someone else'); return; }
   const btn = $('#acAdd'); btn.disabled = true;
   try {
-    if ((await FB.db.collection('loginIds').doc(phone).get()).exists){ toast('This phone already has a login'); btn.disabled = false; return; }
+    if ((await FB.db.collection('loginIds').doc(phone).get()).exists){ btn.disabled = false; await uiAlert('Already has a login', 'This phone number already has a login. Open Staff accounts and use Edit to change it.'); return; }
+    const same = await FB.db.collection('users').where('phone', '==', phone).get();
+    if (same.docs.some(d => !d.data().deleted)){ btn.disabled = false; await uiAlert('Already in use', 'Another login already uses this phone number.'); return; }
     const authEmail = email || (phone + '@rfurn.staff');
     const info = { name, phone, role, salary, branch:(a && a.branch) || '', designation:(a && a.designation) || '', active:a ? a.active !== false : true };
     const uid = await createCloudUser(authEmail, pw, { ...info, email, mustChangePin:true, createdAt:new Date().toISOString() });
@@ -3915,7 +3924,7 @@ async function createStaffAccount(){
     if (!a){ a = { id:Date.now(), joined:dayKey() }; STATE.accounts.push(a); }
     Object.assign(a, info, { uid, email, hasLogin:true });
     saveState(); renderLoginAccounts(); toast('Account created for ' + name);
-  } catch(e){ btn.disabled = false; toast('Could not create login: ' + (e.message || e.code)); }
+  } catch(e){ btn.disabled = false; await uiAlert('Could not create the login', friendlyErr(e)); }
 }
 async function renderLoginAccounts(){
   const free = STATE.accounts.filter(a => a.role !== 'owner' && !a.uid);
@@ -3940,7 +3949,7 @@ async function renderLoginAccounts(){
   let rows = [];
   try {
     const s = await FB.db.collection('users').where('role', 'in', ['staff', 'manager', 'driver']).get();
-    rows = s.docs.map(d => ({ uid:d.id, ...d.data() }));
+    rows = s.docs.map(d => ({ uid:d.id, ...d.data() })).filter(x => !x.deleted);
   } catch(e){ body.innerHTML = `<tr><td colspan="7" class="empty" style="padding:18px">${esc(e.message || e)}</td></tr>`; return; }
   rows.sort((a,b) => String(a.name || '').localeCompare(String(b.name || '')));
   body.innerHTML = rows.map((a,i)=>`<tr><td>${i+1}</td>
@@ -3948,9 +3957,11 @@ async function renderLoginAccounts(){
       <td>${esc(a.phone || '')}</td><td>${ROLE_LABEL[a.role] || a.role}</td><td class="r num">${fmt(a.salary || 0)}</td>
       <td><span class="st ${a.active !== false ? 'ok' : 'cx'}">${a.active !== false ? 'Active' : 'Inactive'}</span></td>
       <td style="white-space:nowrap"><button class="btn primary" data-open="${a.uid}" style="padding:5px 9px">Open dashboard</button>
-        <button class="btn" data-lg="${a.uid}" data-on="${a.active !== false ? 0 : 1}" style="padding:5px 9px">${a.active !== false ? 'Deactivate' : 'Activate'}</button></td></tr>`).join('')
+        <button class="btn" data-lg="${a.uid}" data-on="${a.active !== false ? 0 : 1}" style="padding:5px 9px">${a.active !== false ? 'Deactivate' : 'Activate'}</button> <button class="btn" data-lged="${a.uid}" style="padding:5px 9px">Edit</button> <button class="btn ghost" data-lgdel="${a.uid}" style="padding:5px 9px;color:#B04A32">Remove</button></td></tr>`).join('')
     || '<tr><td colspan="7" class="empty" style="padding:18px">No login accounts yet.</td></tr>';
   body.querySelectorAll('[data-open]').forEach(b=> b.onclick = ()=> openAsStaff(rows.find(x => x.uid === b.dataset.open)));
+  body.querySelectorAll('[data-lged]').forEach(b=> b.onclick = ()=> editLogin(rows.find(x => x.uid === b.dataset.lged)));
+  body.querySelectorAll('[data-lgdel]').forEach(b=> b.onclick = ()=> removeLogin(rows.find(x => x.uid === b.dataset.lgdel)));
   body.querySelectorAll('[data-lg]').forEach(b=> b.onclick = async ()=>{
     const on = b.dataset.on === '1';
     try { await FB.db.collection('users').doc(b.dataset.lg).update({ active:on }); toast(on ? 'Activated' : 'Deactivated: sign-in is blocked'); renderLoginAccounts(); }
@@ -4022,6 +4033,124 @@ function backToAdmin(){
   document.body.style.paddingTop = '';
   buildMenu(); showView(); renderBadge(); updateProfile();
   toast('Back to admin');
+}
+/* ---------- animated popups in the app's style (replace the browser's plain boxes) ---------- */
+function uiModal(opts){
+  return new Promise(res=>{
+    const ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(28,35,51,.38);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;z-index:400;padding:20px;opacity:0;transition:opacity .25s ease';
+    const fields = (opts.fields || []).map(f=>{
+      const base = 'width:100%;margin-top:6px;padding:11px 13px;border:1px solid #E5E0D6;border-radius:12px;background:#FBFAF6;font:inherit;font-size:15px;color:#1C2333';
+      const input = f.type === 'select'
+        ? `<select data-k="${f.key}" style="${base}">${f.options.map(o=>`<option value="${esc(o.v)}"${String(o.v)===String(f.value)?' selected':''}>${esc(o.t)}</option>`).join('')}</select>`
+        : `<input data-k="${f.key}" type="${f.type || 'text'}" value="${esc(f.value == null ? '' : f.value)}" placeholder="${esc(f.placeholder || '')}" style="${base}">`;
+      return `<label style="display:block;margin-top:12px"><span style="font-size:12px;color:#6B7280;letter-spacing:.02em">${esc(f.label)}</span>${input}</label>`;
+    }).join('');
+    ov.innerHTML = `<div class="uiM" style="background:#fff;border-radius:22px;padding:26px 26px 20px;max-width:460px;width:100%;max-height:90vh;overflow:auto;box-shadow:0 30px 80px rgba(28,35,51,.25);border:1px solid rgba(168,124,61,.28);transform:translateY(18px) scale(.97);transition:transform .32s cubic-bezier(.2,.7,.2,1)">
+      <div style="font-family:'Playfair Display',Georgia,serif;font-size:21px;font-weight:700;color:${opts.danger ? '#B04A32' : '#1C2333'}">${esc(opts.title || '')}</div>
+      ${opts.text ? `<div style="margin-top:8px;color:#4B5563;font-size:14px;line-height:1.55">${esc(opts.text)}</div>` : ''}
+      ${fields}
+      <div class="uiErr" style="color:#B04A32;font-size:13px;min-height:18px;margin-top:10px"></div>
+      <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap">
+        ${opts.noCancel ? '' : `<button data-a="cancel" style="padding:11px 18px;border-radius:12px;border:1px solid #E5E0D6;background:#fff;font:inherit;font-weight:600;cursor:pointer;color:#1C2333">${esc(opts.cancelText || 'Cancel')}</button>`}
+        <button data-a="ok" style="padding:11px 20px;border-radius:12px;border:0;font:inherit;font-weight:700;cursor:pointer;color:#fff;background:${opts.danger ? '#B04A32' : 'linear-gradient(135deg,#1C2333,#A87C3D)'};box-shadow:0 10px 22px rgba(28,35,51,.2)">${esc(opts.okText || 'OK')}</button>
+      </div></div>`;
+    document.body.appendChild(ov);
+    requestAnimationFrame(()=>{ ov.style.opacity = 1; ov.querySelector('.uiM').style.transform = 'none'; });
+    const card = ov.querySelector('.uiM');
+    const collect = ()=>{ const o = {}; ov.querySelectorAll('[data-k]').forEach(el=> o[el.dataset.k] = el.value); return o; };
+    const key = e=>{
+      if (e.key === 'Escape'){ e.preventDefault(); close(null); }
+      else if (e.key === 'Enter' && e.target.tagName === 'INPUT'){ e.preventDefault(); ok(); }
+    };
+    const close = val=>{
+      document.removeEventListener('keydown', key);
+      ov.style.opacity = 0; card.style.transform = 'translateY(10px) scale(.98)';
+      setTimeout(()=>{ ov.remove(); res(val); }, 240);
+    };
+    const ok = ()=>{
+      const v = collect();
+      if (opts.validate){ const err = opts.validate(v); if (err){ ov.querySelector('.uiErr').textContent = err; return; } }
+      close(v);
+    };
+    ov.querySelector('[data-a="ok"]').onclick = ok;
+    const cb = ov.querySelector('[data-a="cancel"]'); if (cb) cb.onclick = ()=> close(null);
+    ov.addEventListener('mousedown', e=>{ if (e.target === ov && !opts.noCancel) close(null); });
+    document.addEventListener('keydown', key);
+    const first = ov.querySelector('[data-k]'); if (first) setTimeout(()=> first.focus(), 300);
+    else { const b = ov.querySelector('[data-a="ok"]'); if (b) setTimeout(()=> b.focus(), 300); }
+  });
+}
+function uiAlert(title, text){ return uiModal({ title, text, okText:'OK', noCancel:true }); }
+function friendlyErr(e){
+  const c = (e && e.code) || '', m = (e && e.message) || '';
+  if (c === 'auth/email-already-in-use' || /already in use/i.test(m)) return 'This Gmail is already used by another login. Use a different Gmail, or leave the Gmail empty so the phone number is used to sign in.';
+  if (c === 'auth/weak-password') return 'The temporary password is too weak. Use at least 6 characters.';
+  if (c === 'auth/invalid-email') return 'The Gmail address is not valid.';
+  if (c === 'permission-denied') return 'Permission denied by the Firebase Rules. Check that the latest rules are published.';
+  return m || c || 'Something went wrong. Please try again.';
+}
+/* ---------- edit and remove people and logins ---------- */
+function samePhoneOther(phone, selfId){ return STATE.accounts.some(x => x.phone === phone && String(x.id) !== String(selfId)); }
+async function editPerson(a){
+  if (!a) return;
+  if (a.uid){ await editLogin(Object.assign({ uid:a.uid }, { name:a.name, phone:a.phone, role:a.role, salary:a.salary, branch:a.branch, designation:a.designation })); return; }
+  const v = await uiModal({ title:'Edit employee', fields:[
+    { key:'name', label:'Full name', value:a.name },
+    { key:'phone', label:'Phone number', value:a.phone || '' },
+    { key:'designation', label:'Designation', value:a.designation || '' },
+    { key:'branch', label:'Branch', type:'select', value:a.branch || 'Store', options:['Store','Mirpur','Keraniganj','Savar','Uttara'].map(x=>({v:x,t:x})) },
+    { key:'role', label:'Role', type:'select', value:a.role, options:[{v:'staff',t:'Staff'},{v:'manager',t:'Manager'},{v:'driver',t:'Driver'}] },
+    { key:'salary', label:'Monthly salary (৳)', type:'number', value:a.salary || 0 } ],
+    validate: x => !x.name.trim() ? 'Enter the name.' : (phoneKey(x.phone) && samePhoneOther(phoneKey(x.phone), a.id) ? 'Another person already uses this phone number.' : '') });
+  if (!v) return;
+  Object.assign(a, { name:v.name.trim(), phone:phoneKey(v.phone), designation:v.designation.trim(), branch:v.branch, role:v.role, salary:+v.salary || 0 });
+  saveState(); renderEmployees(); toast('Saved');
+}
+async function deleteEmployee(a){
+  if (!a) return;
+  if (a.uid){ await uiAlert('This person has a login', 'Remove the login first (Staff accounts → Remove), then delete the employee.'); return; }
+  const v = await uiModal({ title:'Delete ' + a.name + '?', text:'This removes the employee from the lists. Salary and ledger records stay in the history.', okText:'Delete', danger:true, noCancel:false, cancelText:'Keep' });
+  if (!v) return;
+  STATE.accounts = STATE.accounts.filter(x => String(x.id) !== String(a.id));
+  saveState(); renderEmployees(); toast('Deleted');
+}
+async function editLogin(a){
+  if (!a) return;
+  const prof = (await FB.db.collection('users').doc(a.uid).get()).data() || {};
+  const v = await uiModal({ title:'Edit ' + (prof.name || 'login'), text:'Changing the phone number moves the sign-in to the new number.', fields:[
+    { key:'name', label:'Full name', value:prof.name || '' },
+    { key:'phone', label:'Phone number (sign-in)', value:prof.phone || '' },
+    { key:'designation', label:'Designation', value:prof.designation || '' },
+    { key:'branch', label:'Branch', type:'select', value:prof.branch || 'Store', options:['Store','Mirpur','Keraniganj','Savar','Uttara'].map(x=>({v:x,t:x})) },
+    { key:'role', label:'Role', type:'select', value:prof.role || 'staff', options:[{v:'staff',t:'Staff'},{v:'manager',t:'Manager'},{v:'driver',t:'Driver'}] },
+    { key:'salary', label:'Monthly salary (৳)', type:'number', value:prof.salary || 0 } ],
+    validate: x => !x.name.trim() ? 'Enter the name.' : (phoneKey(x.phone).length < 10 ? 'Enter a valid phone number.' : '') });
+  if (!v) return;
+  const newPhone = phoneKey(v.phone), oldPhone = prof.phone || '';
+  try {
+    if (newPhone !== oldPhone){
+      if ((await FB.db.collection('loginIds').doc(newPhone).get()).exists){ await uiAlert('Already in use', 'Another login uses this phone number.'); return; }
+      const authEmail = prof.email || (oldPhone + '@rfurn.staff');
+      await FB.db.collection('loginIds').doc(newPhone).set({ email:authEmail, uid:a.uid });
+      await FB.db.collection('loginIds').doc(oldPhone).delete().catch(()=>{});
+    }
+    const upd = { name:v.name.trim(), phone:newPhone, designation:v.designation.trim(), branch:v.branch, role:v.role, salary:+v.salary || 0 };
+    await FB.db.collection('users').doc(a.uid).update(upd);
+    const local = STATE.accounts.find(x => x.uid === a.uid); if (local) Object.assign(local, upd);
+    saveState(); renderLoginAccounts(); toast('Saved');
+  } catch(e){ await uiAlert('Could not save', friendlyErr(e)); }
+}
+async function removeLogin(a){
+  if (!a) return;
+  const v = await uiModal({ title:'Remove login for ' + a.name + '?', text:'The person can no longer sign in. Their history stays. The phone number becomes free, but the old Gmail stays reserved, so for a new login use a different Gmail.', okText:'Remove login', danger:true, cancelText:'Keep' });
+  if (!v) return;
+  try {
+    await FB.db.collection('users').doc(a.uid).update({ active:false, deleted:true });
+    if (a.phone) await FB.db.collection('loginIds').doc(a.phone).delete().catch(()=>{});
+    const local = STATE.accounts.find(x => x.uid === a.uid); if (local){ local.uid = null; local.hasLogin = false; }
+    saveState(); renderLoginAccounts(); toast('Login removed');
+  } catch(e){ await uiAlert('Could not remove', friendlyErr(e)); }
 }
 let draft = null;   /* a landing page being created, not yet saved to the list */
 function selPage(){ return lpSel==='draft' ? draft : (STATE.pages.find(p=>p.id===lpSel) || null); }
