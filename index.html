@@ -2186,9 +2186,10 @@ async function cloudLoad(){
   cloudReady = true;
   syncStaffMoney();
 }
-let lastCloudJson = '', applyingRemote = false;
+let lastCloudJson = '', applyingRemote = false, cloudPending = false, cloudSaving = false;
 function applyCloudSnap(snap){
   if (!snap || !snap.exists) return;
+  if (cloudPending || cloudSaving) return;
   const json = snap.data().json || '';
   if (json === lastCloudJson) return;
   lastCloudJson = json;
@@ -2215,22 +2216,25 @@ function applyCloudSnap(snap){
 }
 function cloudSaveSoon(){
   if (!cloudReady || !FB || applyingRemote) return;
+  cloudPending = true;
   clearTimeout(cloudTimer);
   cloudTimer = setTimeout(cloudSaveNow, 800);
 }
 async function cloudSaveNow(){
+  cloudPending = false;
   const json = JSON.stringify({ ledgers:STATE.ledgers, expenseSheets:STATE.expenseSheets, settlements:STATE.settlements, salaryMonths:STATE.salaryMonths, pages:STATE.pages, leads:STATE.leads, notifications:STATE.notifications,
       accounts:STATE.accounts, payouts:STATE.payouts, products:STATE.products, moves:STATE.moves, suppliers:STATE.suppliers,
       pos:STATE.pos, drivers:STATE.drivers, vehicles:STATE.vehicles, runs:STATE.runs },
     (k,v)=> (k === 'src' || k === 'photos') ? undefined : v);
   if (json === lastCloudJson) return;
   if (json.length > 950000){ toast('Cloud copy is too large. Photos stay on this device.'); return; }
+  cloudSaving = true;
   try {
     await FB.db.collection('appdata').doc('main').set({ json, updated:new Date().toISOString() });
     lastCloudJson = json;
     mirrorBackup();
-    syncStaffMoney();
   } catch(e){ toast('Cloud save failed: ' + (e.code || e.message)); }
+  finally { cloudSaving = false; }
 }
 const sentMoney = {};
 let myMoneyJson = 'null';
@@ -2413,7 +2417,7 @@ async function renderSmsHub(){
   $('#smsTest').onclick = async ()=>{
     const to = $('#smsTo').value.trim(), message = $('#smsMsg').value.trim();
     if (!to || !message){ toast('Number and message are required'); return; }
-    try { const r = await callFn('sendTestSms', { to, message }); $('#smsOut').textContent = 'Sent via ' + r.provider + '. Provider response: ' + r.response; }
+    try { const r = await sendSmsNow(to, message); $('#smsOut').textContent = 'Status: ' + r.status + '. Provider response: ' + r.response; }
     catch(e){ $('#smsOut').textContent = 'Could not send: ' + (e.message || e); }
   };
   $('#smsRetry').onclick = async ()=>{
@@ -2515,7 +2519,7 @@ async function smsPopup(inv){
       try { const d = await FB.db.collection('smsTemplates').doc('main').get(); saved = d.exists ? d.data() : {}; } catch(e){}
       if (chosen.startsWith('confirmed') && (saved._on || {}).confirmed === false){ skip(); return; }
       const base = saved[chosen] || SMS_TEMPLATES.find(x=>x[0] === chosen)[2];
-      const r = await callFn('sendCustomerSms', { to: inv.phone, text: fillSms(base, inv), template: chosen, invoice: inv.no });
+      const r = await sendSmsNow(inv.phone, fillSms(base, inv));
       if (r && r.status === 'sent'){ inv.smsFor = inv.status; toast('SMS sent to ' + inv.phone); close(); return; }
       setMsg('The SMS provider did not accept the message. Check the balance, API key and sender ID in SMS Hub.', true);
     } catch(e){ setMsg('SMS not sent: ' + (e.message || e.code || e), true); }
@@ -2623,6 +2627,7 @@ function reviveInvoice(raw, photos){
   return i;
 }
 function saveInvoiceDoc(inv){
+  if (VIEW_AS) return;
   if (!signedInUser() || !inv || !inv.no) return;
   const doc = invoiceDocData(inv);
   FB.db.collection('invoices').doc(String(inv.no)).set(doc).catch(e=> toast('Invoice save failed: ' + (e.code || e.message)));
@@ -2694,6 +2699,9 @@ function backupDownload(){
   toast('Backup downloaded');
 }
 /* ---------- sign-in with phone or email and a 6-digit PIN ---------- */
+/* ---------- remember only the phone/email on this device (never the PIN) ---------- */
+function lastLoginId(){ try { return localStorage.getItem('rf_last_login') || ''; } catch(e){ return ''; } }
+function rememberLogin(v){ try { if (v) localStorage.setItem('rf_last_login', v); } catch(e){} }
 function phoneKey(v){
   let d = String(v || '').replace(/\D/g, '');
   if (d.startsWith('880')) d = '0' + d.slice(3);
@@ -2726,7 +2734,7 @@ function fbShowLogin(){
     </div>
     <div class="lgDivider">secure sign in</div>
     <div style="display:grid;gap:14px;margin-top:10px">
-      <div><div class="lgLabel">Phone or email</div><div class="lgField">${ico.user}<input id="liId" autocomplete="username" placeholder="01XXXXXXXXX or name@mail.com"></div></div>
+      <div><div class="lgLabel">Phone or email</div><div class="lgField">${ico.user}<input id="liId" autocomplete="username" placeholder="01XXXXXXXXX or name@mail.com" value="${esc(lastLoginId())}"></div></div>
       <div class="lgField">${ico.lock}<input id="liPin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="Enter PIN number"></div>
     </div>
     <button class="lgBtn" id="liGo">Log In</button>
@@ -2734,11 +2742,13 @@ function fbShowLogin(){
     <div class="lgErr" id="liErr"></div>
     <div class="lgFoot">Madaninagar Gol Chattar · Siddhirganj, Narayanganj</div>`;
   if (new URLSearchParams(location.search).get('out') === 'idle') $('#liErr').textContent = 'You were signed out after 30 minutes without activity. Please sign in again.';
+  if (lastLoginId()) $('#liPin').focus();
   const go = async ()=>{
     $('#liErr').textContent = '';
     const pin = $('#liPin').value;
     if (pin.length < 6){ $('#liErr').textContent = 'PIN must be at least 6 characters'; return; }
     $('#liGo').disabled = true; $('#liGo').textContent = 'Signing in…';
+    rememberLogin($('#liId').value.trim());
     try { const email = await resolveLoginId($('#liId').value); await FB.auth.signInWithEmailAndPassword(email, pin); }
     catch(e){
       const wrong = ['auth/invalid-credential','auth/wrong-password','auth/user-not-found','auth/invalid-login-credentials'].includes(e.code);
@@ -2958,7 +2968,7 @@ function drStatusChip(s){
 }
 async function renderDailyForm(){
   const body = $('#drBody');
-  const uid = FB.auth.currentUser.uid;
+  const uid = VIEW_AS ? VIEW_AS.uid : FB.auth.currentUser.uid;
   const date = $('#drDate') ? $('#drDate').value : dayKey();
   let r = null;
   try { const s = await FB.db.collection('dailyReports').doc(uid + '_' + date).get(); r = s.exists ? s.data() : null; } catch(e){}
@@ -2991,6 +3001,7 @@ async function renderDailyForm(){
   body.insertAdjacentHTML('beforeend', '<div class="card" style="max-width:760px;margin-top:14px;overflow-x:auto"><h3>My reports</h3><div id="drList" class="hint" style="margin-top:8px">Loading…</div></div>');
   watchMyReports(uid);
   $('#drDate').onchange = renderDailyForm;
+  if (VIEW_AS){ const sb = $('#drSubmit'); if (sb) sb.disabled = true; }
   ($('#drSubmit') || {}).onclick = async ()=>{
     const cust = +$('#drCust').value || 0, orders = +$('#drOrders').value || 0;
     const talks = $('#drTalks').value.trim(), noOrder = $('#drNoOrder').value.trim();
@@ -3060,31 +3071,76 @@ function attachReportInbox(){
 }
 async function renderDailyAdmin(){
   const body = $('#drABody');
-  const date = drOpen ? drOpen.date : ($('#drADate') ? $('#drADate').value : dayKey());
+  const from = $('#drAFrom') ? $('#drAFrom').value : dayKey(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+  const to = $('#drATo') ? $('#drATo').value : dayKey();
+  const single = from === to;
   body.innerHTML = '<div class="card"><div class="hint">Loading…</div></div>';
   let rows = [], people = [];
   try {
-    const snap = await FB.db.collection('dailyReports').where('date', '==', date).get();
+    const snap = await FB.db.collection('dailyReports').where('date', '>=', from).where('date', '<=', to).get();
     rows = snap.docs.map(d=>({ id:d.id, ...d.data() }));
     const us = await FB.db.collection('users').where('active', '==', true).get();
     people = us.docs.map(d=>({ uid:d.id, ...d.data() })).filter(u=>u.role === 'staff' || u.role === 'manager');
   } catch(e){ body.innerHTML = `<div class="card" style="color:var(--rust)">${esc(e.message || e)}</div>`; return; }
-  const missing = people.filter(p=> !rows.some(r=>r.uid === p.uid));
-  rows.sort((a,b)=> (a.name || '').localeCompare(b.name || ''));
+  rows.sort((a,b)=> (a.date + (a.name||'')).localeCompare(b.date + (b.name||'')));
+  const missing = single ? people.filter(p=> !rows.some(r=>r.uid === p.uid)) : [];
+  const tot = k => rows.reduce((x,r)=>x + (+r[k] || 0), 0);
   body.innerHTML = `
     <div class="card" style="margin-bottom:14px;display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
-      <label class="field" style="max-width:220px">Date<input type="date" id="drADate" value="${date}"></label>
-      <div class="hint">${rows.length} submitted · ${missing.length} not submitted</div></div>
-    <div class="card" style="margin-bottom:14px"><table class="tbl"><thead><tr><th>Name</th><th>Branch</th><th>Role</th><th class="r">Customers</th><th class="r">Orders</th><th class="r">Convinced</th><th>Status</th><th>Action</th></tr></thead><tbody>${
-      rows.length ? rows.map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(r.branch || '')}</td><td>${esc(ROLE_LABEL[r.role] || r.role)}</td>
-        <td class="r num">${r.customers || 0}</td><td class="r num">${r.orders || 0}</td><td class="r num">${r.convinced || 0}</td>
+      <label class="field" style="max-width:200px">From<input type="date" id="drAFrom" value="${from}"></label>
+      <label class="field" style="max-width:200px">To<input type="date" id="drATo" value="${to}"></label>
+      <button class="btn" id="drARange">Show</button>
+      <div style="flex:1"></div>
+      <button class="btn primary" id="drAPrint">Print report</button>
+      <button class="btn" id="drAPdf">Download PDF</button>
+      <div class="hint" style="width:100%">${rows.length} reports · ${tot('customers')} customers · ${tot('orders')} orders · travel ${fmt(tot('expense'))}${single ? ' · ' + missing.length + ' not submitted' : ''}</div></div>
+    <div class="card" style="margin-bottom:14px;overflow-x:auto"><table class="tbl" style="min-width:980px"><thead><tr><th>Date</th><th>Name</th><th>Branch</th><th>Role</th><th class="r">Customers</th><th class="r">Orders</th><th class="r">Travel ৳</th><th>Status</th><th>Action</th></tr></thead><tbody>${
+      rows.length ? rows.map(r=>`<tr><td>${esc(r.date)}</td><td>${esc(r.name)}</td><td>${esc(r.branch || '')}</td><td>${esc(ROLE_LABEL[r.role] || r.role)}</td>
+        <td class="r num">${r.customers || 0}</td><td class="r num">${r.orders || 0}</td><td class="r num">${fmt(r.expense || 0)}</td>
         <td>${drStatusChip(r.status)}</td><td><button class="btn" data-dr="${r.id}" style="padding:5px 9px">Open</button></td></tr>`).join('')
-      : '<tr><td colspan="8" class="empty" style="padding:22px">No reports for this date.</td></tr>'}</tbody></table></div>
-    <div class="card" style="margin-bottom:14px"><h3>Not submitted yet</h3><div class="hint" style="margin-top:8px">${missing.length ? missing.map(m=>esc(m.name)).join(' · ') : 'Everyone has submitted.'}</div></div>
+      : '<tr><td colspan="9" class="empty" style="padding:22px">No reports in this range.</td></tr>'}</tbody></table></div>
+    ${single ? `<div class="card" style="margin-bottom:14px"><h3>Not submitted yet</h3><div class="hint" style="margin-top:8px">${missing.length ? missing.map(m=>esc(m.name)).join(' · ') : 'Everyone has submitted.'}</div></div>` : ''}
     <div id="drDetail"></div>`;
-  $('#drADate').onchange = renderDailyAdmin;
+  $('#drARange').onclick = renderDailyAdmin;
+  $('#drAPrint').onclick = ()=> dailyPrint(from, to, rows);
+  $('#drAPdf').onclick = ()=> dailyPdf(from, to, rows);
   body.querySelectorAll('[data-dr]').forEach(b=> b.onclick = ()=> drDetail(rows.find(r=>r.id === b.dataset.dr)));
-  if (drOpen){ const id = drOpen.id; drOpen = null; drDetail(rows.find(r=>r.id === id)); }
+}
+function dailyReportHtml(from, to, rows){
+  const dt = s => new Date(s + 'T00:00:00').toLocaleDateString('en-GB', { day:'2-digit', month:'short', year:'numeric' });
+  const sumOf = k => rows.reduce((x,r)=>x + (+r[k] || 0), 0);
+  const per = {};
+  rows.forEach(r=>{ const k = r.name || '—'; per[k] = per[k] || { name:k, branch:r.branch || '', days:0, customers:0, orders:0, expense:0 };
+    per[k].days++; per[k].customers += +r.customers || 0; per[k].orders += +r.orders || 0; per[k].expense += +r.expense || 0; });
+  const logo = logoSrc();
+  return `<style>${SHEET_CSS}</style><div class="sh">${sheetHead('', '')}
+    <div class="ttl" style="margin-top:4px">Daily report · ${dt(from)} to ${dt(to)}</div>
+    <h3 style="font-size:12px;margin:10px 0 4px">Summary by person</h3>
+    <table><thead><tr><th>Name</th><th>Branch</th><th class="r">Days submitted</th><th class="r">Customers</th><th class="r">Orders</th><th class="r">Travel (৳)</th></tr></thead>
+      <tbody>${Object.values(per).map(p=>`<tr><td>${esc(p.name)}</td><td>${esc(p.branch)}</td><td class="r">${p.days}</td><td class="r">${p.customers}</td><td class="r">${p.orders}</td><td class="r">${fmt(p.expense)}</td></tr>`).join('') || '<tr><td colspan="6" class="c">No reports</td></tr>'}</tbody>
+      <tfoot><tr class="tot"><td colspan="2">Total</td><td class="r">${rows.length}</td><td class="r">${sumOf('customers')}</td><td class="r">${sumOf('orders')}</td><td class="r">${fmt(sumOf('expense'))}</td></tr></tfoot></table>
+    <h3 style="font-size:12px;margin:14px 0 4px">Every report</h3>
+    <table><thead><tr><th>Date</th><th>Name</th><th class="r">Customers</th><th class="r">Orders</th><th>Customer conversations</th><th>Confirmed orders</th><th>If no order, why</th><th class="r">Travel (৳)</th><th>Status</th></tr></thead>
+      <tbody>${rows.map(r=>`<tr><td>${esc(r.date)}</td><td>${esc(r.name)}</td><td class="r">${r.customers || 0}</td><td class="r">${r.orders || 0}</td>
+        <td>${esc(r.talks || '')}</td><td>${esc(r.confirmed || '')}</td><td>${esc(r.noOrderReason || '')}</td><td class="r">${fmt(r.expense || 0)}</td><td>${esc(({submitted:'Submitted',approved:'Approved',rejected:'Rejected'})[r.status] || r.status || '')}</td></tr>`).join('')}</tbody></table>
+    <div class="sig"><div>Prepared by</div><div>Checked by</div><div>Approved by owner</div></div></div>`;
+}
+async function dailyPrint(from, to, rows){
+  $('#printArea').innerHTML = dailyReportHtml(from, to, rows); await waitImages($('#printArea'));
+  try { window.print(); } catch(e){ toast('Printing is not available in this preview'); }
+}
+async function dailyPdf(from, to, rows){
+  if (typeof html2canvas === 'undefined' || !window.jspdf){ toast('PDF tool is loading. Try again.'); return; }
+  const pa = $('#printArea'); pa.innerHTML = dailyReportHtml(from, to, rows);
+  pa.style.cssText = 'display:block;position:fixed;left:-10000px;top:0;width:794px;background:#fff';
+  try {
+    const canvas = await html2canvas(pa, { scale:2, backgroundColor:'#ffffff' });
+    const { jsPDF } = window.jspdf; const pdf = new jsPDF('p','mm','a4');
+    let w = 190, hgt = w * canvas.height / canvas.width; if (hgt > 277){ hgt = 277; w = hgt * canvas.width / canvas.height; }
+    pdf.addImage(canvas.toDataURL('image/png'), 'PNG', (210 - w) / 2, 10, w, hgt);
+    pdf.save('daily-report-' + from + '-to-' + to + '.pdf');
+  } catch(e){ toast('Could not create the PDF'); }
+  finally { pa.style.cssText = ''; pa.innerHTML = ''; }
 }
 function drDetail(r){
   if (!r) return;
@@ -3397,7 +3453,7 @@ function settleCalc(run, st){
   invs.forEach(o => { coll.cash += +o.s.cash || 0; coll.bank += +o.s.bank || 0; coll.bkash += +o.s.bkash || 0; coll.cheque += +o.s.cheque || 0; });
   const collected = coll.cash + coll.bank + coll.bkash + coll.cheque;
   const exp = {}; let expTotal = 0;
-  EXP_KEYS.forEach(([k]) => { exp[k] = +((st.exp || {})[k]) || 0; expTotal += exp[k]; });
+  EXP_KEYS.forEach(([k]) => { exp[k] = k === 'oil' && st.oilCells ? st.oilCells.reduce((x,v)=>x + (+v || 0), 0) : (+((st.exp || {})[k]) || 0); expTotal += exp[k]; });
   const fromCash = st.expFrom !== 'own';
   const expect = { cash: coll.cash - (fromCash ? expTotal : 0), bank: coll.bank, bkash: coll.bkash, cheque: coll.cheque };
   const got = { cash:+(st.dep || {}).cash || 0, bank:+(st.dep || {}).bank || 0, bkash:+(st.dep || {}).bkash || 0, cheque:+(st.dep || {}).cheque || 0 };
@@ -3407,6 +3463,69 @@ function settleCalc(run, st){
     expectTotal: Object.values(expect).reduce((a,b) => a + b, 0), gotTotal: Object.values(got).reduce((a,b) => a + b, 0),
     diffTotal: Object.values(diff).reduce((a,b) => a + b, 0) };
 }
+function settlementHtml(run, st, edit){
+  const c = settleCalc(run, st);
+  const now = new Date();
+  const t = v => esc(v == null ? '' : v);
+  const txt = (attr, val, w) => edit ? `<input ${attr} value="${t(val)}" class="ed" style="width:${w || '100%'}">` : t(val);
+  const num = (attr, val) => edit ? `<input type="number" min="0" ${attr} value="${val ? val : ''}" class="ed r" style="width:100%">` : (val ? fmt(val) : '');
+  const money = v => v ? fmt(v) : '';
+  const auto = c.invs.filter(o => !o.manual);
+  const manual = (st.lines || []);
+  const dueAmt = Math.max(0, c.expectTotal - c.gotTotal), owedDriver = c.expectTotal < 0 ? -c.expectTotal : 0;
+  const rowsInv = auto.map((o,i)=>`<tr><td class="c">${i+1}.</td><td>${t(o.s.invNo)}</td><td>${t(o.inv.staff)}</td><td class="r">${money(o.inv.total)}</td>${edit ? '<td></td>' : ''}</tr>`).join('')
+    + manual.map((l,i)=>`<tr><td class="c">${auto.length + i + 1}.</td><td>${txt(`data-ln="${i}" data-lk="no"`, l.no)}</td><td>${txt(`data-ln="${i}" data-lk="staff"`, l.staff)}</td>
+        <td>${num(`data-ln="${i}" data-lk="amount"`, l.amount)}</td>${edit ? `<td><button class="xb" data-lndel="${i}">×</button></td>` : ''}</tr>`).join('');
+  const oil = Array.from({ length:6 }, (_, i) => (st.oilCells && st.oilCells[i]) || 0);
+  const oilCells = `<td colspan="4"><div style="display:flex;gap:6px;flex-wrap:nowrap;align-items:center;overflow-x:auto">${oil.map((v,i)=> edit
+    ? `<input type="number" min="0" data-oil="${i}" value="${v || ''}" placeholder="0" style="width:72px;min-width:72px;height:32px;border:1px solid #E5E0D6;border-radius:8px;padding:4px 6px;background:#FBFAF6;text-align:right;font:inherit">`
+    : `<span style="display:inline-block;min-width:66px;height:24px;border:1px solid #E5E0D6;border-radius:6px;padding:3px 6px;text-align:right">${v ? fmt(v) : ''}</span>`).join('')}</div></td>`;
+  return `<style>${SHEET_CSS}
+    .sh .g2{ width:100%; border-collapse:collapse; } .sh .g2 th, .sh .g2 td{ border:1px solid #E5E0D6; padding:6px 8px; font-size:11px; color:#1C2333; }
+    .sh .g2 th{ background:#F6F3EC; color:#1C2333; text-align:left; font-weight:700; }
+    .sh .g2 .tot td, .sh .g2 .tot th{ background:#1C2333; color:#fff; font-weight:700; }
+    .sh .g2 .grn{ color:#3F7355; font-weight:700; }
+    .sh .g2 .c{ text-align:center; } .sh .g2 .r{ text-align:right; } .sh .g2 .red{ color:#B04A32; font-weight:700; }
+    .sh .ed{ border:0; background:transparent; font:inherit; padding:0; color:#1C2333; }
+    .sh .ed.r{ text-align:right; }
+    .sh .mt{ margin-top:10px; } .sh .sec{ text-align:center; color:#B04A32; font-weight:700; margin:14px 0 6px; }
+    .sh .ttl2{ text-align:center; color:#A87C3D; font-weight:700; text-decoration:underline; font-size:16px; margin:12px 0 8px; font-family:"Playfair Display",Georgia,serif; }
+    .sh .xb{ border:0; background:none; color:#B04A32; cursor:pointer; font-size:14px; }
+    .sh .addrow{ width:100%; background:linear-gradient(135deg,#1C2333,#A87C3D); color:#fff; border:0; border-radius:10px; padding:8px; margin-top:8px; cursor:pointer; font-weight:700; }
+  </style><div class="sh">
+    <div class="hd">${logoSrc() ? `<img src="${logoSrc()}" alt="">` : ''}
+      <div class="co"><h1>RAHMAN FURNITURE</h1><div class="ad">Madaninagar Gol Chattar, Nurbag 2nd Goli</div><div class="ad">Siddhirganj, Narayanganj, Dhaka - 1430</div><div class="ad">Phone: +880 1794-526688</div></div>
+      <div style="border:1px solid #1C2333;padding:6px 10px;font-size:11px;min-width:150px"><b>Date:</b> ${now.toLocaleDateString('en-GB')}<br><b>Time:</b> ${now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}</div></div>
+    <div class="ttl2">Final Delivery Settlement</div>
+    <table class="g2"><tr><th style="width:17%">Route/Location:</th><td>${txt('data-k="route"', st.route)}</td><th style="width:14%">Drop Points:</th><td>${t(c.drops.join(', '))}</td></tr>
+      <tr><th>Driver Name:</th><td>${t(run.driver)}</td><th>Labour Name(s):</th><td>${txt('data-k="labour"', st.labour)}</td></tr></table>
+    <table class="g2 mt"><thead><tr><th class="c" style="width:10%">SL No.</th><th>Invoice No.</th><th>Sales person</th><th class="r" style="width:20%">Amount</th>${edit ? '<th style="width:6%"></th>' : ''}</tr></thead>
+      <tbody>${rowsInv || `<tr><td class="c">1.</td><td></td><td></td><td></td>${edit ? '<td></td>' : ''}</tr>`}</tbody>
+      <tfoot><tr><td colspan="3" class="r red">Total</td><td class="r"><b>${money(c.amount)}</b></td>${edit ? '<td></td>' : ''}</tr></tfoot></table>
+    ${edit ? '<button class="addrow" id="addLn">+ Add Row</button>' : ''}
+    <div class="sec">Total Delivery Expenses</div>
+    <table class="g2">
+      <tr><th rowspan="2" style="width:14%">Oil (Multiple)</th>${oilCells}<th style="width:14%">Mileage</th><td class="r" style="width:14%">${num('data-exp="mileage"', st.exp && st.exp.mileage)}</td></tr>
+      <tr><td colspan="4" class="c"><b>Total Oil Cost: ${money(c.exp.oil)}</b></td><th>Labour Cost</th><td class="r">${num('data-exp="labour"', st.exp && st.exp.labour)}</td></tr>
+      <tr><th>Toll</th><td colspan="4" class="r">${num('data-exp="toll"', st.exp && st.exp.toll)}</td><th></th><td></td></tr>
+      <tr><th>Driver Meal</th><td colspan="4" class="r">${num('data-exp="meal"', st.exp && st.exp.meal)}</td><th>Other Expenses</th><td class="r">${num('data-exp="other"', st.exp && st.exp.other)}</td></tr>
+      <tr><td colspan="4" style="vertical-align:top">${edit ? `<textarea data-k="otherNote" class="ed" rows="2" style="width:100%;border:1px solid #E5E0D6" placeholder="Note for other expenses">${t(st.otherNote)}</textarea>` : t(st.otherNote)}</td><td colspan="2"></td><td></td></tr>
+      <tr class="tot"><td colspan="6" class="r"><b>Total</b></td><td class="r"><b>${money(c.expTotal)}</b></td></tr>
+    </table>
+    <table class="g2 mt" style="width:62%">
+      <tr><th>Total Amount</th><td class="r">${money(c.amount)}</td></tr>
+      <tr><th class="red">Total Delivery Expenses</th><td class="r">${money(c.expTotal)}</td></tr>
+      <tr><th class="grn">Total Amount Collected</th><td class="r"><b>${money(c.collected)}</b></td></tr></table>
+    <table class="g2 mt">
+      <tr><th style="width:16%">Total Deposit</th><th class="c">Cash</th><td class="r">${num('data-dep="cash"', st.dep && st.dep.cash)}</td><th class="c">Bank</th><td class="r">${num('data-dep="bank"', st.dep && st.dep.bank)}</td><th class="c">BKash</th><td class="r">${num('data-dep="bkash"', st.dep && st.dep.bkash)}</td></tr>
+      <tr><th class="grn">Total Pays</th><td colspan="6" class="r"><b>${money(c.gotTotal)}</b></td></tr>
+      <tr><th class="red">Due</th><td colspan="6" class="r"><b>${fmt(dueAmt)}</b>${owedDriver ? ' <span class="muted">· company owes the driver ' + fmt(owedDriver) + '</span>' : ''}</td></tr>
+      <tr><th>Credit (carry to next settlement)</th><td colspan="6">${txt('data-k="credit"', st.credit)}</td></tr>
+    </table>
+    <div style="margin-top:10px"><b>Note:</b>${edit ? `<textarea data-k="note" class="ed" rows="2" style="width:100%;border:1px solid #E5E0D6;margin-top:4px" placeholder="Important information here">${t(st.note)}</textarea>` : `<div style="border:1px solid #E5E0D6;min-height:36px;padding:6px;white-space:pre-wrap">${t(st.note)}</div>`}</div>
+    <div class="sig" style="margin-top:50px"><div style="width:38%">Owner's Signature</div><div style="width:38%">Account Manager</div></div>
+  </div>`;
+}
 function renderSettlement(){
   const body = $('#setBody');
   const runs = [...STATE.runs].sort((a,b) => String(b.id).localeCompare(String(a.id)));
@@ -3415,101 +3534,36 @@ function renderSettlement(){
   SET_RUN_PREF = null;
   const run = runFor(runId) || runs[0];
   const st = settleFor(run.id);
-  const c = settleCalc(run, st);
-  const money = n => fmt(n);
-  const sign = n => (n > 0 ? '+' : '') + fmt(n);
-  const dcol = n => Math.abs(n) < 0.5 ? 'var(--sage)' : 'var(--rust)';
   body.innerHTML = `
     <div class="card" style="margin-bottom:14px;display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
       <label class="field" style="min-width:240px">Delivery run<select id="setRun">${runs.map(r=>`<option value="${r.id}"${String(r.id)===String(run.id)?' selected':''}>${esc(r.no || 'Run')} · ${esc(r.driver || '')}</option>`).join('')}</select></label>
       <div style="flex:1"></div>
+      <button class="btn" id="setClear">Clear</button>
       <button class="btn" id="setSave">Save</button>
       <button class="btn" id="setPrint">Print</button>
-      <button class="btn primary" id="setPdf">Download PDF</button>
-    </div>
-    <div class="card" style="margin-bottom:14px">
-      <div class="formgrid">
-        <div><div class="muted" style="font-size:12px">Driver</div><b>${esc(run.driver || '—')}</b></div>
-        <label class="field">Route / from<input id="setRoute" value="${esc(st.route || '')}"></label>
-        <div><div class="muted" style="font-size:12px">Drop points (auto)</div><b>${esc(c.drops.join(', ') || '—')}</b></div>
-        <label class="field">Labour name(s)<input id="setLabour" value="${esc(st.labour || '')}"></label>
-      </div>
-    </div>
-    <div class="card" style="margin-bottom:14px"><h3>Invoices in this run (auto)</h3>
-      <table class="tbl" style="margin-top:8px"><thead><tr><th>#</th><th>Invoice</th><th>Customer</th><th>Sales person</th><th class="r">Amount</th><th class="r">Collected</th></tr></thead>
-      <tbody>${c.invs.map((o,i)=>`<tr><td>${i+1}</td><td>${esc(o.s.invNo)}</td><td>${esc(o.inv.customer || '')}</td><td>${esc(o.inv.staff || '')}</td>
-        <td class="r num">${money(o.inv.total || 0)}</td><td class="r num">${money((+o.s.cash||0)+(+o.s.bank||0)+(+o.s.bkash||0)+(+o.s.cheque||0))}</td></tr>`).join('') || '<tr><td colspan="6" class="empty" style="padding:18px">No invoices.</td></tr>'}
-      </tbody><tfoot><tr><td colspan="4"><b>Total</b></td><td class="r num"><b>${money(c.amount)}</b></td><td class="r num"><b>${money(c.collected)}</b></td></tr></tfoot></table></div>
-    ${linesCard(st)}
-    <div class="card" style="margin-bottom:14px"><h3>Delivery expenses</h3>
-      <div class="formgrid" style="margin-top:8px">
-        ${EXP_KEYS.map(([k,l])=>`<label class="field">${l} (৳)<input type="number" min="0" data-exp="${k}" value="${st.exp && st.exp[k] ? st.exp[k] : ''}"></label>`).join('')}
-        <label class="field">Other expenses note<input id="setOtherNote" value="${esc(st.otherNote || '')}"></label>
-      </div>
-      <div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="muted">Expenses paid from</span>
-        <select id="setExpFrom"><option value="cash"${st.expFrom !== 'own' ? ' selected' : ''}>Cash collected</option><option value="own"${st.expFrom === 'own' ? ' selected' : ''}>Driver's own money</option></select>
-        <b style="margin-left:auto">Total expenses: ${money(c.expTotal)}</b></div></div>
-    <div class="card" style="margin-bottom:14px"><h3>Deposit check</h3>
-      <table class="tbl" style="margin-top:8px"><thead><tr><th>Method</th><th class="r">Expected</th><th class="r">Deposited</th><th class="r">Difference</th></tr></thead>
-      <tbody>${['cash','bank','bkash','cheque'].map(k=>`<tr><td>${({cash:'Cash',bank:'Bank',bkash:'bKash',cheque:'Cheque'})[k]}</td>
-        <td class="r num">${money(c.expect[k])}</td>
-        <td class="r"><input type="number" min="0" data-dep="${k}" value="${st.dep && st.dep[k] ? st.dep[k] : ''}" style="width:130px;text-align:right"></td>
-        <td class="r num" style="color:${dcol(c.diff[k])};font-weight:700">${sign(c.diff[k])}</td></tr>`).join('')}</tbody>
-      <tfoot><tr><td><b>Total</b></td><td class="r num"><b>${money(c.expectTotal)}</b></td><td class="r num"><b>${money(c.gotTotal)}</b></td>
-        <td class="r num" style="color:${dcol(c.diffTotal)};font-weight:800">${sign(c.diffTotal)}</td></tr></tfoot></table>
-      <div class="hint" style="margin-top:10px">${Math.abs(c.diffTotal) < 0.5 ? 'Balanced. Everything is deposited.' : (c.diffTotal < 0 ? 'Short: the driver has deposited less than expected.' : 'Excess: the driver has deposited more than expected.')}</div></div>
-    <div class="card"><label class="field">Note<textarea id="setNote" class="ta" rows="3">${esc(st.note || '')}</textarea></label></div>`;
-  const pick = () => { renderSettlement(); };
+      <button class="btn primary" id="setPdf">Download PDF</button></div>
+    <div class="card" style="padding:18px" id="setSheet">${settlementHtml(run, st, true)}</div>`;
+  const pick = ()=> renderSettlement();
+  const save = ()=> saveState();
   $('#setRun').onchange = pick;
-  const save = ()=>{ saveState(); };
-  $('#setRoute').onchange = e=>{ st.route = e.target.value; save(); pick(); };
-  $('#setLabour').onchange = e=>{ st.labour = e.target.value; save(); pick(); };
-  $('#setOtherNote').onchange = e=>{ st.otherNote = e.target.value; save(); };
-  $('#setExpFrom').onchange = e=>{ st.expFrom = e.target.value; save(); pick(); };
-  $('#setNote').onchange = e=>{ st.note = e.target.value; save(); };
+  body.querySelectorAll('[data-k]').forEach(el=> el.onchange = ()=>{ st[el.dataset.k] = el.value; save(); pick(); });
   body.querySelectorAll('[data-exp]').forEach(el=> el.onchange = ()=>{ st.exp = Object.assign({}, st.exp || {}, { [el.dataset.exp]: +el.value || 0 }); save(); pick(); });
   body.querySelectorAll('[data-dep]').forEach(el=> el.onchange = ()=>{ st.dep = Object.assign({}, st.dep || {}, { [el.dataset.dep]: +el.value || 0 }); save(); pick(); });
-  $('#setSave').onclick = ()=>{ st.status = 'settled'; st.savedAt = new Date().toISOString(); save(); toast('Settlement saved'); };
-  $('#setPrint').onclick = ()=> settlementPrint(run, st);
-  $('#setPdf').onclick = ()=> settlementPdf(run, st);
+  body.querySelectorAll('[data-oil]').forEach(el=> el.onchange = ()=>{ st.oilCells = st.oilCells || [0,0,0,0]; st.oilCells[+el.dataset.oil] = +el.value || 0; save(); pick(); });
   body.querySelectorAll('[data-ln]').forEach(el=> el.onchange = ()=>{
     st.lines = st.lines || []; const ln = st.lines[+el.dataset.ln]; if (!ln) return;
-    ln[el.dataset.k] = el.type === 'number' ? (+el.value || 0) : el.value; save(); pick();
+    ln[el.dataset.lk] = el.type === 'number' ? (+el.value || 0) : el.value; save(); pick();
   });
   body.querySelectorAll('[data-lndel]').forEach(b=> b.onclick = ()=>{ st.lines.splice(+b.dataset.lndel, 1); save(); pick(); });
-  const addLn = $('#lnAdd'); if (addLn) addLn.onclick = ()=>{ st.lines = st.lines || []; st.lines.push({ no:'', customer:'', staff:'', district:'', amount:0, cash:0, bank:0, bkash:0, cheque:0 }); save(); pick(); };
-}
-function settlementHtml(run, st){
-  const c = settleCalc(run, st);
-  const now = new Date();
-  const e = k => c.exp[k] ? fmt(c.exp[k]) : '';
-  const due = c.expectTotal - c.gotTotal;
-  const cell = v => esc(v || '');
-  return `<style>${SHEET_CSS}
-    .sh table.g td, .sh table.g th{ border:1px solid #1C2333; }
-    .sh table.g th{ background:#fff; color:#1C2333; text-align:left; font-weight:700; width:18%; }
-    .sh .red{ color:#B04A32; } .sh .grn{ color:#3F7355; }
-  </style><div class="sh">
-    ${sheetHead('Final Delivery Settlement', `<div style="border:1px solid #1C2333;padding:6px 10px"><b>Date:</b> ${now.toLocaleDateString('en-GB')}<br><b>Time:</b> ${now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}</div>`)}
-    <table class="g"><tr><th>Route / Location</th><td>${cell(st.route)}</td><th>Drop Points</th><td>${cell(c.drops.join(', '))}</td></tr>
-      <tr><th>Driver Name</th><td>${cell(run.driver)}</td><th>Labour Name(s)</th><td>${cell(st.labour)}</td></tr></table>
-    <table class="g" style="margin-top:10px"><thead><tr><th class="c">SL No.</th><th>Invoice No.</th><th>Sales person</th><th class="r">Amount</th></tr></thead>
-      <tbody>${c.invs.map((o,i)=>`<tr><td class="c">${i+1}.</td><td>${cell(o.s.invNo)}</td><td>${cell(o.inv.staff)}</td><td class="r">${fmt(o.inv.total || 0)}</td></tr>`).join('') || '<tr><td colspan="4" class="c">No invoices</td></tr>'}</tbody>
-      <tfoot><tr><td colspan="3" class="r red"><b>Total</b></td><td class="r"><b>${fmt(c.amount)}</b></td></tr></tfoot></table>
-    <div class="ttl red" style="font-size:14px;text-decoration:none;margin:14px 0 6px;color:#B04A32">Total Delivery Expenses</div>
-    <table class="g"><tr><th>Oil (Multiple)</th><td class="r">${e('oil')}</td><th>Mileage</th><td class="r">${e('mileage')}</td></tr>
-      <tr><th>Toll</th><td class="r">${e('toll')}</td><th>Labour Cost</th><td class="r">${e('labour')}</td></tr>
-      <tr><th>Driver Meal</th><td class="r">${e('meal')}</td><th>Other Expenses</th><td class="r">${e('other')}${st.otherNote ? `<div style="font-size:9px;text-align:left">${cell(st.otherNote)}</div>` : ''}</td></tr>
-      <tr><td colspan="3" class="r red"><b>Total</b></td><td class="r"><b>${fmt(c.expTotal)}</b></td></tr></table>
-    <table class="g" style="margin-top:12px;width:62%"><tr><th>Total Amount</th><td class="r">${fmt(c.amount)}</td></tr>
-      <tr><th class="red">Total Delivery Expenses</th><td class="r">${fmt(c.expTotal)}</td></tr>
-      <tr><th class="grn">Total Amount Collected</th><td class="r"><b>${fmt(c.collected)}</b></td></tr></table>
-    <table class="g" style="margin-top:12px"><tr><th style="width:auto">Total Deposit</th><td class="c">Cash <b>${fmt(c.got.cash)}</b></td><td class="c">Bank <b>${fmt(c.got.bank)}</b></td><td class="c">bKash <b>${fmt(c.got.bkash)}</b></td><td class="c">Cheque <b>${fmt(c.got.cheque)}</b></td></tr>
-      <tr><th class="grn">Total Pays</th><td colspan="4" class="r"><b>${fmt(c.gotTotal)}</b></td></tr>
-      <tr><th class="red">Due</th><td colspan="4" class="r"><b>${due > 0 ? fmt(due) : (due < 0 ? 'Excess ' + fmt(-due) : fmt(0))}</b></td></tr></table>
-    <div style="margin-top:12px"><b>Note:</b><div style="border:1px solid #E5E0D6;min-height:40px;padding:6px;white-space:pre-wrap">${cell(st.note)}</div></div>
-    <div class="sig"><div>Owner's Signature</div><div>Account Manager</div></div>
-  </div>`;
+  const add = $('#addLn'); if (add) add.onclick = ()=>{ st.lines = st.lines || []; st.lines.push({ no:'', staff:'', amount:0 }); save(); pick(); };
+  $('#setSave').onclick = ()=>{ st.status = 'settled'; st.savedAt = new Date().toISOString(); saveState(); toast('Settlement saved'); };
+  $('#setClear').onclick = ()=>{
+    if (!confirm('Clear everything typed in this settlement? This cannot be undone.')) return;
+    Object.assign(st, { route:'', labour:'', exp:{}, oilCells:[], dep:{}, lines:[], otherNote:'', note:'', credit:'', status:'draft' });
+    saveState(); renderSettlement(); toast('Settlement cleared');
+  };
+  $('#setPrint').onclick = ()=> settlementPrint(run, st);
+  $('#setPdf').onclick = ()=> settlementPdf(run, st);
 }
 async function settlementPrint(run, st){
   $('#printArea').innerHTML = settlementHtml(run, st);
@@ -3863,7 +3917,7 @@ async function createStaffAccount(){
     saveState(); renderLoginAccounts(); toast('Account created for ' + name);
   } catch(e){ btn.disabled = false; toast('Could not create login: ' + (e.message || e.code)); }
 }
-function renderLoginAccounts(){
+async function renderLoginAccounts(){
   const free = STATE.accounts.filter(a => a.role !== 'owner' && !a.uid);
   $('#acForm').innerHTML = `<h3>Create staff account</h3><div class="hint" style="margin-top:6px">This creates a sign-in. To list someone without a sign-in, use People → Employees.</div>
     <div class="formgrid" style="margin-top:12px">
@@ -3881,13 +3935,29 @@ function renderLoginAccounts(){
     $('#acRole').value = x ? x.role : 'staff'; $('#acSalary').value = x ? (x.salary || 0) : 0;
   };
   $('#acAdd').onclick = createStaffAccount;
-  const rows = STATE.accounts.filter(a => a.uid);
-  $('#acBody').innerHTML = rows.map((a,i)=>`<tr><td>${i+1}</td><td>${esc(a.name)}</td><td>${esc(a.phone || '')}</td><td>${ROLE_LABEL[a.role] || a.role}</td>
-    <td class="r num">${fmt(a.salary || 0)}</td><td><span class="st ${a.active !== false ? 'ok' : 'cx'}">${a.active !== false ? 'Active' : 'Inactive'}</span></td>
-    <td><button class="btn" data-lg="${a.id}" style="padding:5px 9px">${a.active !== false ? 'Deactivate' : 'Activate'}</button></td></tr>`).join('')
+  const body = $('#acBody');
+  body.innerHTML = '<tr><td colspan="7" class="empty" style="padding:18px">Loading…</td></tr>';
+  let rows = [];
+  try {
+    const s = await FB.db.collection('users').where('role', 'in', ['staff', 'manager', 'driver']).get();
+    rows = s.docs.map(d => ({ uid:d.id, ...d.data() }));
+  } catch(e){ body.innerHTML = `<tr><td colspan="7" class="empty" style="padding:18px">${esc(e.message || e)}</td></tr>`; return; }
+  rows.sort((a,b) => String(a.name || '').localeCompare(String(b.name || '')));
+  body.innerHTML = rows.map((a,i)=>`<tr><td>${i+1}</td>
+      <td><b>${esc(a.name || '')}</b><div class="muted" style="font-size:12px">${esc(a.branch || '')}${a.designation ? ' · ' + esc(a.designation) : ''}</div></td>
+      <td>${esc(a.phone || '')}</td><td>${ROLE_LABEL[a.role] || a.role}</td><td class="r num">${fmt(a.salary || 0)}</td>
+      <td><span class="st ${a.active !== false ? 'ok' : 'cx'}">${a.active !== false ? 'Active' : 'Inactive'}</span></td>
+      <td style="white-space:nowrap"><button class="btn primary" data-open="${a.uid}" style="padding:5px 9px">Open dashboard</button>
+        <button class="btn" data-lg="${a.uid}" data-on="${a.active !== false ? 0 : 1}" style="padding:5px 9px">${a.active !== false ? 'Deactivate' : 'Activate'}</button></td></tr>`).join('')
     || '<tr><td colspan="7" class="empty" style="padding:18px">No login accounts yet.</td></tr>';
-  $('#acBody').querySelectorAll('[data-lg]').forEach(b=> b.onclick = ()=> toggleEmp(b.dataset.lg));
+  body.querySelectorAll('[data-open]').forEach(b=> b.onclick = ()=> openAsStaff(rows.find(x => x.uid === b.dataset.open)));
+  body.querySelectorAll('[data-lg]').forEach(b=> b.onclick = async ()=>{
+    const on = b.dataset.on === '1';
+    try { await FB.db.collection('users').doc(b.dataset.lg).update({ active:on }); toast(on ? 'Activated' : 'Deactivated: sign-in is blocked'); renderLoginAccounts(); }
+    catch(e){ toast('Could not change: ' + (e.message || e.code)); }
+  });
 }
+
 
 /* ---------- automatic SMS when the status changes ---------- */
 const AUTO_SMS = { approved:'confirmed', ready:'ready', delivered:'delivered', cancelled:'cancelled' };
@@ -3901,10 +3971,57 @@ async function autoSms(inv, status){
   const base = saved[key] || (SMS_TEMPLATES.find(x => x[0] === key) || [])[2];
   if (!base) return;
   try {
-    const r = await callFn('sendCustomerSms', { to: inv.phone, text: fillSms(base, inv), template: key, invoice: inv.no });
+    const r = await sendSmsNow(inv.phone, fillSms(base, inv));
     if (r && r.status === 'sent'){ inv.smsFor = status; toast('SMS sent to the customer'); saveState(); }
     else toast('SMS not accepted. Check the balance in SMS Hub.');
   } catch(e){ toast('SMS not sent: ' + (e.message || e.code || e)); }
+}
+/* ---------- SMS through the Cloudflare Worker (rahman-sms-proxy) ---------- */
+const SMS_WORKER_URL = 'https://rahman-sms-proxy.masumpollpay30.workers.dev';
+const SMS_WORKER_TOKEN = 'JVPTexo8dw8DWZ3muaKDpLFm_guylQal';
+async function sendSmsNow(to, text){
+  const res = await fetch(SMS_WORKER_URL, { method:'POST', headers:{ 'Content-Type':'application/json' },
+    body: JSON.stringify({ token: SMS_WORKER_TOKEN, to, text }) });
+  const data = await res.json().catch(()=> ({}));
+  if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+  return data;
+}
+/* ---------- open a staff dashboard from the admin panel (view only) ---------- */
+let VIEW_AS = null, OWNER_BACKUP = null;
+function openAsStaff(a){
+  if (!a || VIEW_AS) return;
+  OWNER_BACKUP = { ROLE, ACCOUNT, accounts:STATE.accounts, current:Object.assign({}, current) };
+  VIEW_AS = { uid:a.uid, name:a.name };
+  const acc = { id:a.uid, uid:a.uid, name:a.name, role:a.role, salary:+a.salary || 0, active:a.active !== false, branch:a.branch || '', designation:a.designation || '', phone:a.phone || '' };
+  ROLE = a.role === 'manager' ? 'manager' : 'staff';
+  ACCOUNT = acc;
+  STATE.accounts = [acc];
+  current = { section:'s-home', item:'Dashboard' };
+  showViewBar();
+  buildMenu(); showView(); renderBadge();
+  toast('Viewing ' + a.name + ' (view only)');
+}
+function showViewBar(){
+  let b = $('#viewBar');
+  if (!b){
+    b = document.createElement('div');
+    b.id = 'viewBar';
+    b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:250;background:#1C2333;color:#fff;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:14px';
+    document.body.appendChild(b);
+  }
+  b.innerHTML = `<span>Viewing <b>${esc(VIEW_AS.name)}</b> · view only</span><button id="viewBack" style="background:linear-gradient(135deg,#A87C3D,#C9A063);color:#fff;border:0;border-radius:10px;padding:7px 12px;font-weight:700;cursor:pointer">Back to admin</button>`;
+  document.body.style.paddingTop = '48px';
+  $('#viewBack').onclick = backToAdmin;
+}
+function backToAdmin(){
+  if (!OWNER_BACKUP) return;
+  ROLE = OWNER_BACKUP.ROLE; ACCOUNT = OWNER_BACKUP.ACCOUNT; STATE.accounts = OWNER_BACKUP.accounts;
+  current = OWNER_BACKUP.current;
+  VIEW_AS = null; OWNER_BACKUP = null;
+  const b = $('#viewBar'); if (b) b.remove();
+  document.body.style.paddingTop = '';
+  buildMenu(); showView(); renderBadge(); updateProfile();
+  toast('Back to admin');
 }
 let draft = null;   /* a landing page being created, not yet saved to the list */
 function selPage(){ return lpSel==='draft' ? draft : (STATE.pages.find(p=>p.id===lpSel) || null); }
@@ -4230,6 +4347,7 @@ function updateFTotal(){
   $('#fTotal').textContent = 'Total ' + fmt(t) + ' · Due ' + fmt(Math.max(0, t-p));
 }
 async function saveInvoice(inv){
+  if (VIEW_AS){ toast('View only: go back to admin to make changes'); return; }
   const name = $('#fName').value.trim();
   const items = fItems.filter(x=>x.name && x.qty>0);
   if (!name){ toast('Customer name is required'); return; }
@@ -4975,6 +5093,7 @@ function renderTemplates(){
 
 /* ---------- saving, undo and duplicate ---------- */
 function saveState(){
+  if (VIEW_AS) return;
   cloudSaveSoon();
   syncRunsSoon();
   syncLandingSoon();
