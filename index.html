@@ -526,7 +526,7 @@ button,.btn,.it,.sec-h,.lnk,select,input{ touch-action:manipulation; }
       <div style="position:relative">
         <button class="btn" id="avBtn" style="display:flex;align-items:center;gap:8px;padding:6px 10px"><span id="avTxt" style="width:30px;height:30px;border-radius:50%;background:#A87C3D;color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700">MB</span></button>
         <div id="avMenu" style="display:none;position:absolute;right:0;top:46px;min-width:240px;background:#fff;color:#1C2333;border:1px solid #E5E0D6;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.12);padding:8px;z-index:150">
-          <div style="padding:8px 10px"><b id="avName">User</b><div style="font-size:12px;color:#6B7280" id="avRole"></div><div style="font-size:10.5px;color:#9CA3AF;margin-top:4px">Version 17 Dec 2026 · build 4</div></div>
+          <div style="padding:8px 10px"><b id="avName">User</b><div style="font-size:12px;color:#6B7280" id="avRole"></div><div style="font-size:10.5px;color:#9CA3AF;margin-top:4px">Version 17 Dec 2026 · build 5</div></div>
           <button class="mi" data-me="profile">My profile</button>
           <button class="mi" data-me="settings">Account settings</button>
           <button class="mi" data-me="devices">Active devices</button>
@@ -1280,11 +1280,14 @@ function renderStaffDash(){
   $('#sCommPend').textContent = commPend ? 'Pending commission: ' + fmt(commPend) + ' (after delivery)' : '';
   $('#sCommPend').className = commPend ? 'blink' : '';
   $('#sSalary').textContent = fmt(salary); $('#sEarned').textContent = fmt(earned); $('#sPaid').textContent = fmt(paid);
-  const rows = [...list].sort((a,b)=>new Date(b.date)-new Date(a.date));
+  const rej = STATE.invoices.filter(i => i.staff===curName() && i.status==='rejected' && !list.includes(i));
+  const rows = [...list, ...rej].sort((a,b)=>new Date(b.date)-new Date(a.date));
   $('#sRecent').innerHTML = rows.length ? rows.map(i=>{
     const c = i.status==='delivered' ? Math.round(i.total*COMMISSION) : null;
-    const cell = c===null ? `<span class="blink" style="color:var(--walnut)">${fmt(Math.round(i.total*COMMISSION))} pending</span>` : fmt(c);
-    return `<tr><td><span class="lnk" data-no="${esc(i.no)}">${esc(i.no)}</span></td><td>${esc(i.customer)}</td><td class="r num">${fmt(i.total)}</td><td><span class="st ${ST[i.status][1]}">${ST[i.status][0]}</span></td><td class="r num">${cell}</td></tr>`;
+    const isRej = i.status==='rejected';
+    const cell = isRej ? '—' : c===null ? `<span class="blink" style="color:var(--walnut)">${fmt(Math.round(i.total*COMMISSION))} pending</span>` : fmt(c);
+    const why = isRej ? `<div class="hint" style="margin-top:4px;white-space:normal;max-width:260px">${esc(i.rejectNote||'')}${(i.editAllow||0)>0 ? ' · Open it to edit and send again' : ' · Waiting for the admin to allow re-edit'}</div>` : '';
+    return `<tr><td><span class="lnk" data-no="${esc(i.no)}">${esc(i.no)}</span></td><td>${esc(i.customer)}</td><td class="r num">${fmt(i.total)}</td><td><span class="st ${ST[i.status][1]}">${ST[i.status][0]}</span>${why}</td><td class="r num">${cell}</td></tr>`;
   }).join('') : '<tr><td colspan="5" class="empty" style="padding:22px">No invoices this month.</td></tr>';
   $('#sRecent').querySelectorAll('[data-no]').forEach(el=>el.onclick=()=>openInvoice(el.dataset.no));
 }
@@ -4582,7 +4585,7 @@ function renderInvoice(no){
   $('#pdfBtn').onclick = ()=>downloadInvoicePdf(inv);
   $('#apprBtn').onclick = ()=>askConfirm('Approve invoice', 'Approve this invoice? It will show in the owner and admin dashboards.', 'Yes, approve', 'No', ()=>{ inv.status='approved'; syncTrack(inv); addHist(inv, 'Approved by ' + curName()); renderInvoice(no); renderDashboard(); toast('Approved'); smsPopup(inv); });
   $('#rejBtn').onclick = ()=>askConfirm('Reject invoice', 'Write why this invoice is rejected. The staff member will see this note.', 'Yes, reject', 'No', (v)=>{
-    inv.status='rejected'; syncTrack(inv); inv.rejectNote=v; inv.rejectedBy=curName(); inv.rejectedAt=new Date(); inv.editAllow=0;
+    inv.status='rejected'; syncTrack(inv); inv.rejectNote=v; inv.rejectedBy=curName(); inv.rejectedAt=new Date(); inv.editAllow=1;
     addHist(inv, 'Rejected by ' + curName() + ': ' + v);
     renderInvoice(no); renderDashboard(); toast('Rejected');
   }, 'Reason for rejection (required)', v=>v ? '' : 'Please write the reason');
