@@ -4662,7 +4662,12 @@ async function saveInvoice(inv){
       let placed = false;
       for (let k = 0; k < 5 && !placed; k++){
         target.no = await nextInvoiceNo();
-        try { await FB.db.collection('invoices').doc(String(target.no)).create(invoiceDocData(target)); placed = true; }
+        try {
+          const ref = FB.db.collection('invoices').doc(String(target.no));
+          // admin: never write over an existing number. Staff cannot read others' invoices, and the rules refuse the overwrite.
+          if (isTop() && (await ref.get()).exists) throw new Error('Invoice number ' + target.no + ' is already used');
+          await ref.set(invoiceDocData(target)); placed = true;
+        }
         catch(e){ if (k === 4){ toast('Could not save the invoice: ' + (e.code || e.message)); return; } }
       }
       FB.db.collection('invoiceBackup').doc(String(target.no)).set(invoiceDocData(target)).catch(()=>{});
