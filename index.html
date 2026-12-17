@@ -3957,9 +3957,10 @@ async function renderLoginAccounts(){
       <td>${esc(a.phone || '')}</td><td>${ROLE_LABEL[a.role] || a.role}</td><td class="r num">${fmt(a.salary || 0)}</td>
       <td><span class="st ${a.active !== false ? 'ok' : 'cx'}">${a.active !== false ? 'Active' : 'Inactive'}</span></td>
       <td style="white-space:nowrap"><button class="btn primary" data-open="${a.uid}" style="padding:5px 9px">Open dashboard</button>
-        <button class="btn" data-lg="${a.uid}" data-on="${a.active !== false ? 0 : 1}" style="padding:5px 9px">${a.active !== false ? 'Deactivate' : 'Activate'}</button> <button class="btn" data-lged="${a.uid}" style="padding:5px 9px">Edit</button> <button class="btn ghost" data-lgdel="${a.uid}" style="padding:5px 9px;color:#B04A32">Remove</button></td></tr>`).join('')
+        <button class="btn" data-lg="${a.uid}" data-on="${a.active !== false ? 0 : 1}" style="padding:5px 9px">${a.active !== false ? 'Deactivate' : 'Activate'}</button> <button class="btn" data-lgreset="${a.uid}" style="padding:5px 9px">Reset PIN</button> <button class="btn" data-lged="${a.uid}" style="padding:5px 9px">Edit</button> <button class="btn ghost" data-lgdel="${a.uid}" style="padding:5px 9px;color:#B04A32">Remove</button></td></tr>`).join('')
     || '<tr><td colspan="7" class="empty" style="padding:18px">No login accounts yet.</td></tr>';
   body.querySelectorAll('[data-open]').forEach(b=> b.onclick = ()=> openAsStaff(rows.find(x => x.uid === b.dataset.open)));
+  body.querySelectorAll('[data-lgreset]').forEach(b=> b.onclick = ()=> resetLoginPin(rows.find(x => x.uid === b.dataset.lgreset)));
   body.querySelectorAll('[data-lged]').forEach(b=> b.onclick = ()=> editLogin(rows.find(x => x.uid === b.dataset.lged)));
   body.querySelectorAll('[data-lgdel]').forEach(b=> b.onclick = ()=> removeLogin(rows.find(x => x.uid === b.dataset.lgdel)));
   body.querySelectorAll('[data-lg]').forEach(b=> b.onclick = async ()=>{
@@ -4143,14 +4144,36 @@ async function editLogin(a){
 }
 async function removeLogin(a){
   if (!a) return;
-  const v = await uiModal({ title:'Remove login for ' + a.name + '?', text:'The person can no longer sign in. Their history stays. The phone number becomes free, but the old Gmail stays reserved, so for a new login use a different Gmail.', okText:'Remove login', danger:true, cancelText:'Keep' });
+  const v = await uiModal({ title:'Remove login for ' + a.name + '?', text:'The sign-in is deleted. The person can no longer sign in, and the phone number and Gmail become free for a new login. Their history stays.', okText:'Remove login', danger:true, cancelText:'Keep' });
   if (!v) return;
   try {
+    await adminCall('admin-delete-user', { uid:a.uid });
     await FB.db.collection('users').doc(a.uid).update({ active:false, deleted:true });
     if (a.phone) await FB.db.collection('loginIds').doc(a.phone).delete().catch(()=>{});
     const local = STATE.accounts.find(x => x.uid === a.uid); if (local){ local.uid = null; local.hasLogin = false; }
     saveState(); renderLoginAccounts(); toast('Login removed');
   } catch(e){ await uiAlert('Could not remove', friendlyErr(e)); }
+}
+/* ---------- admin actions through the Worker (reset a PIN, delete a sign-in) ---------- */
+async function adminCall(action, data){
+  const idToken = await FB.auth.currentUser.getIdToken();
+  const res = await fetch(SMS_WORKER_URL, { method:'POST', headers:{ 'Content-Type':'application/json' },
+    body: JSON.stringify(Object.assign({ action, idToken }, data)) });
+  const j = await res.json().catch(()=> ({}));
+  if (!res.ok || j.ok === false) throw new Error(j.error || j.detail || ('HTTP ' + res.status));
+  return j;
+}
+async function resetLoginPin(a){
+  if (!a) return;
+  const v = await uiModal({ title:'Reset PIN for ' + a.name, text:'Set a temporary password. The person signs in with it and then sets a new 6-digit PIN.',
+    fields:[ { key:'pw', label:'Temporary password (at least 6 characters)', placeholder:'e.g. 123456' } ],
+    okText:'Reset', validate: x => (x.pw || '').length < 6 ? 'At least 6 characters.' : '' });
+  if (!v) return;
+  try {
+    await adminCall('admin-reset-password', { uid:a.uid, password:v.pw });
+    await FB.db.collection('users').doc(a.uid).update({ mustChangePin:true });
+    await uiAlert('Done', 'The temporary password is set. Give it to ' + a.name + '. They set a new PIN at the first sign-in.');
+  } catch(e){ await uiAlert('Could not reset', friendlyErr(e)); }
 }
 let draft = null;   /* a landing page being created, not yet saved to the list */
 function selPage(){ return lpSel==='draft' ? draft : (STATE.pages.find(p=>p.id===lpSel) || null); }
