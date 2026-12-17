@@ -474,6 +474,19 @@ button,.btn,.it,.sec-h,.lnk,select,input{ touch-action:manipulation; }
   .topbar .crumb{ display:none; }
   .lp-vis{ display:none; }
 }
+
+/* space between the right-aligned Due column and Status */
+.tbl th.r + th:not(.r), .tbl td.r + td:not(.r){ padding-left:28px; }
+/* phone: sidebar slides in from the left */
+.navbtn, .navshade{ display:none; }
+@media (max-width:760px){
+  .navbtn{ display:inline-flex; align-items:center; justify-content:center; width:42px; height:42px; border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--text); font-size:22px; cursor:pointer; }
+  .app .side{ position:fixed; top:0; bottom:0; left:0; width:min(290px,84vw); height:100%; max-height:none; z-index:120; overflow:hidden; transform:translateX(-105%); transition:transform .25s ease, visibility .25s; visibility:hidden; }
+  .app .side .menu{ flex:1; min-height:0; max-height:none; overflow-y:auto; }
+  body.navopen .app .side{ transform:none; visibility:visible; box-shadow:0 0 40px rgba(0,0,0,.25); }
+  body.navopen .navshade{ display:block; position:fixed; inset:0; z-index:110; background:rgba(17,20,28,.45); }
+  body.navopen{ overflow:hidden; }
+}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -499,9 +512,11 @@ button,.btn,.it,.sec-h,.lnk,select,input{ touch-action:manipulation; }
       <div><b>Masum Billah</b><small>Owner / Admin</small></div>
     </div>
   </aside>
+  <div class="navshade"></div>
 
   <main class="main">
     <header class="topbar">
+      <button class="navbtn" id="navBtn" type="button" aria-label="Menu" aria-expanded="false">☰</button>
       <div class="crumb" id="crumb">Overview / Dashboard</div>
       <input class="search" id="topSearch" type="search" autocomplete="off" placeholder="Search invoice, customer, phone, sales person…" aria-label="Search">
       <select id="roleSel" class="btn" style="display:none" title="Preview as role" aria-label="Preview as role"><option value="owner">Owner</option><option value="admin">Admin</option><option value="manager">Manager</option><option value="staff">Staff</option></select>
@@ -889,6 +904,15 @@ const $ = s=>document.querySelector(s);
 const findSec = key => menuSet().find(s=>s.key===key) || menuSet()[0];
 let current = { section:'overview', item:'Dashboard' };
 
+function setNav(open){
+  document.body.classList.toggle('navopen', open);
+  const b = document.getElementById('navBtn'); if (b) b.setAttribute('aria-expanded', open);
+}
+document.addEventListener('click', e=>{
+  if (e.target.closest('#navBtn')) setNav(true);
+  else if (e.target.closest('.navshade') || e.target.closest('.side .it, .side .brand')) setNav(false);
+}, true);
+document.addEventListener('keydown', e=>{ if (e.key === 'Escape') setNav(false); });
 function buildMenu(){
   $('#menu').innerHTML = menuSet().map(s=>{
     const open = s.key===current.section;
@@ -965,7 +989,7 @@ document.addEventListener('keydown', e=>{ if (e.key==='Escape') closeAsk(); });
 
 /* ---------- roles (preview), visibility and invoice PDF ---------- */
 let ROLE = 'owner';
-const ROLE_NAME = { owner:'Owner', admin:'Admin', manager:'Manager', staff:'Staff', customer:'Customer' };
+const ROLE_NAME = { owner:'Admin', admin:'Owner', manager:'Manager', staff:'Staff', customer:'Customer' };
 const curName = () => (ACCOUNT ? ACCOUNT.name : ROLE_NAME[ROLE]);
 function visibleInvoices(){
   if (ROLE==='customer') return [];
@@ -1104,9 +1128,61 @@ $('#fDist').addEventListener('change', ()=>{
 /* ---------- accounts, login, staff dashboard, commission, statements ---------- */
 let ACCOUNT = null;
 const isStaff = () => ROLE==='staff' || ROLE==='manager';
-const ROLE_LABEL = { owner:'Owner', admin:'Admin', manager:'Manager', staff:'Staff' };
+const ROLE_LABEL = { owner:'Admin', admin:'Owner', manager:'Manager', staff:'Staff' };
 const STAFF_MENU = [{ key:'s-home', icon:'home', title:'My work', crumb:'My work', groups:[{ name:null, items:['Dashboard','Daily report','Statements'] }] }];
-const menuSet = () => isStaff() ? STAFF_MENU : OWNER;
+let MY_PERMS = null;   /* null = everything this role normally has */
+const STAFF_PERMS = ['Dashboard','Daily report','Statements','New invoice'];
+const restricted = () => ROLE !== 'owner' && Array.isArray(MY_PERMS);
+function menuSet(){
+  if (isStaff()){
+    if (!restricted()) return STAFF_MENU;
+    const items = STAFF_MENU[0].groups[0].items.filter(x => x === 'Dashboard' || MY_PERMS.includes(x));
+    return [{ ...STAFF_MENU[0], groups:[{ name:null, items }] }];
+  }
+  if (!restricted()) return OWNER;
+  const list = OWNER.filter(x => MY_PERMS.includes(x.key));
+  return list.length ? list : [OWNER[0]];
+}
+/* keeps a restricted account on the screens it was given */
+function enforcePerms(){
+  if (!restricted()) return;
+  const canNew = MY_PERMS.includes(isStaff() ? 'New invoice' : 'sales');
+  if (page && ((page.type === 'form' && !page.no && !canNew) || (!isStaff() && !MY_PERMS.includes('sales')))) page = null;
+  const menu = menuSet();
+  if (!page && !menu.some(x => x.groups.some(g => g.items.includes(current.item)))) current = { section:menu[0].key, item:menu[0].groups[0].items[0] };
+}
+function hideForbidden(){
+  if (!restricted()) return;
+  const canNew = MY_PERMS.includes(isStaff() ? 'New invoice' : 'sales');
+  document.querySelectorAll('button').forEach(b=>{
+    const t = b.textContent.trim();
+    if ((!canNew && (t === '+ New invoice' || t === '+ নতুন ইনভয়েস')) || t === 'Download copy') b.style.display = 'none';
+  });
+}
+function permBoxes(role, chosen){
+  const staff = role === 'staff' || role === 'manager';
+  if (!staff && role !== 'admin') return '';
+  const opts = staff ? STAFF_PERMS.map(x => [x, x]) : OWNER.map(x => [x.key, x.title]);
+  return `<div class="hint" style="margin-bottom:6px">What this account can see and use</div><div style="display:flex;flex-wrap:wrap;gap:10px 18px">${
+    opts.map(([v,t]) => `<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-perm-v="${v}" style="width:auto"${!chosen || chosen.includes(v) ? ' checked' : ''}>${t}</label>`).join('')}</div>`;
+}
+const readPerms = box => [...box.querySelectorAll('[data-perm-v]:checked')].map(x => x.dataset.permV);
+function editAccess(a){
+  if (!a) return;
+  const o = document.createElement('div');
+  o.style.cssText = 'position:fixed;inset:0;z-index:250;display:flex;align-items:center;justify-content:center;background:rgba(17,20,28,.5);padding:16px';
+  o.innerHTML = `<div class="card" style="max-width:520px;width:100%;max-height:85vh;overflow:auto"><h3>Access for ${esc(a.name || '')}</h3>
+    <div style="margin-top:12px">${permBoxes(a.role, a.perms) || '<div class="hint">This role has no options to set.</div>'}</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px"><button class="btn" data-x>Cancel</button><button class="btn primary" data-s>Save</button></div></div>`;
+  document.body.appendChild(o);
+  o.querySelector('[data-x]').onclick = () => o.remove();
+  o.querySelector('[data-s]').onclick = async () => {
+    const perms = readPerms(o);
+    if (!perms.length){ toast('Choose at least one option'); return; }
+    try { await FB.db.collection('users').doc(a.uid).update({ perms }); o.remove(); toast('Access saved'); renderLoginAccounts(); }
+    catch(e){ toast('Could not save: ' + (e.code || e.message)); }
+  };
+}
 const COMMISSION = 0.01;
 function accountForRole(r){
   const a = STATE.accounts.find(x=>x.role===r && x.active!==false);
@@ -2301,6 +2377,8 @@ function initFirebase(){
     // a suspended account ends its session at once, on every device
     FB.db.collection('users').doc(user.uid).onSnapshot(s=>{
       if (!s.exists || s.data().active === false){ FB.auth.signOut().then(()=> location.reload()); return; }
+      const perms = s.data().perms || null;
+      if (booted && JSON.stringify(perms) !== JSON.stringify(MY_PERMS)){ MY_PERMS = perms; refresh(); }
       const money = JSON.stringify(s.data().money || null);
       if (!isTopRole() && booted && money !== myMoneyJson){
         myMoneyJson = money; applyMyMoney(user.uid, s.data().money);
@@ -2309,6 +2387,7 @@ function initFirebase(){
       }
     });
     ROLE = prof.role;
+    MY_PERMS = prof.perms || null;
     MY_PROFILE = Object.assign({}, prof, { email: user.email || prof.email || '' });
     LANG = prof.lang === 'bn' ? 'bn' : 'en';
     $('#avName').textContent = prof.name === 'Owner' ? 'Masum Billah' : (prof.name || user.email);
@@ -3944,6 +4023,8 @@ async function createStaffAccount(){
   let a = STATE.accounts.find(x => pick ? String(x.id) === pick : x.phone === phone);
   if (a && (a.uid || a.role === 'owner')){ toast('This phone already has an account'); return; }
   if (STATE.accounts.some(x => x !== a && x.phone === phone)){ toast('This phone is listed for someone else'); return; }
+  const perms = readPerms($('#acPerms'));
+  if ($('#acPerms').innerHTML && !perms.length){ toast('Choose at least one option'); return; }
   const btn = $('#acAdd'); btn.disabled = true;
   try {
     if (await phoneTaken(phone)){ btn.disabled = false; await uiAlert('Already has a login', 'This phone number already has a login. Open Staff accounts and use Edit to change it.'); return; }
@@ -3951,9 +4032,9 @@ async function createStaffAccount(){
     if (same.docs.some(d => !d.data().deleted)){ btn.disabled = false; await uiAlert('Already in use', 'Another login already uses this phone number.'); return; }
     const authEmail = email || (phone + '@rfurn.staff');
     const info = { name, phone, role, salary, branch:(a && a.branch) || '', designation:(a && a.designation) || '', active:a ? a.active !== false : true };
-    const uid = await createCloudUser(authEmail, pw, { ...info, email, mustChangePin:true, createdAt:new Date().toISOString() });
+    const uid = await createCloudUser(authEmail, pw, { ...info, email, ...($('#acPerms').innerHTML ? { perms } : {}), mustChangePin:true, createdAt:new Date().toISOString() });
     await FB.db.collection('loginIds').doc(phone).set({ email:createCloudUser.lastEmail, uid });
-    if (!a){ a = { id:Date.now(), joined:dayKey() }; STATE.accounts.push(a); }
+    if (!a){ a = { id:Date.now(), joined:dayKey() }; if (role !== 'admin') STATE.accounts.push(a); }
     Object.assign(a, info, { uid, email, hasLogin:true });
     saveState(); await syncGmailLogins([{ uid, email, phone }]); renderLoginAccounts(); toast('Account created for ' + name);
   } catch(e){ btn.disabled = false; await uiAlert('Could not create the login', friendlyErr(e)); }
@@ -3967,20 +4048,23 @@ async function renderLoginAccounts(){
       <label class="field">Phone number<input id="acPhone" inputmode="tel"></label>
       <label class="field">Gmail (optional)<input id="acEmail" type="email"></label>
       <label class="field">Temporary password<input id="acPw" type="text" autocomplete="off" placeholder="at least 6 characters"></label>
-      <label class="field">Role<select id="acRole"><option value="staff">Staff</option><option value="manager">Manager</option><option value="driver">Driver</option></select></label>
+      <label class="field">Role<select id="acRole"><option value="staff">Staff</option><option value="manager">Manager</option><option value="driver">Driver</option>${ROLE === 'owner' ? '<option value="admin">Owner</option>' : ''}</select></label>
       <label class="field">Monthly salary (৳)<input id="acSalary" type="number" min="0" value="0"></label></div>
+    <div id="acPerms" style="margin-top:12px">${permBoxes('staff')}</div>
     <div style="margin-top:12px"><button class="btn primary" id="acAdd">Create account</button></div>`;
   $('#acPick').onchange = e=>{
     const x = free.find(a => String(a.id) === e.target.value);
     $('#acName').value = x ? x.name : ''; $('#acPhone').value = x ? (x.phone || '') : '';
     $('#acRole').value = x ? x.role : 'staff'; $('#acSalary').value = x ? (x.salary || 0) : 0;
   };
+  $('#acRole').onchange = () => { $('#acPerms').innerHTML = permBoxes($('#acRole').value); };
+  $('#acPick').addEventListener('change', () => $('#acRole').onchange());
   $('#acAdd').onclick = createStaffAccount;
   const body = $('#acBody');
   body.innerHTML = '<tr><td colspan="7" class="empty" style="padding:18px">Loading…</td></tr>';
   let rows = [];
   try {
-    const s = await FB.db.collection('users').where('role', 'in', ['staff', 'manager', 'driver']).get();
+    const s = await FB.db.collection('users').where('role', 'in', ROLE === 'owner' ? ['staff', 'manager', 'driver', 'admin'] : ['staff', 'manager', 'driver']).get();
     rows = s.docs.map(d => ({ uid:d.id, ...d.data() })).filter(x => !x.deleted);
   } catch(e){ body.innerHTML = `<tr><td colspan="7" class="empty" style="padding:18px">${esc(e.message || e)}</td></tr>`; return; }
   rows.sort((a,b) => String(a.name || '').localeCompare(String(b.name || '')));
@@ -3989,9 +4073,10 @@ async function renderLoginAccounts(){
       <td>${esc(a.phone || '')}</td><td>${ROLE_LABEL[a.role] || a.role}</td><td class="r num">${fmt(a.salary || 0)}</td>
       <td><span class="st ${a.active !== false ? 'ok' : 'cx'}">${a.active !== false ? 'Active' : 'Inactive'}</span></td>
       <td style="white-space:nowrap"><button class="btn primary" data-open="${a.uid}" style="padding:5px 9px">Open dashboard</button>
-        <button class="btn" data-lg="${a.uid}" data-on="${a.active !== false ? 0 : 1}" style="padding:5px 9px">${a.active !== false ? 'Deactivate' : 'Activate'}</button> <button class="btn" data-lgreset="${a.uid}" style="padding:5px 9px">Reset PIN</button> <button class="btn" data-lged="${a.uid}" style="padding:5px 9px">Edit</button> <button class="btn ghost" data-lgdel="${a.uid}" style="padding:5px 9px;color:#B04A32">Remove</button></td></tr>`).join('')
+        <button class="btn" data-lg="${a.uid}" data-on="${a.active !== false ? 0 : 1}" style="padding:5px 9px">${a.active !== false ? 'Deactivate' : 'Activate'}</button> <button class="btn" data-lgreset="${a.uid}" style="padding:5px 9px">Reset PIN</button> <button class="btn" data-perm="${a.uid}" style="padding:5px 9px">Access</button> <button class="btn" data-lged="${a.uid}" style="padding:5px 9px">Edit</button> <button class="btn ghost" data-lgdel="${a.uid}" style="padding:5px 9px;color:#B04A32">Remove</button></td></tr>`).join('')
     || '<tr><td colspan="7" class="empty" style="padding:18px">No login accounts yet.</td></tr>';
   syncGmailLogins(rows);
+  body.querySelectorAll('[data-perm]').forEach(b=> b.onclick = ()=> editAccess(rows.find(x => x.uid === b.dataset.perm)));
   body.querySelectorAll('[data-open]').forEach(b=> b.onclick = ()=> openAsStaff(rows.find(x => x.uid === b.dataset.open)));
   body.querySelectorAll('[data-lgreset]').forEach(b=> b.onclick = ()=> resetLoginPin(rows.find(x => x.uid === b.dataset.lgreset)));
   body.querySelectorAll('[data-lged]').forEach(b=> b.onclick = ()=> editLogin(rows.find(x => x.uid === b.dataset.lged)));
@@ -4158,7 +4243,7 @@ async function editLogin(a){
     { key:'email', label:'Gmail (can also sign in with this)', type:'email', value:prof.email || '' },
     { key:'designation', label:'Designation', value:prof.designation || '' },
     { key:'branch', label:'Branch', type:'select', value:prof.branch || 'Store', options:['Store','Mirpur','Keraniganj','Savar','Uttara'].map(x=>({v:x,t:x})) },
-    { key:'role', label:'Role', type:'select', value:prof.role || 'staff', options:[{v:'staff',t:'Staff'},{v:'manager',t:'Manager'},{v:'driver',t:'Driver'}] },
+    { key:'role', label:'Role', type:'select', value:prof.role || 'staff', options:prof.role === 'admin' ? [{v:'admin',t:'Owner'}] : [{v:'staff',t:'Staff'},{v:'manager',t:'Manager'},{v:'driver',t:'Driver'}] },
     { key:'salary', label:'Monthly salary (৳)', type:'number', value:prof.salary || 0 } ],
     validate: x => !x.name.trim() ? 'Enter the name.' : (phoneKey(x.phone).length < 10 ? 'Enter a valid phone number.' : '') });
   if (!v) return;
@@ -4248,6 +4333,8 @@ let page = null;   /* { type:'invoice', no } | { type:'form', no } | null */
 let fItems = [];
 
 function showView(){
+  enforcePerms();
+  setTimeout(hideForbidden, 0); setTimeout(hideForbidden, 800);
   const s = findSec(current.section);
   document.querySelectorAll('.view').forEach(v=>v.classList.remove('on'));
   if (page && page.type==='invoice'){ renderInvoice(page.no); $('#v-invoice').classList.add('on'); $('#crumb').textContent = 'Sales / Invoice ' + page.no; return; }
