@@ -495,6 +495,14 @@ button,.btn,.it,.sec-h,.lnk,select,input{ touch-action:manipulation; }
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-functions-compat.js"></script>
+<style>
+input.sw{appearance:none;-webkit-appearance:none;width:44px!important;height:24px;min-height:0;padding:0;margin:0;border:0;border-radius:99px;background:#CFC9BF;position:relative;cursor:pointer;vertical-align:middle;transition:background .2s;box-shadow:inset 0 1px 3px rgba(0,0,0,.18)}
+input.sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.3);transition:transform .2s}
+input.sw:checked{background:#A87C3D}
+input.sw:checked::after{transform:translateX(20px)}
+input.sw:focus-visible{outline:2px solid #A87C3D;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){input.sw,input.sw::after{transition:none}}
+</style>
 </head>
 <body>
 <div class="app">
@@ -505,11 +513,13 @@ button,.btn,.it,.sec-h,.lnk,select,input{ touch-action:manipulation; }
       <span class="bt"><b>Rahman</b><small>Furniture</small></span>
     </button>
 
+    <div style="padding:8px 20px 0;font-size:12px;text-decoration:underline;text-underline-offset:3px;opacity:.75">Created by Masum Billah</div>
+
     <nav class="menu" id="menu" aria-label="Main menu"></nav>
 
     <div class="profile">
       <div class="av">MB</div>
-      <div><b>Masum Billah</b><small>Owner / Admin</small></div>
+      <div><b>Masum Billah</b><small>Admin</small></div>
     </div>
   </aside>
   <div class="navshade"></div>
@@ -990,7 +1000,7 @@ document.addEventListener('keydown', e=>{ if (e.key==='Escape') closeAsk(); });
 /* ---------- roles (preview), visibility and invoice PDF ---------- */
 let ROLE = 'owner';
 const ROLE_NAME = { owner:'Admin', admin:'Owner', manager:'Manager', staff:'Staff', customer:'Customer' };
-const curName = () => (ACCOUNT ? ACCOUNT.name : ROLE_NAME[ROLE]);
+const curName = () => ROLE === 'owner' ? 'Masum Billah' : (ACCOUNT ? ACCOUNT.name : ROLE_NAME[ROLE]);
 function visibleInvoices(){
   if (ROLE==='customer') return [];
   if (isStaff()) return STATE.invoices.filter(i=>i.staff===curName());
@@ -1193,7 +1203,7 @@ function updateProfile(){
   const nm = curName() === 'Owner' ? 'Masum Billah' : (curName() || 'User');
   const b = document.querySelector('.profile b'), sm = document.querySelector('.profile small'), av = document.querySelector('.profile .av');
   if (b) b.textContent = nm;
-  if (sm) sm.textContent = ROLE_LABEL[ROLE] || ROLE;
+  if (sm) sm.textContent = ROLE === 'owner' ? 'Admin' : ROLE_LABEL[ROLE] || ROLE;
   if (av) av.textContent = nm.split(' ').map(x=>x[0]||'').join('').slice(0,2).toUpperCase();
 }
 function renderLoginForm(){
@@ -2522,16 +2532,20 @@ const SMS_EVENTS = [
 async function renderSmsTemplates(){
   const body = $('#smstBody');
   let saved = {};
-  try { const d = await FB.db.collection('smsTemplates').doc('main').get(); saved = d.exists ? d.data() : {}; } catch(e){}
+  try { const d = await FB.db.collection('smsTemplates').doc('main').get(); saved = d.exists ? d.data() : {}; } catch(e){ body.innerHTML = '<div class="card">SMS settings could not be loaded. Please open this page again.</div>'; return; }
   const on = saved._on || {};
   body.innerHTML = `
     <div class="card" style="margin-bottom:14px"><h3>Where SMS is used</h3>
       <table class="tbl" style="margin-top:8px"><thead><tr><th>When</th><th>To</th><th>On</th></tr></thead>
-      <tbody>${SMS_EVENTS.map(([w,t,k])=>`<tr><td>${w}</td><td>${t}</td><td><input type="checkbox" data-on="${k}" ${on[k]===false?'':'checked'} style="width:auto"></td></tr>`).join('')}</tbody></table></div>
+      <tbody>${SMS_EVENTS.map(([w,t,k])=>`<tr><td>${w}</td><td>${t}</td><td><input type="checkbox" data-on="${k}" ${on[k]===false?'':'checked'} class="sw" role="switch" aria-label="${w}"></td></tr>`).join('')}</tbody></table></div>
     <div class="card">${SMS_TEMPLATES.map(([k,label])=>`
       <div style="margin-bottom:14px"><label class="field">${label}<textarea data-t="${k}" class="ta" rows="2">${esc(saved[k] || SMS_TEMPLATES.find(x=>x[0]===k)[2])}</textarea></label></div>`).join('')}
       <div class="hint">Placeholders: {customer} {invoice} {total} {due} {paid} {amount} {date} {track_link} {driver} {driverPhone} {name} {month} {code}</div>
       <button class="btn primary" id="tplSave" style="margin-top:10px">Save templates</button></div>`;
+  body.querySelectorAll('[data-on]').forEach(c=>c.onchange = async ()=>{
+    try { await FB.db.collection('smsTemplates').doc('main').set({ _on:{ [c.dataset.on]:c.checked } }, { merge:true }); toast(c.checked ? 'SMS turned on' : 'SMS turned off'); }
+    catch(e){ c.checked = !c.checked; toast('Could not save: ' + (e.message || e)); }
+  });
   $('#tplSave').onclick = async ()=>{
     const obj = { _on:{} };
     body.querySelectorAll('[data-t]').forEach(t=>{ obj[t.dataset.t] = t.value; });
@@ -2600,7 +2614,7 @@ async function smsPopup(inv){
     try {
       let saved = {};
       try { const d = await FB.db.collection('smsTemplates').doc('main').get(); saved = d.exists ? d.data() : {}; } catch(e){}
-      if (chosen.startsWith('confirmed') && (saved._on || {}).confirmed === false){ skip(); return; }
+      if ((saved._on || {})[chosen.startsWith('confirmed') ? 'confirmed' : chosen] === false){ setMsg('This SMS is turned off in SMS Templates.', true); busy = false; yesB.disabled = false; return; }
       const base = saved[chosen] || SMS_TEMPLATES.find(x=>x[0] === chosen)[2];
       const r = await sendSmsNow(inv.phone, fillSms(base, inv));
       if (r && r.status === 'sent'){ inv.smsFor = inv.status; toast('SMS sent to ' + inv.phone); close(); return; }
@@ -4169,7 +4183,7 @@ async function autoSms(inv, status){
   if (!key || !inv || !inv.phone || !signedInUser()) return;
   if (inv.smsFor === status) return;
   let saved = {};
-  try { const d = await FB.db.collection('smsTemplates').doc('main').get(); saved = d.exists ? d.data() : {}; } catch(e){}
+  try { const d = await FB.db.collection('smsTemplates').doc('main').get(); saved = d.exists ? d.data() : {}; } catch(e){ toast('SMS not sent: settings could not be checked'); return; }
   if ((saved._on || {})[key] === false) return;
   const base = saved[key] || (SMS_TEMPLATES.find(x => x[0] === key) || [])[2];
   if (!base) return;
@@ -5521,6 +5535,81 @@ function bootApp(){
   if ((location.hash||'').indexOf('#track/') === 0){ bootApp(); return; }
   initFirebase();
 })();
+
+/* ---------- money requests ---------- */
+const MONEY_WA = '8801794526688';
+let MR = [], mrStop = null, mrUser = '';
+function mrWatch(){
+  if (!signedInUser() || VIEW_AS) return;
+  const uid = FB.auth.currentUser.uid, key = uid + ROLE;
+  if (mrUser === key) return;
+  if (mrStop) mrStop();
+  mrUser = key; MR = [];
+  const col = FB.db.collection('moneyRequests');
+  mrStop = (isTopRole() ? col : col.where('uid','==',uid)).onSnapshot(q=>{
+    MR = q.docs.map(d=>({ ...d.data(), id:d.id })).sort((a,b)=>b.at.localeCompare(a.at)); mrDraw();
+  }, e=>{ mrUser = ''; toast('Money requests not loaded: ' + (e.code || e.message)); });
+}
+const mrFree = ()=> Math.max(0, Math.floor(statementData().balance - MR.filter(r=>r.status==='pending').reduce((x,r)=>x+r.amount,0)));
+function mrDraw(){
+  document.querySelectorAll('.mrCard').forEach(e=>e.remove());
+  if (!signedInUser() || VIEW_AS || page || !(isStaff() || isTopRole())) return;
+  const view = document.querySelector('.view.on');
+  if (!view || !(isStaff() ? ['v-sdash','v-stmt'] : ['v-dashboard','v-salary']).includes(view.id)) return;
+  const top = isTopRole(), ST_MR = { pending:['Pending','pend'], approved:['Approved','ok'], rejected:['Rejected','cx'] };
+  const when = t => new Date(t).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+  const card = document.createElement('div');
+  card.className = 'card mrCard'; card.style.cssText = 'margin-top:14px;overflow-x:auto';
+  card.innerHTML = `<h3>Money requests</h3>${top ? '' : `<div class="hint" style="margin:6px 0 10px">You can request up to ${fmt(mrFree())}</div><button class="btn primary" data-new>Money request</button>`}
+    <table class="tbl" style="margin-top:8px"><thead><tr><th>Date</th><th>Name</th><th class="r">Amount</th><th>Reason</th><th>Status</th><th>Decided by</th></tr></thead><tbody>${MR.length ? MR.map(r=>`<tr><td>${when(r.at)}</td><td>${esc(r.name)}</td><td class="r num">${fmt(r.amount)}</td><td>${esc(r.reason||'')}</td><td><span class="st ${ST_MR[r.status][1]}">${ST_MR[r.status][0]}</span></td><td>${r.decidedBy ? esc(r.decidedBy) + '<div class="hint">' + when(r.decidedAt) + '</div>' : (top ? `<button class="btn primary" data-ok="${r.id}">Approve &amp; mark paid</button> <button class="btn" data-no="${r.id}">Reject</button>` : '—')}</td></tr>`).join('') : '<tr><td colspan="6" class="empty" style="padding:22px">No money requests yet.</td></tr>'}</tbody></table>`;
+  view.appendChild(card);
+  const nb = card.querySelector('[data-new]'); if (nb) nb.onclick = mrForm;
+  card.querySelectorAll('[data-ok]').forEach(b=>b.onclick = ()=>mrDecide(b.dataset.ok,'approved'));
+  card.querySelectorAll('[data-no]').forEach(b=>b.onclick = ()=>mrDecide(b.dataset.no,'rejected'));
+}
+function mrForm(){
+  const free = mrFree();
+  if (free < 1){ toast('No salary or commission is available to request'); return; }
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:65;padding:20px';
+  box.innerHTML = `<div class="ask-box" style="max-width:420px;width:100%"><h3>Money request</h3><p>Maximum ${fmt(free)}</p>
+    <div style="display:grid;gap:10px;margin-top:12px"><input id="mrAmt" type="number" min="1" max="${free}" placeholder="Amount" style="${inputStyle}"><input id="mrWhy" maxlength="120" placeholder="Reason" style="${inputStyle}"></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px"><button class="btn" id="mrX">Cancel</button><button class="btn primary" id="mrGo">Send request</button></div></div>`;
+  document.body.appendChild(box);
+  box.querySelector('#mrX').onclick = ()=>box.remove();
+  box.querySelector('#mrGo').onclick = async ()=>{
+    const amount = Math.floor(+box.querySelector('#mrAmt').value), reason = box.querySelector('#mrWhy').value.trim(), max = mrFree();
+    if (!(amount >= 1 && amount <= max)){ toast('Enter an amount from 1 to ' + max); return; }
+    const wa = window.open('', '_blank');
+    box.querySelector('#mrGo').disabled = true;
+    try {
+      await FB.db.collection('moneyRequests').add({ uid:FB.auth.currentUser.uid, name:curName(), amount, reason, status:'pending', at:new Date().toISOString() });
+      const url = 'https://wa.me/' + MONEY_WA + '?text=' + encodeURIComponent('Money request\nName: ' + curName() + '\nAmount: ' + fmt(amount) + (reason ? '\nReason: ' + reason : '') + '\nPlease check the admin panel.');
+      if (wa) wa.location = url; else location.href = url;
+      box.remove(); toast('Request saved. Press Send in WhatsApp.');
+    } catch(e){ if (wa) wa.close(); box.querySelector('#mrGo').disabled = false; toast('Request not sent: ' + (e.code || e.message)); }
+  };
+}
+function mrDecide(id, status){
+  const r = MR.find(x=>x.id===id); if (!r || !isTopRole()) return;
+  const acc = STATE.accounts.find(a=>a.uid===r.uid);
+  if (status==='approved' && !acc){ toast('Staff account not found'); return; }
+  askConfirm(status==='approved' ? 'Approve request' : 'Reject request', r.name + ' · ' + fmt(r.amount) + (status==='approved' ? '. This will be recorded as paid.' : ''), 'Yes', 'No', async ()=>{
+    const ref = FB.db.collection('moneyRequests').doc(id), by = curName();
+    try {
+      await FB.db.runTransaction(async t=>{
+        const d = await t.get(ref);
+        if (d.data().status !== 'pending') throw new Error('Already decided');
+        t.update(ref, { status, decidedBy:by, decidedAt:new Date().toISOString() });
+      });
+      if (status==='approved'){ STATE.payouts.push({ id:Date.now(), accId:acc.id, amount:r.amount, at:new Date(), note:'Money request approved by ' + by }); saveState(); syncStaffMoney(); }
+      toast(status==='approved' ? 'Approved' : 'Rejected');
+    } catch(e){ toast('Could not save: ' + (e.message || e.code)); }
+  });
+}
+const mrShowView = showView;
+showView = function(){ mrShowView.apply(this, arguments); mrWatch(); mrDraw(); };
+setInterval(()=>{ const k = mrUser; mrWatch(); if (k !== mrUser || !document.querySelector('.view.on .mrCard')) mrDraw(); }, 2000);
 </script>
 </body>
 </html>
