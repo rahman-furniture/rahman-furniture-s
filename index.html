@@ -4779,8 +4779,8 @@ async function saveInvoice(inv){
     if (signedInUser()){
       let placed = false;
       for (let k = 0; k < 5 && !placed; k++){
-        target.no = await nextInvoiceNo();
         try {
+          target.no = await nextInvoiceNo();
           const ref = FB.db.collection('invoices').doc(String(target.no));
           // admin: never write over an existing number. Staff cannot read others' invoices, and the rules refuse the overwrite.
           if (isTop() && (await ref.get()).exists) throw new Error('Invoice number ' + target.no + ' is already used');
@@ -4790,7 +4790,7 @@ async function saveInvoice(inv){
       }
       FB.db.collection('invoiceBackup').doc(String(target.no)).set(invoiceDocData(target)).catch(()=>{});
     } else {
-      target.no = await nextInvoiceNo();
+      toast('Invoice NOT saved: you are not connected. Check the internet, sign in and save again.'); return;
     }
     STATE.invoices.push(target);
     if (!isTop()) notify({ from:curName(), role:'Staff', type:'note', invoice:{ no:target.no, customer:target.customer }, text:'Invoice '+target.no+' sent for approval. Total '+fmt(target.total)+'.' });
