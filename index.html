@@ -804,7 +804,7 @@ input.sw:focus-visible{outline:2px solid #A87C3D;outline-offset:2px}
 
       <div class="view" id="v-sms"><div class="head"><div><h1>SMS Hub</h1><div class="sub">Connect the SMS provider once. The key is saved on the server and never shown again.</div></div></div><div id="smsBody"></div></div>
       <div class="view" id="v-smst"><div class="head"><div><h1>SMS Templates</h1><div class="sub">Messages sent for each event. Use the placeholders in braces.</div></div></div><div id="smstBody"></div></div>
-      <div class="view" id="v-smsl"><div class="head"><div><h1>SMS Logs</h1><div class="sub">Every SMS: number, time, template, provider, and result.</div></div><div class="actions"><select id="smslFilter"><option value="">All</option><option value="sent">Sent</option><option value="failed">Failed</option></select></div></div><div class="card"><table class="tbl"><thead><tr><th>Time</th><th>Number</th><th>Template</th><th>Provider</th><th class="r">Attempts</th><th>Status</th></tr></thead><tbody id="smslBody"></tbody></table></div></div>
+      <div class="view" id="v-smsl"><div class="head"><div><h1>SMS Logs</h1><div class="sub">Every SMS: number, time, template, provider, and result.</div></div><div class="actions"><select id="smslFilter"><option value="">All</option><option value="sent">Sent</option><option value="failed">Rejected / failed</option></select></div></div><div class="card"><table class="tbl"><thead><tr><th>Time</th><th>Customer</th><th>Invoice</th><th>Number</th><th>Template</th><th>Status</th><th>Provider reply</th></tr></thead><tbody id="smslBody"></tbody></table></div></div>
       <div class="view" id="v-logins"><div class="head"><div><h1>Login history</h1><div class="sub">Who signed in, when, and from which device.</div></div></div><div class="card"><table class="tbl"><thead><tr><th>Time</th><th>Name</th><th>Role</th><th>Device</th></tr></thead><tbody id="loginsBody"></tbody></table></div></div>
       <div class="view" id="v-me"><div class="head"><div><h1 id="meTitle">My profile</h1></div></div><div id="meBody"></div></div>
       <div class="view" id="v-dr"><div class="head"><div><h1>Daily report</h1><div class="sub">Submit once a day. The admin reviews every report.</div></div></div><div id="drBody"></div></div>
@@ -1463,7 +1463,7 @@ function renderAccounts(){
 
 /* ---------- Sales lists: Approved, Rejected, Customers ---------- */
 function renderQueue(title, filterFn){
-  const rows = STATE.invoices.filter(filterFn).sort((a,b)=>new Date(b.date)-new Date(a.date));
+  const rows = STATE.invoices.filter(filterFn).sort((a,b)=>parseInt(b.no,10)-parseInt(a.no,10));
   $('#listTitle').textContent = title;
   $('#listSub').textContent = rows.length + ' invoice' + (rows.length===1 ? '' : 's');
   $('#listBody').innerHTML = rows.length
@@ -2514,7 +2514,7 @@ async function renderSmsHub(){
   $('#smsTest').onclick = async ()=>{
     const to = $('#smsTo').value.trim(), message = $('#smsMsg').value.trim();
     if (!to || !message){ toast('Number and message are required'); return; }
-    try { const r = await sendSmsNow(to, message); $('#smsOut').textContent = 'Status: ' + r.status + '. Provider response: ' + r.response; }
+    try { const r = await sendSmsNow(to, message, { template:'test' }); $('#smsOut').textContent = 'Status: ' + r.status + '. Provider response: ' + r.response; }
     catch(e){ $('#smsOut').textContent = 'Could not send: ' + (e.message || e); }
   };
   $('#smsRetry').onclick = async ()=>{
@@ -2560,19 +2560,23 @@ async function renderSmsTemplates(){
 }
 async function renderSmsLogs(){
   const body = $('#smslBody');
-  body.innerHTML = '<tr><td colspan="6" class="empty" style="padding:22px">Loading…</td></tr>';
+  body.innerHTML = '<tr><td colspan="7" class="empty" style="padding:22px">Loading…</td></tr>';
   let rows = [];
   try {
-    const snap = await FB.db.collection('smsLogs').orderBy('at', 'desc').limit(200).get();
+    const snap = await FB.db.collection('smsLogs').orderBy('at', 'desc').limit(300).get();
     rows = snap.docs.map(d=>d.data());
-  } catch(e){ body.innerHTML = `<tr><td colspan="6" class="empty" style="padding:22px">${esc(e.message || e)}</td></tr>`; return; }
+  } catch(e){ body.innerHTML = `<tr><td colspan="7" class="empty" style="padding:22px">${esc(e.message || e)}</td></tr>`; return; }
   const draw = ()=>{
     const f = $('#smslFilter').value;
-    const list = rows.filter(r=>!f || r.status === f);
+    const list = rows.filter(r => !f || r.status === f);
     body.innerHTML = list.length ? list.map(r=>{
       const t = r.at && r.at.toDate ? r.at.toDate() : new Date(r.at || Date.now());
-      return `<tr><td>${fmtDate(t)} ${fmtTime(t)}</td><td>${esc(r.to || '')}</td><td>${esc(r.template || '')}</td><td>${esc(r.provider || '')}</td><td class="r num">${r.attempts || 0}</td><td><span class="st ${r.status === 'sent' ? 'ok' : 'cx'}">${esc(r.status || '')}</span></td></tr>`;
-    }).join('') : '<tr><td colspan="6" class="empty" style="padding:22px">No SMS yet.</td></tr>';
+      const ok = r.status === 'sent';
+      return `<tr style="${ok ? '' : 'color:#B04A32'}"><td>${fmtDate(t)} ${fmtTime(t)}</td><td>${esc(r.customer || '—')}</td><td>${esc(r.invoice || '—')}</td>
+        <td>${esc(r.to || '')}</td><td>${esc(r.template || '')}</td>
+        <td><span class="st ${ok ? 'ok' : 'cx'}">${ok ? 'Sent' : (r.status === 'error' ? 'Error' : 'Rejected')}</span></td>
+        <td style="font-size:12px;max-width:340px;white-space:normal">${esc(r.response || '')}</td></tr>`;
+    }).join('') : '<tr><td colspan="7" class="empty" style="padding:22px">No SMS yet.</td></tr>';
   };
   $('#smslFilter').onchange = draw;
   draw();
@@ -2620,7 +2624,7 @@ async function smsPopup(inv){
       try { const d = await FB.db.collection('smsTemplates').doc('main').get(); saved = d.exists ? d.data() : {}; } catch(e){}
       if ((saved._on || {})[chosen.startsWith('confirmed') ? 'confirmed' : chosen] === false){ setMsg('This SMS is turned off in SMS Templates.', true); busy = false; yesB.disabled = false; return; }
       const base = saved[chosen] || SMS_TEMPLATES.find(x=>x[0] === chosen)[2];
-      const r = await sendSmsNow(inv.phone, fillSms(base, inv));
+      const r = await sendSmsNow(inv.phone, fillSms(base, inv), { template:chosen, invoice:inv.no, customer:inv.customer });
       if (r && r.status === 'sent'){ inv.smsFor = inv.status; toast('SMS sent to ' + inv.phone); close(); return; }
       setMsg('The SMS provider did not accept the message. Check the balance, API key and sender ID in SMS Hub.', true);
     } catch(e){ setMsg('SMS not sent: ' + (e.message || e.code || e), true); }
@@ -4194,7 +4198,7 @@ async function autoSms(inv, status){
   if (document.querySelector('#smsPop')) return;
   askConfirm('Send SMS to customer?', (inv.customer || '') + ' · ' + inv.phone + ' · Invoice ' + inv.no, 'Yes, send', 'No', async ()=>{
   try {
-    const r = await sendSmsNow(inv.phone, fillSms(base, inv));
+    const r = await sendSmsNow(inv.phone, fillSms(base, inv), { template:key, invoice:inv.no, customer:inv.customer });
     if (r && r.status === 'sent'){ inv.smsFor = status; toast('SMS sent to the customer'); saveState(); }
     else toast('SMS not accepted. Check the balance in SMS Hub.');
   } catch(e){ toast('SMS not sent: ' + (e.message || e.code || e)); }
@@ -4203,12 +4207,23 @@ async function autoSms(inv, status){
 /* ---------- SMS through the Cloudflare Worker (rahman-sms-proxy) ---------- */
 const SMS_WORKER_URL = 'https://rahman-sms-proxy.masumpollpay30.workers.dev';
 const SMS_WORKER_TOKEN = 'JVPTexo8dw8DWZ3muaKDpLFm_guylQal';
-async function sendSmsNow(to, text){
-  const res = await fetch(SMS_WORKER_URL, { method:'POST', headers:{ 'Content-Type':'application/json' },
-    body: JSON.stringify({ token: SMS_WORKER_TOKEN, to, text }) });
-  const data = await res.json().catch(()=> ({}));
-  if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+async function sendSmsNow(to, text, meta){
+  meta = meta || {};
+  let data = {};
+  try {
+    const res = await fetch(SMS_WORKER_URL, { method:'POST', headers:{ 'Content-Type':'application/json' },
+      body: JSON.stringify({ token: SMS_WORKER_TOKEN, to, text }) });
+    data = await res.json().catch(()=> ({}));
+    if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+  } catch(e){ logSmsRecord(to, text, meta, 'error', String(e.message || e)); throw e; }
+  logSmsRecord(to, text, meta, data.status || 'failed', data.response || '');
   return data;
+}
+function logSmsRecord(to, text, meta, status, response){
+  if (!signedInUser()) return;
+  FB.db.collection('smsLogs').add({ to:String(to || ''), text:String(text || '').slice(0, 300), template:String(meta.template || ''),
+    invoice:String(meta.invoice || ''), customer:String(meta.customer || ''), status:String(status || 'failed'),
+    response:String(response || '').slice(0, 300), at: firebase.firestore.FieldValue.serverTimestamp() }).catch(()=>{});
 }
 /* ---------- open a staff dashboard from the admin panel (view only) ---------- */
 let VIEW_AS = null, OWNER_BACKUP = null;
@@ -4448,7 +4463,7 @@ function showView(){
   else if (current.item==='Orders from pages'){ $('#v-lpo').classList.add('on'); renderLPOrders(); }
   else if (current.item==='Templates'){ $('#v-lpt').classList.add('on'); renderTemplates(); }
   else if (current.item==='Sales report'){ $('#v-report').classList.add('on'); renderReport(); }
-  else if (current.item==='Approved'){ $('#v-list').classList.add('on'); renderQueue('Approved', i=>['approved','production','ready','out','delivered'].includes(i.status)); }
+  else if (current.item==='Approved'){ $('#v-list').classList.add('on'); renderQueue('Approved', i=>i.status==='approved'); }
   else if (current.item==='Rejected'){ $('#v-list').classList.add('on'); renderQueue('Rejected', i=>i.status==='rejected'); }
   else if (current.item==='Customers'){ $('#v-cust').classList.add('on'); renderCustomers(); }
   else if (['Products','Movements','Stock count','Transfers','Purchase orders','Suppliers'].includes(current.item)){ $('#v-inv').classList.add('on'); renderInv(current.item); }
@@ -4527,14 +4542,25 @@ document.addEventListener('click', e => { if (e.target !== searchBox && !searchP
 
 function renderList(waitingOnly){
   const rows = [...(isStaff() ? visibleInvoices() : STATE.invoices)]
-    .filter(i => !waitingOnly || i.status==='pending' || i.status==='approved')
-    .sort((a,b)=>new Date(b.date)-new Date(a.date));
+    .filter(i => !waitingOnly || i.status==='pending')
+    .sort((a,b)=>parseInt(b.no,10)-parseInt(a.no,10));
   $('#listTitle').textContent = waitingOnly ? 'Waiting approval' : 'All invoices';
-  $('#listSub').textContent = rows.length + ' invoice' + (rows.length===1?'':'s');
+  $('#listSub').textContent = rows.length + ' invoice' + (rows.length===1?'':'s') + (waitingOnly ? ' waiting for your approval' : '');
   $('#listBody').innerHTML = rows.length
-    ? rows.map(i=>`<tr><td><span class="lnk" data-no="${esc(i.no)}">${esc(i.no)}</span></td><td>${esc(i.customer)}</td><td>${esc(i.staff)}</td><td class="r num">${fmt(i.total)}</td><td class="r num" style="color:${i.due>0?'var(--rust)':'inherit'}">${fmt(i.due)}</td><td><span class="st ${ST[i.status][1]}">${ST[i.status][0]}</span></td><td><button class="btn" data-no="${esc(i.no)}" style="padding:5px 10px">Track</button></td></tr>`).join('')
-    : '<tr><td colspan="7" class="empty" style="padding:22px">No invoices here yet.</td></tr>';
+    ? rows.map(i=>`<tr><td><span class="lnk" data-no="${esc(i.no)}">${esc(i.no)}</span></td><td>${esc(i.customer)}</td><td>${esc(i.staff)}</td><td class="r num">${fmt(i.total)}</td><td class="r num" style="color:${i.due>0?'var(--rust)':'inherit'}">${fmt(i.due)}</td><td><span class="st ${ST[i.status][1]}">${ST[i.status][0]}</span></td><td style="white-space:nowrap"><button class="btn" data-no="${esc(i.no)}" style="padding:5px 10px">Track</button>${waitingOnly && (isTop()) ? ` <button class="btn primary" data-appr="${esc(i.no)}" style="padding:5px 10px">Approve</button>` : ''}</td></tr>`).join('')
+    : `<tr><td colspan="7" class="empty" style="padding:22px">${waitingOnly ? 'Nothing waiting for approval.' : 'No invoices here yet.'}</td></tr>`;
   $('#listBody').querySelectorAll('[data-no]').forEach(el=>el.onclick=()=>openInvoice(el.dataset.no));
+  $('#listBody').querySelectorAll('[data-appr]').forEach(el=>el.onclick=()=>quickApprove(el.dataset.appr));
+}
+function quickApprove(no){
+  const inv = findInv(no); if (!inv || inv.status !== 'pending') return;
+  inv.status = 'approved';
+  addHist(inv, 'Approved by ' + curName());
+  syncTrack(inv);
+  autoSms(inv, 'approved');
+  saveState();
+  renderList(true); renderBadge();
+  toast('Approved. It is now on the Approved list and the staff dashboard shows Approved.');
 }
 
 function renderInvoice(no){
@@ -4852,7 +4878,7 @@ function renderDashboard(){
   $('#hCollected').textContent = sales ? Math.round(collected/sales*100) + '% of sales' : 'Amount received';
   $('#hDue').textContent = dueCount ? dueCount + ' invoices' : 'Outstanding balance';
 
-  const recent = [...visibleInvoices()].sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0,5);
+  const recent = [...(isTop() ? STATE.invoices : visibleInvoices())].sort((a,b)=>parseInt(b.no,10)-parseInt(a.no,10)).slice(0,8);
   $('#recentBody').innerHTML = recent.length
     ? recent.map(i=>`<tr><td><span class="lnk" data-no="${esc(i.no)}">${esc(i.no)}</span></td><td>${esc(i.customer)}</td><td>${esc(i.staff)}</td><td class="r num">${fmt(i.total)}</td><td class="r num" style="color:${i.due>0?'var(--rust)':'inherit'}">${fmt(i.due)}</td><td><span class="st ${ST[i.status][1]}">${ST[i.status][0]}</span></td><td><button class="btn" data-no="${esc(i.no)}" style="padding:5px 10px">Track</button></td></tr>`).join('')
     : '<tr><td colspan="7" class="empty" style="padding:22px">No invoices yet. New invoices will show here.</td></tr>';
