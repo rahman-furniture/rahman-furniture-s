@@ -3159,6 +3159,35 @@ function showSubmitted(){
   o.querySelector('button').onclick = close;
   setTimeout(close, 4000);
 }
+function showSentApproval(no){
+  const o = document.createElement('div');
+  o.setAttribute('role', 'status');
+  o.style.cssText = 'position:fixed;inset:0;z-index:300;display:flex;align-items:center;justify-content:center;background:rgba(17,20,28,.55);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);padding:20px';
+  o.innerHTML = `<style>
+      .sbox{background:var(--surface);color:var(--text);border-radius:22px;padding:32px 28px 24px;text-align:center;max-width:380px;width:100%;box-shadow:0 30px 80px rgba(0,0,0,.3);animation:sbPop .4s cubic-bezier(.2,.9,.3,1.2)}
+      .sbadge{width:104px;height:104px;margin:0 auto;border-radius:50%;background:rgba(46,139,87,.12);display:grid;place-items:center;animation:sbPulse 1.6s .9s ease-out 1}
+      .sbadge svg{width:84px;height:84px;fill:none;stroke:#2E8B57;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+      .sbadge circle{stroke-dasharray:151;stroke-dashoffset:151;animation:sbDraw .65s ease-out forwards}
+      .sbadge path{stroke-dasharray:40;stroke-dashoffset:40;animation:sbDraw .4s .6s ease-out forwards}
+      .sbox h3{margin:18px 0 6px;font-size:21px;opacity:0;animation:sbUp .5s .9s ease forwards}
+      .sbox p{margin:0;color:var(--muted);font-size:14.5px;line-height:1.55;opacity:0;animation:sbUp .5s 1.1s ease forwards}
+      .sbox .sno{display:inline-block;margin-top:12px;padding:4px 12px;border-radius:999px;background:rgba(168,124,61,.14);color:var(--walnut);font-weight:600;font-size:13px;opacity:0;animation:sbUp .5s 1.25s ease forwards}
+      .sbox button{margin-top:18px;opacity:0;animation:sbUp .5s 1.4s ease forwards}
+      @keyframes sbDraw{to{stroke-dashoffset:0}}
+      @keyframes sbPop{from{transform:scale(.85) translateY(10px);opacity:0}}
+      @keyframes sbUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+      @keyframes sbPulse{0%{box-shadow:0 0 0 0 rgba(46,139,87,.45)}100%{box-shadow:0 0 0 26px rgba(46,139,87,0)}}
+    </style><div class="sbox"><div class="sbadge"><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-15"/></svg></div>
+    <h3>Invoice sent successfully</h3>
+    <p>Your invoice has been sent to the admin for approval. You will be notified once it is reviewed.</p>
+    <div class="sno">Invoice No. ${esc(no)}</div><br>
+    <button class="btn primary">Done</button></div>`;
+  document.body.appendChild(o);
+  const close = ()=> o.remove();
+  o.querySelector('button').onclick = close;
+  o.addEventListener('click', e=>{ if (e.target === o) close(); });
+  setTimeout(close, 6000);
+}
 let drOpen = null;
 function attachReportInbox(){
   FB.db.collection('dailyReports').where('status', '==', 'submitted').onSnapshot(snap=>{
@@ -4629,7 +4658,12 @@ function renderForm(no){
   }
   $('#assignWrap').style.display = isTop() ? '' : 'none';
   $('#saveInv').textContent = isTop() ? 'Save invoice' : 'Send for approval';
-  $('#saveInv').onclick = ()=>saveInvoice(inv);
+  $('#saveInv').onclick = ()=>{
+    if (isTop()){ saveInvoice(inv); return; }
+    if (!$('#fName').value.trim()){ toast('Customer name is required'); return; }
+    if (!fItems.some(x=>x.name && x.qty>0)){ toast('Add at least one item'); return; }
+    askConfirm('Send for approval', 'Are you ready to send this invoice to the admin for approval?', 'Send', 'Cancel', ()=>saveInvoice(inv));
+  };
   $('#fPaid').oninput = updateFTotal;
 }
 function renderFItems(){
@@ -4702,7 +4736,8 @@ async function saveInvoice(inv){
   }
   page = { type:'invoice', no: target.no };
   syncTrack(target);
-  refresh(); renderDashboard(); toast('Invoice saved'); if (target.status === 'approved') autoSms(target, 'approved');
+  refresh(); renderDashboard(); if (target.status === 'approved') autoSms(target, 'approved');
+  if (isTop()) toast('Invoice saved'); else showSentApproval(target.no);
 }
 $('#dashNew').onclick = ()=>openForm(null);
 $('#newBtn').onclick = ()=>openForm(null);
