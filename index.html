@@ -673,8 +673,7 @@ input.sw:focus-visible{outline:2px solid #A87C3D;outline-offset:2px}
             <label class="field">Alternative phone (optional)<input id="fAlt"><span class="hint" id="altCountry"></span></label>
             <label class="field">District<span class="cb"><input id="fDist" autocomplete="off" placeholder="Type to search"><span class="cb-list"></span></span></label>
             <label class="field" style="grid-column:1/-1">Address<input id="fAddr"></label>
-            <label class="field">Delivery time<input id="fTime" placeholder="e.g. 2-3 days"></label>
-            <label class="field">Delivery date<input type="date" id="fDelDate"></label>
+            <label class="field">Delivery time<input type="date" id="fTime"></label>
             <label class="field">PS (thana)<span class="cb"><input id="fPs" autocomplete="off" placeholder="Select district first"><span class="cb-list"></span></span></label>
             <label class="field">PO (post office)<input id="fPo"></label>
             <label class="field">NID / Passport (optional)<input id="fNid"></label>
@@ -4192,11 +4191,14 @@ async function autoSms(inv, status){
   if ((saved._on || {})[key] === false) return;
   const base = saved[key] || (SMS_TEMPLATES.find(x => x[0] === key) || [])[2];
   if (!base) return;
+  if (document.querySelector('#smsPop')) return;
+  askConfirm('Send SMS to customer?', (inv.customer || '') + ' · ' + inv.phone + ' · Invoice ' + inv.no, 'Yes, send', 'No', async ()=>{
   try {
     const r = await sendSmsNow(inv.phone, fillSms(base, inv));
     if (r && r.status === 'sent'){ inv.smsFor = status; toast('SMS sent to the customer'); saveState(); }
     else toast('SMS not accepted. Check the balance in SMS Hub.');
   } catch(e){ toast('SMS not sent: ' + (e.message || e.code || e)); }
+  });
 }
 /* ---------- SMS through the Cloudflare Worker (rahman-sms-proxy) ---------- */
 const SMS_WORKER_URL = 'https://rahman-sms-proxy.masumpollpay30.workers.dev';
@@ -4543,7 +4545,7 @@ function renderInvoice(no){
   $('#iSub').textContent = fmtDate(inv.date) + ' · ' + fmtTime(inv.date) + ' · Sold by ' + inv.staff;
   $('#iKv').innerHTML = [
     ['Customer', inv.customer], ['Phone', inv.phone], ['Alt phone', inv.alt || '—'],
-    ['District', inv.dist || '—'], ['Address', inv.addr || '—'], ['Delivery time', inv.time || '—'], ['Delivery date', inv.delDate ? fmtDate(new Date(inv.delDate + 'T00:00')) : '—'],
+    ['District', inv.dist || '—'], ['Address', inv.addr || '—'], ['Delivery time', inv.time || '—'],
     ['Status', ST[inv.status][0]]
   ].map(([k,v])=>`<span>${k}</span><span>${esc(v)}</span>`).join('');
   $('#iItems').innerHTML = inv.items.map(x=>`<tr><td>${esc(x.name)}</td><td>${x.qty}</td><td class="r num">${fmt(x.rate)}</td><td class="r num">${fmt(x.qty*x.rate)}</td></tr>`).join('');
@@ -4677,8 +4679,8 @@ function renderForm(no){
   updateCountryHints();
   $('#fDist').value = inv ? (inv.dist||'') : '';
   $('#fAddr').value = inv ? (inv.addr||'') : '';
-  $('#fTime').value = inv ? (inv.time||'') : '';
-  $('#fDelDate').value = inv ? (inv.delDate||'') : '';
+  $('#fTime').value = inv ? delIso(inv) : '';
+  $('#fTime').dataset.old = inv ? (inv.time||'') : '';
   $('#fPaid').value = inv ? inv.paid : 0;
   $('#fDisc').value = inv ? (inv.discount||0) : 0;
   $('#fNote').value = inv ? (inv.note||'') : '';
@@ -4746,7 +4748,7 @@ async function saveInvoice(inv){
   const total = Math.max(0, invTotal(items) - (+$('#fDisc').value||0)), paid = Math.min(total, +$('#fPaid').value || 0);
   const data = {
     customer:name, phone:$('#fPhone').value.trim(), alt:$('#fAlt').value.trim(),
-    dist:$('#fDist').value.trim(), addr:$('#fAddr').value.trim(), time:$('#fTime').value.trim(), delDate:$('#fDelDate').value,
+    dist:$('#fDist').value.trim(), addr:$('#fAddr').value.trim(), time: $('#fTime').value ? $('#fTime').value.split('-').reverse().join('-') : (delIso({ time:$('#fTime').dataset.old }) ? '' : $('#fTime').dataset.old || ''), delDate:$('#fTime').value,
     items, total, paid, due: total - paid, discount: +$('#fDisc').value||0, note: $('#fNote').value.trim(), ps: $('#fPs').value.trim(), po: $('#fPo').value.trim(), nid: $('#fNid').value.trim(), pay: $('#fPay').value, free: $('#fFree').checked, guar: $('#fGuar').checked ? '20 Years Guarantee' : '', photos: fPhotos.map(x=>({ src:x.src, cap:x.cap||'' })), auth: isTop() ? $('#fAuth').value.trim() : curName()
   };
   let target;
@@ -5557,23 +5559,32 @@ function bootApp(){
 
 /* ---------- delivery date reminders ---------- */
 const REMIND_DAYS = 3;
+/* delivery date: the picked date, or an older typed one like 07-12-2026 (day-month-year) */
+function delIso(inv){
+  if (inv.delDate) return inv.delDate;
+  const m = String(inv.time || '').trim().match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/);
+  if (!m) return '';
+  const d = new Date(+m[3], +m[2]-1, +m[1]);
+  return d.getDate() === +m[1] && d.getMonth() === +m[2]-1 ? [m[3], m[2].padStart(2,'0'), m[1].padStart(2,'0')].join('-') : '';
+}
 function deliveryReminders(){
   if (!signedInUser() || VIEW_AS || !(isStaff() || isTopRole())) return;
   const top = isTopRole(), today = dayKey();
   let seen = []; try { seen = JSON.parse(localStorage.getItem('rf_seen_' + FB.auth.currentUser.uid) || '[]'); } catch(e){}
   let fresh = 0;
   STATE.invoices.forEach(inv=>{
-    if (!inv.delDate || ['delivered','cancelled','rejected'].includes(inv.status)) return;
+    const delDate = delIso(inv);
+    if (!delDate || ['delivered','cancelled','rejected'].includes(inv.status)) return;
     if (!top && inv.staffUid !== FB.auth.currentUser.uid && inv.staff !== curName()) return;
-    const days = Math.round((new Date(inv.delDate + 'T00:00') - new Date(today + 'T00:00')) / 864e5);
-    const key = 'due-' + inv.no + '-' + inv.delDate + '-' + today;
+    const days = Math.round((new Date(delDate + 'T00:00') - new Date(today + 'T00:00')) / 864e5);
+    const key = 'due-' + inv.no + '-' + delDate + '-' + today;
     if (days > REMIND_DAYS || STATE.notifications.some(n=>n.key === key)) return;
     STATE.notifications = STATE.notifications.filter(n=>!(n.type === 'remind' && String(n.invoice.no) === String(inv.no)));
     const when = days > 1 ? days + ' days left' : days === 1 ? 'tomorrow' : days === 0 ? 'today' : (-days) + ' days late';
     const done = seen.includes(key);
     STATE.notifications.unshift({ id:Date.now()+Math.random(), key, mine:!top, type:'remind', from:'Delivery', role:'Delivery time is coming', at:new Date(),
       read: top ? done : true, staffRead: top ? true : done, replies:[], invoice:{ no:inv.no, customer:inv.customer },
-      text:'Invoice ' + inv.no + ' delivery ' + fmtDate(new Date(inv.delDate + 'T00:00')) + ' · ' + when });
+      text:'Invoice ' + inv.no + ' delivery ' + fmtDate(new Date(delDate + 'T00:00')) + ' · ' + when });
     if (!done) fresh++;
   });
   if (fresh){
