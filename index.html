@@ -2709,7 +2709,11 @@ function phoneKey(v){
 }
 async function resolveLoginId(raw){
   const v = String(raw || '').trim();
-  if (v.includes('@')) return v.toLowerCase();
+  if (v.includes('@')){
+    const mail = v.toLowerCase();
+    const alias = await FB.db.collection('loginIds').doc(mail).get().catch(()=> null);
+    return alias && alias.exists ? alias.data().email : mail;
+  }
   const k = phoneKey(v);
   if (!k) throw { code:'invalid', message:'Enter your phone number or email' };
   const s = await FB.db.collection('loginIds').doc(k).get();
@@ -3899,6 +3903,7 @@ async function giveLogin(a){
       branch:a.branch || '', designation:a.designation || '', active:a.active !== false, deleted:false, mustChangePin:true, createdAt:new Date().toISOString() });
     await FB.db.collection('loginIds').doc(a.phone).set({ email:createCloudUser.lastEmail, uid });
     a.uid = uid; a.email = email; a.hasLogin = true;
+    await syncGmailLogins([{ uid, email, phone:a.phone }]);
     saveState(); renderEmployees();
     await uiAlert('Login created', 'Give ' + a.name + ' the phone number ' + a.phone + ' and the temporary password. They will set a 6-digit PIN at the first sign-in.');
   } catch(e){ await uiAlert('Could not create the login', friendlyErr(e)); }
@@ -3916,6 +3921,18 @@ async function phoneTaken(phone){
   if (!l.exists) return false;
   const u = await FB.db.collection('users').doc(l.data().uid).get();
   return u.exists && !u.data().deleted;
+}
+async function syncGmailLogins(rows){
+  for (const a of rows){
+    const mail = String(a.email || '').trim().toLowerCase();
+    if (!mail || mail.endsWith('@rfurn.staff') || !a.phone) continue;
+    try {
+      const real = (await FB.db.collection('loginIds').doc(a.phone).get()).data();
+      if (!real || real.uid !== a.uid) continue;
+      const ref = FB.db.collection('loginIds').doc(mail), old = (await ref.get()).data();
+      if (!old || old.uid !== a.uid || old.email !== real.email) await ref.set({ email:real.email, uid:a.uid });
+    } catch(e){ toast('Gmail sign-in not linked: ' + (e.code || e.message)); }
+  }
 }
 async function createStaffAccount(){
   const name = $('#acName').value.trim(), phone = phoneKey($('#acPhone').value), pw = $('#acPw').value;
@@ -3938,7 +3955,7 @@ async function createStaffAccount(){
     await FB.db.collection('loginIds').doc(phone).set({ email:createCloudUser.lastEmail, uid });
     if (!a){ a = { id:Date.now(), joined:dayKey() }; STATE.accounts.push(a); }
     Object.assign(a, info, { uid, email, hasLogin:true });
-    saveState(); renderLoginAccounts(); toast('Account created for ' + name);
+    saveState(); await syncGmailLogins([{ uid, email, phone }]); renderLoginAccounts(); toast('Account created for ' + name);
   } catch(e){ btn.disabled = false; await uiAlert('Could not create the login', friendlyErr(e)); }
 }
 async function renderLoginAccounts(){
@@ -3974,6 +3991,7 @@ async function renderLoginAccounts(){
       <td style="white-space:nowrap"><button class="btn primary" data-open="${a.uid}" style="padding:5px 9px">Open dashboard</button>
         <button class="btn" data-lg="${a.uid}" data-on="${a.active !== false ? 0 : 1}" style="padding:5px 9px">${a.active !== false ? 'Deactivate' : 'Activate'}</button> <button class="btn" data-lgreset="${a.uid}" style="padding:5px 9px">Reset PIN</button> <button class="btn" data-lged="${a.uid}" style="padding:5px 9px">Edit</button> <button class="btn ghost" data-lgdel="${a.uid}" style="padding:5px 9px;color:#B04A32">Remove</button></td></tr>`).join('')
     || '<tr><td colspan="7" class="empty" style="padding:18px">No login accounts yet.</td></tr>';
+  syncGmailLogins(rows);
   body.querySelectorAll('[data-open]').forEach(b=> b.onclick = ()=> openAsStaff(rows.find(x => x.uid === b.dataset.open)));
   body.querySelectorAll('[data-lgreset]').forEach(b=> b.onclick = ()=> resetLoginPin(rows.find(x => x.uid === b.dataset.lgreset)));
   body.querySelectorAll('[data-lged]').forEach(b=> b.onclick = ()=> editLogin(rows.find(x => x.uid === b.dataset.lged)));
@@ -4137,6 +4155,7 @@ async function editLogin(a){
   const v = await uiModal({ title:'Edit ' + (prof.name || 'login'), text:'Changing the phone number moves the sign-in to the new number.', fields:[
     { key:'name', label:'Full name', value:prof.name || '' },
     { key:'phone', label:'Phone number (sign-in)', value:prof.phone || '' },
+    { key:'email', label:'Gmail (can also sign in with this)', type:'email', value:prof.email || '' },
     { key:'designation', label:'Designation', value:prof.designation || '' },
     { key:'branch', label:'Branch', type:'select', value:prof.branch || 'Store', options:['Store','Mirpur','Keraniganj','Savar','Uttara'].map(x=>({v:x,t:x})) },
     { key:'role', label:'Role', type:'select', value:prof.role || 'staff', options:[{v:'staff',t:'Staff'},{v:'manager',t:'Manager'},{v:'driver',t:'Driver'}] },
@@ -4144,6 +4163,7 @@ async function editLogin(a){
     validate: x => !x.name.trim() ? 'Enter the name.' : (phoneKey(x.phone).length < 10 ? 'Enter a valid phone number.' : '') });
   if (!v) return;
   const newPhone = phoneKey(v.phone), oldPhone = prof.phone || '';
+  const mail = String(v.email || '').trim().toLowerCase(), oldMail = String(prof.email || '').toLowerCase();
   try {
     if (newPhone !== oldPhone){
       if ((await FB.db.collection('loginIds').doc(newPhone).get()).exists){ await uiAlert('Already in use', 'Another login uses this phone number.'); return; }
@@ -4152,8 +4172,17 @@ async function editLogin(a){
       await FB.db.collection('loginIds').doc(newPhone).set({ email:authEmail, uid:a.uid });
       await FB.db.collection('loginIds').doc(oldPhone).delete().catch(()=>{});
     }
-    const upd = { name:v.name.trim(), phone:newPhone, designation:v.designation.trim(), branch:v.branch, role:v.role, salary:+v.salary || 0 };
+    if (mail && mail !== oldMail){
+      const taken = (await FB.db.collection('loginIds').doc(mail).get()).data();
+      if (taken && taken.uid !== a.uid){
+        const other = (await FB.db.collection('users').doc(taken.uid).get()).data();
+        if (other && !other.deleted){ await uiAlert('Already in use', 'Another login uses this Gmail.'); return; }
+      }
+    }
+    const upd = { email:mail, name:v.name.trim(), phone:newPhone, designation:v.designation.trim(), branch:v.branch, role:v.role, salary:+v.salary || 0 };
     await FB.db.collection('users').doc(a.uid).update(upd);
+    if (oldMail && oldMail !== mail) await FB.db.collection('loginIds').doc(oldMail).delete().catch(()=>{});
+    await syncGmailLogins([{ uid:a.uid, email:mail, phone:newPhone }]);
     const local = STATE.accounts.find(x => x.uid === a.uid); if (local) Object.assign(local, upd);
     saveState(); renderLoginAccounts(); toast('Saved');
   } catch(e){ await uiAlert('Could not save', friendlyErr(e)); }
@@ -4166,6 +4195,7 @@ async function removeLogin(a){
     await adminCall('admin-delete-user', { uid:a.uid });
     await FB.db.collection('users').doc(a.uid).update({ active:false, deleted:true });
     if (a.phone) await FB.db.collection('loginIds').doc(a.phone).delete().catch(()=>{});
+    if (a.email) await FB.db.collection('loginIds').doc(a.email.toLowerCase()).delete().catch(()=>{});
     const local = STATE.accounts.find(x => x.uid === a.uid); if (local){ local.uid = null; local.hasLogin = false; }
     saveState(); renderLoginAccounts(); toast('Login removed');
   } catch(e){ await uiAlert('Could not remove', friendlyErr(e)); }
