@@ -526,7 +526,7 @@ button,.btn,.it,.sec-h,.lnk,select,input{ touch-action:manipulation; }
       <div style="position:relative">
         <button class="btn" id="avBtn" style="display:flex;align-items:center;gap:8px;padding:6px 10px"><span id="avTxt" style="width:30px;height:30px;border-radius:50%;background:#A87C3D;color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700">MB</span></button>
         <div id="avMenu" style="display:none;position:absolute;right:0;top:46px;min-width:240px;background:#fff;color:#1C2333;border:1px solid #E5E0D6;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.12);padding:8px;z-index:150">
-          <div style="padding:8px 10px"><b id="avName">User</b><div style="font-size:12px;color:#6B7280" id="avRole"></div></div>
+          <div style="padding:8px 10px"><b id="avName">User</b><div style="font-size:12px;color:#6B7280" id="avRole"></div><div style="font-size:10.5px;color:#9CA3AF;margin-top:4px">Version 17 Dec 2026 · build 4</div></div>
           <button class="mi" data-me="profile">My profile</button>
           <button class="mi" data-me="settings">Account settings</button>
           <button class="mi" data-me="devices">Active devices</button>
@@ -2732,7 +2732,7 @@ function attachInvoiceListener(){
   invRef().onSnapshot(snap=>{
     if (snap.metadata.hasPendingWrites) return;
     applyingRemote = true;
-    let freshApproval = false;
+    let freshApproval = false, freshStaff = false;
     try {
       snap.docChanges().forEach(ch=>{
         const no = String(ch.doc.id);
@@ -2740,6 +2740,24 @@ function attachInvoiceListener(){
         if (ch.type === 'removed'){ if (idx >= 0) STATE.invoices.splice(idx, 1); return; }
         const inv = reviveInvoice(ch.doc.data(), idx >= 0 ? STATE.invoices[idx].photos : undefined);
         if (idx >= 0) STATE.invoices[idx] = inv; else STATE.invoices.push(inv);
+        if (!isTopRole() && !VIEW_AS){
+          let ev = null;
+          if (inv.status === 'rejected' && inv.rejectedAt) ev = { t:'rejected', at:inv.rejectedAt, by:inv.rejectedBy, role:'Invoice rejected', text:'Invoice ' + inv.no + ' was rejected.' + (inv.rejectNote ? ' Reason: ' + inv.rejectNote : '') };
+          else if (inv.status !== 'pending' && inv.status !== 'cancelled'){
+            const ah = (inv.history || []).find(h=>/^Approved by/.test(String(h.text || '')));
+            if (ah) ev = { t:'approved', at:ah.at, by:String(ah.text).replace(/^Approved by\s*/, ''), role:'Invoice approved', text:'Invoice ' + inv.no + ' was approved.' };
+          }
+          if (ev && Date.now() - new Date(ev.at).getTime() < 7 * 864e5){
+            const key = inv.no + '-' + ev.t + '-' + new Date(ev.at).getTime();
+            if (!STATE.notifications.some(n=>n.key === key)){
+              let seen = []; try { seen = JSON.parse(localStorage.getItem('rf_seen_' + FB.auth.currentUser.uid) || '[]'); } catch(e){}
+              const isSeen = seen.includes(key);
+              STATE.notifications.unshift({ id:Date.now()+Math.random(), key, mine:true, type:ev.t, from:ev.by || 'Admin', role:ev.role, at:new Date(ev.at),
+                read:true, staffRead:isSeen, replies:[], invoice:{ no:inv.no, customer:inv.customer }, text:ev.text });
+              if (!isSeen) freshStaff = true;
+            }
+          }
+        }
         if (isTopRole() && !VIEW_AS && inv.status === 'pending' && ch.type !== 'removed'){
           const h0 = (inv.history || [])[0], sub = h0 && h0.at ? new Date(h0.at).toISOString() : '';
           if (!STATE.notifications.some(n=>n.type==='approval' && n.invoice && String(n.invoice.no)===no && n.sub===sub)){
@@ -2750,6 +2768,11 @@ function attachInvoiceListener(){
           }
         }
       });
+      if (freshStaff){
+        ding(); const bell = $('#bellBtn'); bell.classList.remove('ring'); void bell.offsetWidth; bell.classList.add('ring');
+        toast('You have a new update on your invoice');
+        if ($('#npanel').classList.contains('open')) renderNotifs();
+      }
       if (freshApproval){
         saveState(); ding(); setTimeout(ding, 450);
         const bell = $('#bellBtn'); bell.classList.remove('ring'); void bell.offsetWidth; bell.classList.add('ring');
@@ -4557,7 +4580,7 @@ function renderInvoice(no){
   };
   $('#dlBtn').onclick = ()=>printInvoice(inv);
   $('#pdfBtn').onclick = ()=>downloadInvoicePdf(inv);
-  $('#apprBtn').onclick = ()=>askConfirm('Approve invoice', 'Approve this invoice? It will show in the owner and admin dashboards.', 'Yes, approve', 'No', ()=>{ inv.status='approved'; syncTrack(inv); addHist(inv, 'Approved by ' + curName()); renderInvoice(no); renderDashboard(); toast('Approved'); autoSms(inv, 'approved'); });
+  $('#apprBtn').onclick = ()=>askConfirm('Approve invoice', 'Approve this invoice? It will show in the owner and admin dashboards.', 'Yes, approve', 'No', ()=>{ inv.status='approved'; syncTrack(inv); addHist(inv, 'Approved by ' + curName()); renderInvoice(no); renderDashboard(); toast('Approved'); smsPopup(inv); });
   $('#rejBtn').onclick = ()=>askConfirm('Reject invoice', 'Write why this invoice is rejected. The staff member will see this note.', 'Yes, reject', 'No', (v)=>{
     inv.status='rejected'; syncTrack(inv); inv.rejectNote=v; inv.rejectedBy=curName(); inv.rejectedAt=new Date(); inv.editAllow=0;
     addHist(inv, 'Rejected by ' + curName() + ': ' + v);
@@ -4872,7 +4895,7 @@ $('#rMode').querySelectorAll('button').forEach(b=>b.onclick=()=>{
 
 
 /* ---------- notifications ---------- */
-const TYPE = { note:['Note','tag'], emergency:['Emergency','tag em'], delivery:['Delivery issue','tag'], report:['Daily report','tag'], approval:['Approval','tag em'] };
+const TYPE = { note:['Note','tag'], emergency:['Emergency','tag em'], delivery:['Delivery issue','tag'], report:['Daily report','tag'], approval:['Approval','tag em'], rejected:['Rejected','tag em'], approved:['Approved','tag'] };
 const fmtDate = d => new Date(d).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'});
 const fmtTime = d => new Date(d).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
 let audioCtx = null;
@@ -4890,7 +4913,7 @@ function ding(){
     o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t+1.7);
   }catch(e){}
 }
-function visibleNotifs(){ return isTop() ? STATE.notifications.filter(n=>!((n.type==='report' || n.type==='approval') && n.read)) : STATE.notifications.filter(n=>n.from===curName()); }
+function visibleNotifs(){ return isTop() ? STATE.notifications.filter(n=>!((n.type==='report' || n.type==='approval') && n.read)) : STATE.notifications.filter(n=>n.mine ? !n.staffRead : n.from===curName()); }
 function isUnread(n){ return isTop() ? !n.read : !n.staffRead; }
 const unreadCount = () => visibleNotifs().filter(isUnread).length;
 function renderBadge(){
@@ -4933,7 +4956,8 @@ function openNotif(id){
   const n = STATE.notifications.find(x=>x.id===id); if (!n) return;
   if (isTop()) n.read = true; else n.staffRead = true;
   renderBadge(); togglePanel(false);
-  if (n.type === 'approval'){
+  if (n.key){ try { const k = 'rf_seen_' + FB.auth.currentUser.uid, a = JSON.parse(localStorage.getItem(k) || '[]'); if (!a.includes(n.key)){ a.push(n.key); localStorage.setItem(k, JSON.stringify(a.slice(-300))); } } catch(e){} }
+  if (n.type === 'approval' || n.type === 'rejected' || n.type === 'approved'){
     page = null; openInvoice(n.invoice.no); return;
   }
   if (n.type === 'report'){
