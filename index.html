@@ -415,7 +415,7 @@ h1{ font-size:30px; letter-spacing:.005em; }
 .btn:hover{ transform:translateY(-1px); box-shadow:0 8px 18px rgba(28,35,51,.12); }
 .btn.primary{ background:linear-gradient(135deg,#1C2333 0%,#2E3A52 55%,#A87C3D 150%) !important; color:#fff !important; border-color:transparent !important; box-shadow:0 10px 22px rgba(28,35,51,.20) !important; }
 input,select,textarea{ border-radius:12px !important; }
-input:focus,select:focus,textarea:focus{ outline:none; border-color:#A87C3D !important; box-shadow:0 0 0 4px rgba(168,124,61,.16) !important; }
+input:focus,select:focus,textarea:focus{ outline:none; border-color:#A87C3D !important; box-shadow:0 0 0 3px rgba(168,124,61,.22), 0 0 14px rgba(168,124,61,.38) !important; transition:box-shadow .2s ease; }
 .tbl th{ font-size:11px !important; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); background:rgba(168,124,61,.05); }
 .tbl tbody tr:hover td{ background:rgba(168,124,61,.04); }
 .st{ border-radius:999px !important; padding:3px 10px !important; font-weight:600 !important; }
@@ -439,7 +439,7 @@ input:focus,select:focus,textarea:focus{ outline:none; border-color:#A87C3D !imp
 @keyframes aiGlowAnim{ 0%{ box-shadow:0 0 0 0 rgba(168,124,61,.65), 0 0 0 rgba(168,124,61,0); } 45%{ box-shadow:0 0 0 6px rgba(168,124,61,.18), 0 0 22px rgba(168,124,61,.45); } 100%{ box-shadow:0 0 0 0 rgba(168,124,61,0), 0 0 0 rgba(168,124,61,0); } }
 .aiTab{ flex:1; border:0; border-radius:9px; padding:8px; font:inherit; font-weight:600; background:transparent; cursor:pointer; color:#1C2333; }
 .aiTab.on{ background:#1C2333; color:#fff; }
-.card .field:focus-within{ box-shadow:0 0 0 3px rgba(168,124,61,.22), 0 0 16px rgba(168,124,61,.35); border-radius:14px; transition:box-shadow .2s ease; }
+.card .field:focus-within{ box-shadow:none; }
 /* ---------- responsive: phone, tablet and computer ---------- */
 html{ -webkit-text-size-adjust:100%; }
 button,.btn,.it,.sec-h,.lnk,select,input{ touch-action:manipulation; }
@@ -635,7 +635,7 @@ input.sw:focus-visible{outline:2px solid #A87C3D;outline-offset:2px}
         <div class="head">
           <div><button class="btn" id="backBtn">Back</button></div>
           <div style="margin-left:10px"><h1 id="iTitle"></h1><div class="sub" id="iSub"></div></div>
-          <div class="actions"><button class="btn" id="dlBtn">Print / Save as PDF</button><button class="btn" id="pdfBtn">Download PDF file</button><button class="btn" id="permBtn">Allow re-edit</button><button class="btn" id="rejBtn">Reject</button><button class="btn primary" id="apprBtn">Approve</button><button class="btn" id="cancelBtn">Cancel invoice</button><button class="btn" id="editBtn">Edit</button></div>
+          <div class="actions"><button class="btn" id="smsBtn">Resend SMS</button><button class="btn" id="dlBtn">Print / Save as PDF</button><button class="btn" id="pdfBtn">Download PDF file</button><button class="btn" id="permBtn">Allow re-edit</button><button class="btn" id="rejBtn">Reject</button><button class="btn primary" id="apprBtn">Approve</button><button class="btn" id="cancelBtn">Cancel invoice</button><button class="btn" id="editBtn">Edit</button></div>
         </div>
         <div class="grid2">
           <div>
@@ -1211,7 +1211,7 @@ function accountForRole(r){
   return a || { id:'preview-'+r, name:ROLE_NAME[r] || r, role:r, salary:0, active:true, phone:'', password:'' };
 }
 function updateProfile(){
-  const nm = curName() === 'Owner' ? 'Masum Billah' : (curName() || 'User');
+  const nm = displayName() || 'User';
   const b = document.querySelector('.profile b'), sm = document.querySelector('.profile small'), av = document.querySelector('.profile .av');
   if (b) b.textContent = nm;
   if (sm) sm.textContent = ROLE === 'owner' ? 'Admin' : ROLE_LABEL[ROLE] || ROLE;
@@ -1464,6 +1464,8 @@ function renderAccounts(){
     const id = +b.dataset.pay, amt = +$('#acBody').querySelector(`[data-amt="${id}"]`).value;
     if (!(amt>0)){ toast('Enter an amount'); return; }
     STATE.payouts.push({ id:Date.now(), accId:id, amount:amt, at:new Date(), note:'Paid by ' + curName() });
+    { const emp = STATE.accounts.find(x => x.id === id);
+      if (emp && emp.phone) sendTemplateSms('salary', emp.phone, { name:emp.name, amount:fmt(amt), month:new Date().toLocaleString('bn-BD', { month:'long' }) }, { customer:emp.name }); }
     renderAccounts(); toast('Payment recorded');
   });
 }
@@ -1776,7 +1778,7 @@ function delRuns(){
     st.trx = (bank + bkash + cheque) > 0 ? (prompt('TrxID / cheque no. (if any)', '') || '') : '';
     st.otp = otpCode(); st.status = 'pending_otp'; st.tries = 0; hashOtpInto(st);
     r.submissions.unshift({ at:new Date(), text:'Stop ' + (i+1) + ' · ' + st.invNo + ' · collected ' + fmt(total) + ' · OTP sent to customer' });
-    delRuns(); toast('OTP sent to the customer (shown in Confirmations)');
+    sendOtpSms(st); delRuns(); toast('OTP sent to the customer (shown in Confirmations)');
   });
 }
 function runCard(r){
@@ -2416,7 +2418,7 @@ function initFirebase(){
     MY_PERMS = prof.perms || null;
     MY_PROFILE = Object.assign({}, prof, { email: user.email || prof.email || '' });
     LANG = prof.lang === 'bn' ? 'bn' : 'en';
-    $('#avName').textContent = prof.name === 'Owner' ? 'Masum Billah' : (prof.name || user.email);
+    $('#avName').textContent = (prof.name === 'Owner' || prof.name === 'Admin') ? 'Masum Billah' : (prof.name || user.email);
     $('#avRole').textContent = ROLE_LABEL[prof.role] || prof.role;
     $('#avTxt').textContent = (prof.name || 'U').split(' ').map(x=>x[0]||'').join('').slice(0,2).toUpperCase();
     if (isTopRole()){
@@ -2595,6 +2597,9 @@ const SMS_CHOICES = [['confirmed','1. Order confirmed'],['confirmed_due','2. Ord
 function fillSms(text, inv){
   const map = { customer:inv.customer, invoice:inv.no, total:fmt(inv.total), due:fmt(inv.due), paid:fmt(inv.paid||0),
     amount:fmt(inv.paid||0), date:inv.time||'', track_link:trackPageUrl(inv), driver:'', driverPhone:'', name:inv.customer, month:'', code:'' };
+  const run = (STATE.runs || []).find(r => (r.stops || []).some(x => String(x.invNo) === String(inv.no)));
+  if (run){ map.driver = run.driver || ''; const d = (STATE.drivers || []).find(x => x.id === run.driverId); map.driverPhone = d && d.phone ? d.phone : ''; }
+  Object.assign(map, inv._smsVars || {});
   return text.replace(/\{(\w+)\}/g, (m,k)=> map[k] !== undefined ? map[k] : m);
 }
 async function smsPopup(inv){
@@ -3563,7 +3568,7 @@ function applyRemoteRun(doc, id){
     if (rs.status === 'arrived' && s.status === 'unlocked'){ s.status = 'arrived'; changed = true; }
     else if (rs.status === 'collect_req' && (s.status === 'arrived' || s.status === 'unlocked')){
       s.cash = rs.cash; s.bank = rs.bank; s.bkash = rs.bkash; s.cheque = rs.cheque;
-      s.otp = otpCode(); s.status = 'pending_otp'; s.tries = 0; hashOtpInto(s); changed = true;
+      s.otp = otpCode(); s.status = 'pending_otp'; s.tries = 0; hashOtpInto(s); sendOtpSms(s); changed = true;
       r.submissions.unshift({ at:new Date(), text:'Stop ' + (i+1) + ' · ' + s.invNo + ' · collection recorded by driver' });
     }
     else if (rs.status === 'delivered' && s.status !== 'delivered'){
@@ -4227,6 +4232,51 @@ async function sendSmsNow(to, text, meta){
   logSmsRecord(to, text, meta, data.status || 'failed', data.response || '');
   return data;
 }
+function sendOtpSms(st){
+  const inv = STATE.invoices.find(i => String(i.no) === String(st.invNo));
+  if (inv && inv.phone) sendTemplateSms('otp', inv.phone, { code:st.otp, customer:inv.customer, invoice:inv.no }, { invoice:inv.no, customer:inv.customer });
+}
+async function sendTemplateSms(key, to, vars, meta){
+  if (!signedInUser() || !to) return null;
+  let saved = {};
+  try { const d = await FB.db.collection('smsTemplates').doc('main').get(); saved = d.exists ? d.data() : {}; } catch(e){ return null; }
+  if ((saved._on || {})[key] === false) return null;
+  const base = saved[key] || (SMS_TEMPLATES.find(x => x[0] === key) || [])[2];
+  if (!base) return null;
+  const text = base.replace(/\{(\w+)\}/g, (m, k) => vars[k] !== undefined ? vars[k] : m);
+  try { const r = await sendSmsNow(to, text, Object.assign({ template:key }, meta || {})); toast(r && r.status === 'sent' ? 'SMS sent' : 'SMS not accepted. Check SMS Hub.'); return r; }
+  catch(e){ toast('SMS not sent: ' + (e.message || e)); return null; }
+}
+async function smsResend(inv){
+  if (!inv || !inv.phone){ toast('This invoice has no phone number'); return; }
+  let saved = {};
+  try { const d = await FB.db.collection('smsTemplates').doc('main').get(); saved = d.exists ? d.data() : {}; } catch(e){ toast('SMS settings could not be loaded'); return; }
+  const onKey = k => k.startsWith('confirmed') ? 'confirmed' : k;
+  const list = SMS_TEMPLATES.filter(t => !['salary','otp','test'].includes(t[0]) && (saved._on || {})[onKey(t[0])] !== false);
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;z-index:260;padding:16px';
+  box.innerHTML = `<div class="ask-box" style="max-width:560px;width:100%;max-height:86vh;overflow:auto"><h3>Resend SMS</h3>
+    <p>${esc(inv.customer || '')} · ${esc(inv.phone)} · Invoice ${esc(inv.no)}</p>
+    <div class="hint" style="margin-top:6px">Only the messages that are turned on in Settings → SMS Hub → Where SMS is used.</div>
+    <div style="display:grid;gap:10px;margin-top:12px">${list.length ? list.map((t,i) => `<div style="border:1px solid var(--line);border-radius:12px;padding:10px 12px">
+      <div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><b>${esc(t[1])}</b><button class="btn primary" data-i="${i}" style="padding:6px 12px">Send</button></div>
+      <div class="muted" style="font-size:13px;margin-top:6px;white-space:pre-wrap">${esc(fillSms(saved[t[0]] || t[2], inv))}</div></div>`).join('') : '<div class="hint">No SMS is turned on.</div>'}</div>
+    <div style="text-align:right;margin-top:14px"><button class="btn" data-close>Close</button></div></div>`;
+  document.body.appendChild(box);
+  const close = () => { document.removeEventListener('keydown', esc_); box.remove(); };
+  const esc_ = e => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', esc_);
+  box.querySelector('[data-close]').onclick = close;
+  box.addEventListener('click', e => { if (e.target === box) close(); });
+  box.querySelectorAll('[data-i]').forEach(b => b.onclick = async () => {
+    const t = list[+b.dataset.i]; b.disabled = true; b.textContent = 'Sending…';
+    try {
+      const r = await sendSmsNow(inv.phone, fillSms(saved[t[0]] || t[2], inv), { template:t[0], invoice:inv.no, customer:inv.customer });
+      if (r && r.status === 'sent'){ b.textContent = 'Sent ✓'; return; }
+      b.textContent = 'Not accepted'; b.disabled = false; toast('SMS not accepted. Check the balance in SMS Hub.');
+    } catch(e){ b.textContent = 'Send again'; b.disabled = false; toast('SMS not sent: ' + (e.message || e)); }
+  });
+}
 function logSmsRecord(to, text, meta, status, response){
   if (!signedInUser()) return;
   FB.db.collection('smsLogs').add({ to:String(to || ''), text:String(text || '').slice(0, 300), template:String(meta.template || ''),
@@ -4404,7 +4454,9 @@ async function removeLogin(a){
 }
 /* ---------- admin actions through the Worker (reset a PIN, delete a sign-in) ---------- */
 async function adminCall(action, data){
-  const idToken = await FB.auth.currentUser.getIdToken();
+  const fbUser = (window.firebase && firebase.apps && firebase.apps.length) ? firebase.auth().currentUser : null;
+  if (!fbUser) throw new Error('Please sign in again.');
+  const idToken = await fbUser.getIdToken();
   const res = await fetch(SMS_WORKER_URL, { method:'POST', headers:{ 'Content-Type':'application/json' },
     body: JSON.stringify(Object.assign({ action, idToken }, data)) });
   const j = await res.json().catch(()=> ({}));
@@ -4509,7 +4561,7 @@ function aiOpen(){
 }
 function mountAiAssist(){
   if ($('#aiBtn') || !$('#fTitle')) return;
-  $('#fTitle').insertAdjacentHTML('afterend', '<div style="margin:6px 0 2px"><button id="aiBtn" class="btn" style="display:inline-flex;gap:8px;align-items:center;border:1px solid rgba(63,115,85,.35);color:#3F7355;background:rgba(63,115,85,.08)">✦ AI Assist <span style="background:#3F7355;color:#fff;border-radius:999px;font-size:10px;padding:2px 7px">NEW</span></button></div>');
+  $('#fTitle').insertAdjacentHTML('afterend', '<div style="margin:6px 0 2px"><button id="aiBtn" class="btn" style="display:inline-flex;gap:8px;align-items:center;border:1px solid rgba(63,115,85,.35);color:#3F7355;background:rgba(63,115,85,.08)"><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path d="M20 4l3.6 10.4L34 18l-10.4 3.6L20 32l-3.6-10.4L6 18l10.4-3.6z" fill="currentColor"/><path d="M37 5l1.7 4.3L43 11l-4.3 1.7L37 17l-1.7-4.3L31 11l4.3-1.7z" fill="#F3D9A4"/></svg> AI Assist <span style="background:#3F7355;color:#fff;border-radius:999px;font-size:10px;padding:2px 7px">NEW</span></button></div>');
   $('#aiBtn').onclick = aiOpen;
 }
 // Keyboard in the invoice form: arrows move between boxes, Enter goes to the next box, the box you are on glows
@@ -4578,22 +4630,35 @@ function assistantContext(){
   if (txt.length > 60000) txt = txt.slice(0, 60000);
   return txt;
 }
+function displayName(){
+  const n = curName() || '';
+  return ROLE === 'owner' && (!n || n === 'Owner' || n === 'Admin') ? 'Masum Billah' : n;
+}
 function mountHelp(){
   if ($('#helpBtn')) return;
   document.body.insertAdjacentHTML('beforeend', `
     <div id="helpWrap" style="position:fixed;right:18px;bottom:18px;z-index:300;display:flex;flex-direction:column;align-items:center;gap:6px">
-      <button id="helpBtn" title="Assistant" style="width:78px;height:78px;border-radius:50%;border:0;background:linear-gradient(135deg,#1C2333,#A87C3D);color:#fff;font-size:30px;font-weight:800;box-shadow:0 14px 32px rgba(28,35,51,.35);cursor:pointer;transition:transform .2s">?</button>
+      <button id="helpBtn" title="Assistant" style="width:78px;height:78px;border-radius:50%;border:0;background:linear-gradient(135deg,#1C2333,#A87C3D);color:#fff;box-shadow:0 14px 32px rgba(28,35,51,.35);cursor:pointer;transition:transform .2s;display:flex;align-items:center;justify-content:center;padding:0"><svg viewBox="0 0 48 48" width="46" height="46" aria-hidden="true"><path d="M20 4l3.6 10.4L34 18l-10.4 3.6L20 32l-3.6-10.4L6 18l10.4-3.6z" fill="#fff"/><path d="M37 5l1.7 4.3L43 11l-4.3 1.7L37 17l-1.7-4.3L31 11l4.3-1.7z" fill="#F3D9A4"/><text x="24" y="44" text-anchor="middle" font-family="Arial,sans-serif" font-size="13" font-weight="800" fill="#fff" letter-spacing="1">AI</text></svg></button>
       <span style="font-size:13px;font-weight:700;color:#1C2333;text-decoration:underline;text-underline-offset:3px;background:rgba(255,255,255,.85);padding:2px 10px;border-radius:999px">Assistant</span>
     </div>
     <div id="helpPanel" style="position:fixed;right:18px;bottom:134px;width:360px;max-width:calc(100vw - 36px);height:460px;max-height:70vh;background:#fff;border-radius:20px;border:1px solid rgba(168,124,61,.3);box-shadow:0 24px 60px rgba(28,35,51,.25);z-index:300;display:none;flex-direction:column;overflow:hidden;transform:translateY(16px) scale(.97);opacity:0;transition:transform .3s,opacity .3s">
       <div style="padding:14px 16px;background:#1C2333;color:#fff;font-weight:700">Rahman Furniture Assistant</div>
       <div id="helpMsgs" style="flex:1;overflow:auto;padding:12px;font-size:14px;display:flex;flex-direction:column;gap:8px">
-        <div style="background:#F6F3EC;padding:10px 12px;border-radius:12px">প্রশ্ন লিখুন। যেমন: "০১৮৭৬৩৬৬৭৩৮ নম্বরের delivery কবে?", "5327 নম্বর invoice-এ ভুল কী?", "invoice কীভাবে বানাব?"</div></div>
+        </div>
       <div style="display:flex;gap:6px;padding:10px;border-top:1px solid #E5E0D6">
         <input id="helpIn" placeholder="এখানে লিখুন..." style="flex:1;padding:10px;border:1px solid #E5E0D6;border-radius:12px;font:inherit">
         <button id="helpSend" class="btn primary" style="padding:10px 14px">Send</button></div></div>`);
   const panel = $('#helpPanel');
+  const greet = ()=>{
+    const hr = +new Date().toLocaleString('en-US', { timeZone:'Asia/Dhaka', hour:'numeric', hour12:false });
+    const part = hr >= 5 && hr < 12 ? 'শুভ সকাল' : hr >= 12 && hr < 16 ? 'শুভ দুপুর' : hr >= 16 && hr < 18 ? 'শুভ বিকাল' : 'শুভ সন্ধ্যা';
+    const d = document.createElement('div');
+    d.style.cssText = 'background:#F6F3EC;padding:10px 12px;border-radius:12px;max-width:92%;white-space:pre-wrap';
+    d.textContent = 'আসসালামু আলাইকুম, ' + displayName() + '।\n' + part + '! কীভাবে আপনাকে সাহায্য করতে পারি?';
+    $('#helpMsgs').appendChild(d);
+  };
   const show = on => {
+    if (on && !$('#helpMsgs').children.length) greet();
     if (on){ panel.style.display = 'flex'; requestAnimationFrame(()=>{ panel.style.opacity = 1; panel.style.transform = 'none'; }); }
     else { panel.style.opacity = 0; panel.style.transform = 'translateY(16px) scale(.97)'; setTimeout(()=> panel.style.display = 'none', 300); }
   };
@@ -4842,6 +4907,8 @@ function renderInvoice(no){
     addHist(inv, 'Rejected by ' + curName() + ': ' + v); syncTrack(inv);
     renderInvoice(no); renderDashboard(); toast('Rejected');
   }, 'Reason for rejection (required)', v=>v ? '' : 'Please write the reason');
+  $('#smsBtn').style.display = isTop() ? '' : 'none';
+  $('#smsBtn').onclick = () => smsResend(inv);
   $('#permBtn').style.display = isTop() && inv.status!=='approved' ? '' : 'none';
   $('#permBtn').onclick = ()=>askConfirm('Allow re-edit', 'How many times can ' + inv.staff + ' edit and re-submit this invoice?', 'Allow', 'Cancel', (v)=>{
     const n = parseInt(v,10); inv.editAllow = n; syncTrack(inv);
@@ -5307,7 +5374,7 @@ const d=new Date();
 function liveClock(){
   const now = new Date(), h = now.getHours(), bn = LANG === 'bn';
   let name = (MY_PROFILE && MY_PROFILE.name) || (ACCOUNT && ACCOUNT.name) || '';
-  if (!name || name === 'Owner') name = isStaff() ? '' : 'Masum Billah';
+  if (!name || name === 'Owner' || name === 'Admin') name = isStaff() ? '' : 'Masum Billah';
   const hello = h < 12 ? (bn ? 'শুভ সকাল' : 'Good morning') : h < 17 ? (bn ? 'শুভ অপরাহ্ন' : 'Good afternoon') : (bn ? 'শুভ সন্ধ্যা' : 'Good evening');
   const line = now.toLocaleDateString('en-GB',{weekday:'long',day:'2-digit',month:'short',year:'numeric'}).toUpperCase() + ' · ' + now.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
   const set = (id, t) => { const el = $(id); if (el && el.textContent !== t) el.textContent = t; };
