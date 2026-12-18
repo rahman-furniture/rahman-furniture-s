@@ -433,6 +433,13 @@ input:focus,select:focus,textarea:focus{ outline:none; border-color:#A87C3D !imp
 .side .profile small{ color:#6B7280 !important; }
 .side .av{ background:#A87C3D !important; color:#fff !important; }
 .topbar{ backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); }
+/* ---------- AI Assist and help: glow on the field being filled ---------- */
+.ai-glow{ animation:aiGlowAnim 1.7s ease-out 1; border-radius:14px; }
+.ai-glow input, .ai-glow select, .ai-glow textarea, .ai-glow.cb{ border-color:#A87C3D !important; }
+@keyframes aiGlowAnim{ 0%{ box-shadow:0 0 0 0 rgba(168,124,61,.65), 0 0 0 rgba(168,124,61,0); } 45%{ box-shadow:0 0 0 6px rgba(168,124,61,.18), 0 0 22px rgba(168,124,61,.45); } 100%{ box-shadow:0 0 0 0 rgba(168,124,61,0), 0 0 0 rgba(168,124,61,0); } }
+.aiTab{ flex:1; border:0; border-radius:9px; padding:8px; font:inherit; font-weight:600; background:transparent; cursor:pointer; color:#1C2333; }
+.aiTab.on{ background:#1C2333; color:#fff; }
+.card .field:focus-within{ box-shadow:0 0 0 3px rgba(168,124,61,.22), 0 0 16px rgba(168,124,61,.35); border-radius:14px; transition:box-shadow .2s ease; }
 /* ---------- responsive: phone, tablet and computer ---------- */
 html{ -webkit-text-size-adjust:100%; }
 button,.btn,.it,.sec-h,.lnk,select,input{ touch-action:manipulation; }
@@ -2371,6 +2378,7 @@ function idleLogout(){
 }
 ['click','keydown','mousemove','touchstart','scroll'].forEach(ev=> document.addEventListener(ev, resetIdle, { passive:true }));
 function initFirebase(){
+  mountHelp();
   startLang();
   if (typeof firebase === 'undefined'){
     const inPreview = !/(web\.app|firebaseapp\.com|github\.io|localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -4415,6 +4423,201 @@ async function resetLoginPin(a){
     await uiAlert('Done', 'The temporary password is set. Give it to ' + a.name + '. They set a new PIN at the first sign-in.');
   } catch(e){ await uiAlert('Could not reset', friendlyErr(e)); }
 }
+/* ---------- AI Assist: fill an invoice from a pasted order or a screenshot; help assistant ---------- */
+const AI_FIELDS = [['fName','customer'],['fPhone','phone'],['fAlt','altPhone'],['fDist','district'],['fPs','ps'],['fAddr','address'],['fPo','po'],['fNid','nid'],['fNote','note']];
+function aiGlow(el){
+  if (!el) return;
+  const box = el.closest('.field') || el;
+  box.classList.remove('ai-glow'); void box.offsetWidth; box.classList.add('ai-glow');
+  setTimeout(()=> box.classList.remove('ai-glow'), 1800);
+}
+const aiSleep = ms => new Promise(r => setTimeout(r, ms));
+async function aiTypeInto(id, value){
+  const el = $('#' + id);
+  if (!el || value == null || value === '') return;
+  el.focus(); aiGlow(el);
+  const s = String(value), step = s.length > 40 ? 2 : 1;
+  for (let i = 0; i < s.length; i += step){ el.value = s.slice(0, i + step); await aiSleep(s.length > 40 ? 12 : 26); }
+  el.value = s;
+  el.dispatchEvent(new Event('input', { bubbles:true }));
+  el.dispatchEvent(new Event('change', { bubbles:true }));
+}
+async function aiFill(d){
+  for (const [id,key] of AI_FIELDS) await aiTypeInto(id, d[key]);
+  if (d.deliveryDate && /^\d{4}-\d{2}-\d{2}$/.test(d.deliveryDate)){ $('#fTime').value = d.deliveryDate; aiGlow($('#fTime')); }
+  if (d.discount){ $('#fDisc').value = d.discount; aiGlow($('#fDisc')); }
+  if (d.paid){ $('#fPaid').value = d.paid; aiGlow($('#fPaid')); }
+  $('#fFree').checked = !!d.freeDelivery;
+  $('#fGuar').checked = !!d.guarantee;
+  if (Array.isArray(d.items) && d.items.length){
+    fItems = d.items.map(x => ({ name:String(x.name || ''), qty:+x.qty || 1, rate:+x.rate || 0 }));
+    renderFItems(); aiGlow($('#fItems'));
+  }
+  updateFTotal();
+}
+function aiOpen(){
+  let mode = 'text';
+  const ov = document.createElement('div');
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(28,35,51,.38);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;z-index:420;padding:20px;opacity:0;transition:opacity .25s';
+  ov.innerHTML = `<div style="background:#fff;border-radius:22px;padding:24px;max-width:520px;width:100%;box-shadow:0 30px 80px rgba(28,35,51,.25);border:1px solid rgba(63,115,85,.3);transform:translateY(16px);transition:transform .3s">
+    <div style="display:flex;justify-content:space-between;align-items:center"><div style="font-family:'Playfair Display',serif;font-size:20px;font-weight:700">AI Assist</div><button id="aiX" style="border:0;background:none;font-size:22px;cursor:pointer;color:#6B7280">×</button></div>
+    <div style="display:flex;gap:6px;margin-top:12px;background:#F6F3EC;border-radius:12px;padding:4px"><button class="aiTab on" data-tab="text">Paste text</button><button class="aiTab" data-tab="shot">Screenshot</button></div>
+    <div id="aiBody" style="margin-top:12px"></div>
+    <div id="aiMsg" style="font-size:13px;min-height:18px;margin-top:8px;color:#B04A32"></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px"><button id="aiCancel" class="btn ghost">Cancel</button><button id="aiGo" class="btn primary">Extract order</button></div></div>`;
+  document.body.appendChild(ov);
+  const card = ov.firstElementChild;
+  requestAnimationFrame(()=>{ ov.style.opacity = 1; card.style.transform = 'none'; });
+  const close = ()=>{ ov.style.opacity = 0; setTimeout(()=> ov.remove(), 250); };
+  const paint = ()=>{
+    ov.querySelectorAll('.aiTab').forEach(b=> b.classList.toggle('on', b.dataset.tab === mode));
+    $('#aiBody').innerHTML = mode === 'text'
+      ? `<textarea id="aiText" class="ta" rows="7" placeholder="Paste the customer's order from Facebook, WhatsApp, SMS... (Bangla, English or Banglish)"></textarea>`
+      : `<label class="field">Order screenshot (jpg, png, webp)<input id="aiFile" type="file" accept="image/*"></label>`;
+  };
+  ov.querySelectorAll('.aiTab').forEach(b=> b.onclick = ()=>{ mode = b.dataset.tab; paint(); });
+  $('#aiX').onclick = close; $('#aiCancel').onclick = close;
+  $('#aiGo').onclick = async ()=>{
+    const msg = $('#aiMsg'); msg.style.color = '#6B7280'; msg.textContent = 'Reading the order…';
+    $('#aiGo').disabled = true;
+    try {
+      const payload = { products: STATE.products.map(p => ({ name:p.name, price: p.price ?? p.sell ?? p.mrp ?? 0 })), today: dayKey() };
+      if (mode === 'text'){
+        payload.text = ($('#aiText').value || '').trim();
+        if (!payload.text) throw new Error('Paste the order first.');
+      } else {
+        const f = $('#aiFile').files[0];
+        if (!f) throw new Error('Choose a screenshot first.');
+        const url = await shrinkImage(f);
+        if (!url) throw new Error('Could not read the image.');
+        payload.image = { mime:'image/jpeg', data:url.split(',')[1] };
+      }
+      const res = await adminCall('ai-extract', payload);
+      close();
+      await aiFill(res.data || {});
+      toast('Filled. Check it, then save.');
+    } catch(e){
+      const raw = String(e.message || e);
+      msg.style.color = '#B04A32';
+      msg.textContent = /429|quota|RESOURCE_EXHAUSTED|rate/i.test(raw)
+        ? 'আজকের AI সীমা শেষ। Invoice ফর্মে আগের মতো হাতে লিখে নিন; কাল আবার চালু হবে।'
+        : 'AI পড়তে পারেনি: ' + raw + '. Invoice ফর্মে হাতে লিখে নিন।';
+      $('#aiGo').disabled = false;
+    }
+  };
+  paint();
+}
+function mountAiAssist(){
+  if ($('#aiBtn') || !$('#fTitle')) return;
+  $('#fTitle').insertAdjacentHTML('afterend', '<div style="margin:6px 0 2px"><button id="aiBtn" class="btn" style="display:inline-flex;gap:8px;align-items:center;border:1px solid rgba(63,115,85,.35);color:#3F7355;background:rgba(63,115,85,.08)">✦ AI Assist <span style="background:#3F7355;color:#fff;border-radius:999px;font-size:10px;padding:2px 7px">NEW</span></button></div>');
+  $('#aiBtn').onclick = aiOpen;
+}
+// Keyboard in the invoice form: arrows move between boxes, Enter goes to the next box, the box you are on glows
+function kbBoxes(card){
+  return [...card.querySelectorAll('input,select,textarea')].filter(el => el.type !== 'hidden' && el.type !== 'checkbox' && el.type !== 'button' && !el.disabled && el.offsetParent !== null);
+}
+function kbNearest(from, dir, els){
+  const r = from.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  let best = null, bestScore = Infinity;
+  for (const el of els){
+    if (el === from) continue;
+    const b = el.getBoundingClientRect(), dx = (b.left + b.width / 2) - cx, dy = (b.top + b.height / 2) - cy;
+    let ok = false, primary = 0, secondary = 0;
+    if (dir === 'down'){ ok = dy > 6; primary = dy; secondary = Math.abs(dx); }
+    if (dir === 'up'){ ok = dy < -6; primary = -dy; secondary = Math.abs(dx); }
+    if (dir === 'right'){ ok = dx > 6; primary = dx; secondary = Math.abs(dy); }
+    if (dir === 'left'){ ok = dx < -6; primary = -dx; secondary = Math.abs(dy); }
+    if (!ok) continue;
+    const score = primary + secondary * 2.5;
+    if (score < bestScore){ bestScore = score; best = el; }
+  }
+  return best;
+}
+function kbGo(el){
+  el.focus(); el.scrollIntoView({ block:'center', behavior:'smooth' }); aiGlow(el);
+  if (el.select && el.type !== 'date' && el.type !== 'number') el.select();
+}
+document.addEventListener('keydown', e=>{
+  if (e.defaultPrevented) return;
+  const t = e.target;
+  if (!t || (t.tagName !== 'INPUT' && t.tagName !== 'SELECT' && t.tagName !== 'TEXTAREA')) return;
+  if (t.type === 'checkbox' || t.type === 'button') return;
+  const card = $('#fName') && $('#fName').closest('.card');
+  if (!card || !card.contains(t)) return;
+  const els = kbBoxes(card);
+  if (e.key === 'Enter'){
+    if (t.tagName === 'TEXTAREA') return;
+    const next = els[els.indexOf(t) + 1];
+    if (!next) return;
+    e.preventDefault(); kbGo(next); return;
+  }
+  const dirs = { ArrowUp:'up', ArrowDown:'down', ArrowLeft:'left', ArrowRight:'right' };
+  const dir = dirs[e.key];
+  if (!dir) return;
+  if (t.tagName === 'TEXTAREA' && (dir === 'left' || dir === 'right')) return;
+  if ((dir === 'left' || dir === 'right') && t.tagName === 'INPUT' && t.selectionStart != null){
+    // inside a text box the arrows move the cursor, until it reaches the edge
+    if (dir === 'left' && t.selectionStart > 0) return;
+    if (dir === 'right' && t.selectionEnd < t.value.length) return;
+  }
+  if (dir === 'left' && t.tagName === 'SELECT') return;
+  if (dir === 'right' && t.tagName === 'SELECT') return;
+  const target = kbNearest(t, dir, els);
+  if (!target) return;
+  e.preventDefault(); kbGo(target);
+});
+// Help assistant: a button in the corner; answers come from the Worker
+function assistantContext(){
+  const drop = ['photos','photo','src','hist','history','logs'];
+  const slim = o => { const c = {}; for (const k in o){ if (drop.includes(k)) continue; const v = o[k];
+    if (typeof v === 'string') c[k] = v.slice(0, 200); else if (Array.isArray(v)) c[k] = v.slice(0, 25); else c[k] = v; } return c; };
+  const invs = (isTop() ? STATE.invoices : visibleInvoices()).map(slim).sort((x,y)=> parseInt(y.no,10) - parseInt(x.no,10)).slice(0, 400);
+  const runs = (STATE.runs || []).slice(0, 80).map(slim);
+  const prods = (STATE.products || []).slice(0, 300).map(p => ({ name:p.name, price: p.price ?? p.sell ?? p.mrp ?? 0 }));
+  let txt = JSON.stringify({ invoices: invs, deliveryRuns: runs, products: prods });
+  if (txt.length > 60000) txt = txt.slice(0, 60000);
+  return txt;
+}
+function mountHelp(){
+  if ($('#helpBtn')) return;
+  document.body.insertAdjacentHTML('beforeend', `
+    <div id="helpWrap" style="position:fixed;right:18px;bottom:18px;z-index:300;display:flex;flex-direction:column;align-items:center;gap:6px">
+      <button id="helpBtn" title="Assistant" style="width:78px;height:78px;border-radius:50%;border:0;background:linear-gradient(135deg,#1C2333,#A87C3D);color:#fff;font-size:30px;font-weight:800;box-shadow:0 14px 32px rgba(28,35,51,.35);cursor:pointer;transition:transform .2s">?</button>
+      <span style="font-size:13px;font-weight:700;color:#1C2333;text-decoration:underline;text-underline-offset:3px;background:rgba(255,255,255,.85);padding:2px 10px;border-radius:999px">Assistant</span>
+    </div>
+    <div id="helpPanel" style="position:fixed;right:18px;bottom:134px;width:360px;max-width:calc(100vw - 36px);height:460px;max-height:70vh;background:#fff;border-radius:20px;border:1px solid rgba(168,124,61,.3);box-shadow:0 24px 60px rgba(28,35,51,.25);z-index:300;display:none;flex-direction:column;overflow:hidden;transform:translateY(16px) scale(.97);opacity:0;transition:transform .3s,opacity .3s">
+      <div style="padding:14px 16px;background:#1C2333;color:#fff;font-weight:700">Rahman Furniture Assistant</div>
+      <div id="helpMsgs" style="flex:1;overflow:auto;padding:12px;font-size:14px;display:flex;flex-direction:column;gap:8px">
+        <div style="background:#F6F3EC;padding:10px 12px;border-radius:12px">প্রশ্ন লিখুন। যেমন: "০১৮৭৬৩৬৬৭৩৮ নম্বরের delivery কবে?", "5327 নম্বর invoice-এ ভুল কী?", "invoice কীভাবে বানাব?"</div></div>
+      <div style="display:flex;gap:6px;padding:10px;border-top:1px solid #E5E0D6">
+        <input id="helpIn" placeholder="এখানে লিখুন..." style="flex:1;padding:10px;border:1px solid #E5E0D6;border-radius:12px;font:inherit">
+        <button id="helpSend" class="btn primary" style="padding:10px 14px">Send</button></div></div>`);
+  const panel = $('#helpPanel');
+  const show = on => {
+    if (on){ panel.style.display = 'flex'; requestAnimationFrame(()=>{ panel.style.opacity = 1; panel.style.transform = 'none'; }); }
+    else { panel.style.opacity = 0; panel.style.transform = 'translateY(16px) scale(.97)'; setTimeout(()=> panel.style.display = 'none', 300); }
+  };
+  $('#helpBtn').onclick = ()=> show(panel.style.display !== 'flex');
+  const add = (who, text)=>{
+    const d = document.createElement('div');
+    d.style.cssText = who === 'me' ? 'align-self:flex-end;background:#1C2333;color:#fff;padding:9px 12px;border-radius:12px;max-width:85%' : 'background:#F6F3EC;padding:9px 12px;border-radius:12px;max-width:92%;white-space:pre-wrap';
+    d.textContent = text; $('#helpMsgs').appendChild(d); $('#helpMsgs').scrollTop = 1e9;
+  };
+  const send = async ()=>{
+    const q = $('#helpIn').value.trim(); if (!q) return;
+    $('#helpIn').value = ''; add('me', q); add('bot', '...');
+    try {
+      const res = await adminCall('ai-help', { question:q, page: current.item || '', context: assistantContext() });
+      $('#helpMsgs').lastElementChild.textContent = (res.data || 'উত্তর পাওয়া যায়নি।');
+    } catch(e){
+      const raw = String(e.message || e);
+      $('#helpMsgs').lastElementChild.textContent = /429|quota|RESOURCE_EXHAUSTED|rate/i.test(raw)
+        ? 'আজকের AI সীমা শেষ। কাল আবার চালু হবে।' : 'উত্তর আনা যায়নি: ' + raw;
+    }
+  };
+  $('#helpSend').onclick = send;
+  $('#helpIn').onkeydown = e=>{ if (e.key === 'Enter'){ e.preventDefault(); send(); } };
+}
 let draft = null;   /* a landing page being created, not yet saved to the list */
 function selPage(){ return lpSel==='draft' ? draft : (STATE.pages.find(p=>p.id===lpSel) || null); }
 function startDraft(){
@@ -4742,6 +4945,7 @@ function renderForm(no){
     askConfirm('Send for approval', 'Are you ready to send this invoice to the admin for approval?', 'Send', 'Cancel', ()=>saveInvoice(inv));
   };
   $('#fPaid').oninput = updateFTotal;
+  mountAiAssist();
 }
 function renderFItems(){
   $('#fItems').innerHTML = fItems.map((x,i)=>`
