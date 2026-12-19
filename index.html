@@ -4000,6 +4000,8 @@ function settlementHtml(run, st, edit){
   const txt = (attr, val, w) => edit ? `<input ${attr} value="${t(val)}" class="ed" style="width:${w || '100%'}">` : t(val);
   const num = (attr, val) => edit ? `<input type="number" min="0" ${attr} value="${val ? val : ''}" class="ed r" style="width:100%">` : (val ? fmt(val) : '');
   const money = v => v ? fmt(v) : '';
+  const driverName = run.id === 'manual' ? st.driver : run.driver;
+  const dropsVal = st.drops != null ? st.drops : c.drops.join(', ');
   const auto = c.invs.filter(o => !o.manual);
   const manual = (st.lines || []);
   const dueAmt = Math.max(0, c.expectTotal - c.gotTotal), owedDriver = c.expectTotal < 0 ? -c.expectTotal : 0;
@@ -4008,7 +4010,7 @@ function settlementHtml(run, st, edit){
         <td>${num(`data-ln="${i}" data-lk="amount"`, l.amount)}</td>${edit ? `<td><button class="xb" data-lndel="${i}">×</button></td>` : ''}</tr>`).join('');
   const oil = Array.from({ length:6 }, (_, i) => (st.oilCells && st.oilCells[i]) || 0);
   const oilCells = `<td colspan="4"><div style="display:flex;gap:6px;flex-wrap:nowrap;align-items:center;overflow-x:auto">${oil.map((v,i)=> edit
-    ? `<input type="number" min="0" data-oil="${i}" value="${v || ''}" placeholder="0" style="width:72px;min-width:72px;height:32px;border:1px solid #E5E0D6;border-radius:8px;padding:4px 6px;background:#FBFAF6;text-align:right;font:inherit">`
+    ? `<input type="number" min="0" data-oil="${i}" value="${v || ''}" placeholder="0" style="width:96px;min-width:96px;height:42px;border:1px solid #CFC7B6;border-radius:8px;padding:6px 8px;background:#fff;text-align:right;font:inherit;font-size:14px">`
     : `<span style="display:inline-block;min-width:66px;height:24px;border:1px solid #E5E0D6;border-radius:6px;padding:3px 6px;text-align:right">${v ? fmt(v) : ''}</span>`).join('')}</div></td>`;
   return `<style>${SHEET_CSS}
     .sh .g2{ width:100%; border-collapse:collapse; } .sh .g2 th, .sh .g2 td{ border:1px solid #E5E0D6; padding:6px 8px; font-size:11px; color:#1C2333; }
@@ -4018,17 +4020,21 @@ function settlementHtml(run, st, edit){
     .sh .g2 .c{ text-align:center; } .sh .g2 .r{ text-align:right; } .sh .g2 .red{ color:#B04A32; font-weight:700; }
     .sh .ed{ border:0; background:transparent; font:inherit; padding:0; color:#1C2333; }
     .sh .ed.r{ text-align:right; }
+    .sh.edit .g2 th, .sh.edit .g2 td{ font-size:13px; padding:8px 10px; }
+    .sh.edit .ed{ border:1px solid #CFC7B6 !important; background:#fff !important; padding:9px 11px !important; font-size:14px !important; min-height:42px; border-radius:8px !important; box-sizing:border-box; width:100%; }
+    .sh.edit textarea.ed{ min-height:70px; }
+    .sh.edit input[data-oil]{ background:#fff !important; border:1px solid #CFC7B6 !important; border-radius:8px !important; }
     .sh .mt{ margin-top:10px; } .sh .sec{ text-align:center; color:#B04A32; font-weight:700; margin:14px 0 6px; }
     .sh .ttl2{ text-align:center; color:#A87C3D; font-weight:700; text-decoration:underline; font-size:16px; margin:12px 0 8px; font-family:"Playfair Display",Georgia,serif; }
     .sh .xb{ border:0; background:none; color:#B04A32; cursor:pointer; font-size:14px; }
     .sh .addrow{ width:100%; background:linear-gradient(135deg,#1C2333,#A87C3D); color:#fff; border:0; border-radius:10px; padding:8px; margin-top:8px; cursor:pointer; font-weight:700; }
-  </style><div class="sh">
+  </style><div class="sh${edit ? ' edit' : ''}">
     <div class="hd">${logoSrc() ? `<img src="${logoSrc()}" alt="">` : ''}
       <div class="co"><h1>RAHMAN FURNITURE</h1><div class="ad">Madaninagar Gol Chattar, Nurbag 2nd Goli</div><div class="ad">Siddhirganj, Narayanganj, Dhaka - 1430</div><div class="ad">Phone: +880 1794-526688</div></div>
       <div style="border:1px solid #1C2333;padding:6px 10px;font-size:11px;min-width:150px"><b>Date:</b> ${now.toLocaleDateString('en-GB')}<br><b>Time:</b> ${now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}</div></div>
     <div class="ttl2">Final Delivery Settlement</div>
-    <table class="g2"><tr><th style="width:17%">Route/Location:</th><td>${txt('data-k="route"', st.route)}</td><th style="width:14%">Drop Points:</th><td>${t(c.drops.join(', '))}</td></tr>
-      <tr><th>Driver Name:</th><td>${t(run.driver)}</td><th>Labour Name(s):</th><td>${txt('data-k="labour"', st.labour)}</td></tr></table>
+    <table class="g2"><tr><th style="width:17%">Route/Location:</th><td>${txt('data-k="route"', st.route)}</td><th style="width:14%">Drop Points:</th><td>${txt('data-k="drops"', dropsVal)}</td></tr>
+      <tr><th>Driver Name:</th><td>${txt('data-k="driver"', driverName)}</td><th>Labour Name(s):</th><td>${txt('data-k="labour"', st.labour)}</td></tr></table>
     <table class="g2 mt"><thead><tr><th class="c" style="width:10%">SL No.</th><th>Invoice No.</th><th>Sales person</th><th class="r" style="width:20%">Amount</th>${edit ? '<th style="width:6%"></th>' : ''}</tr></thead>
       <tbody>${rowsInv || `<tr><td class="c">1.</td><td></td><td></td><td></td>${edit ? '<td></td>' : ''}</tr>`}</tbody>
       <tfoot><tr><td colspan="3" class="r red">Total</td><td class="r"><b>${money(c.amount)}</b></td>${edit ? '<td></td>' : ''}</tr></tfoot></table>
@@ -4056,17 +4062,18 @@ function settlementHtml(run, st, edit){
     <div class="sig" style="margin-top:50px"><div style="width:38%">Owner's Signature</div><div style="width:38%">Account Manager</div></div>
   </div>`;
 }
+let SET_CUR = 'manual';
 function renderSettlement(){
   const body = $('#setBody');
-  const runs = [...STATE.runs].sort((a,b) => String(b.id).localeCompare(String(a.id)));
-  if (!runs.length){ body.innerHTML = '<div class="card"><div class="hint">No delivery run yet. Create a run first.</div></div>'; return; }
-  const runId = $('#setRun') ? $('#setRun').value : (SET_RUN_PREF && runs.some(r=>String(r.id)===String(SET_RUN_PREF)) ? String(SET_RUN_PREF) : String(runs[0].id));
+  if (SET_RUN_PREF && runFor(SET_RUN_PREF)) SET_CUR = String(SET_RUN_PREF);
   SET_RUN_PREF = null;
-  const run = runFor(runId) || runs[0];
+  const fromRun = SET_CUR !== 'manual' && runFor(SET_CUR);
+  const run = fromRun ? runFor(SET_CUR) : { id:'manual', no:'', driver:'', stops:[] };
   const st = settleFor(run.id);
+  if (!(run.stops || []).length && !(st.lines || []).length){ st.lines = [{ no:'', staff:'', amount:0 }]; }   // row 1 is ready to type in
   body.innerHTML = `
-    <div class="card" style="margin-bottom:14px;display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
-      <label class="field" style="min-width:240px">Delivery run<select id="setRun">${runs.map(r=>`<option value="${r.id}"${String(r.id)===String(run.id)?' selected':''}>${esc(r.no || 'Run')} · ${esc(r.driver || '')}</option>`).join('')}</select></label>
+    <div class="card" style="margin-bottom:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+      ${fromRun ? `<div><b>Run ${esc(run.no || '')}</b> <span class="hint">· ${esc(run.driver || '')}</span></div><button class="btn" id="setBlank">Use a blank sheet</button>` : '<div class="hint">Fill in the sheet below. Everything can be typed.</div>'}
       <div style="flex:1"></div>
       <button class="btn" id="setClear">Clear</button>
       <button class="btn" id="setSave">Save</button>
@@ -4075,7 +4082,7 @@ function renderSettlement(){
     <div class="card" style="padding:18px" id="setSheet">${settlementHtml(run, st, true)}</div>`;
   const pick = ()=> renderSettlement();
   const save = ()=> saveState();
-  $('#setRun').onchange = pick;
+  const blank = $('#setBlank'); if (blank) blank.onclick = ()=>{ SET_CUR = 'manual'; renderSettlement(); };
   body.querySelectorAll('[data-k]').forEach(el=> el.onchange = ()=>{ st[el.dataset.k] = el.value; save(); pick(); });
   body.querySelectorAll('[data-exp]').forEach(el=> el.onchange = ()=>{ st.exp = Object.assign({}, st.exp || {}, { [el.dataset.exp]: +el.value || 0 }); save(); pick(); });
   body.querySelectorAll('[data-dep]').forEach(el=> el.onchange = ()=>{ st.dep = Object.assign({}, st.dep || {}, { [el.dataset.dep]: +el.value || 0 }); save(); pick(); });
@@ -4089,7 +4096,7 @@ function renderSettlement(){
   $('#setSave').onclick = ()=>{ st.status = 'settled'; st.savedAt = new Date().toISOString(); saveState(); toast('Settlement saved'); };
   $('#setClear').onclick = ()=>{
     if (!confirm('Clear everything typed in this settlement? This cannot be undone.')) return;
-    Object.assign(st, { route:'', labour:'', exp:{}, oilCells:[], dep:{}, lines:[], otherNote:'', note:'', credit:'', status:'draft' });
+    Object.assign(st, { route:'', labour:'', driver:'', exp:{}, oilCells:[], dep:{}, lines:[], otherNote:'', note:'', credit:'', status:'draft' }); delete st.drops;
     saveState(); renderSettlement(); toast('Settlement cleared');
   };
   $('#setPrint').onclick = ()=> settlementPrint(run, st);
