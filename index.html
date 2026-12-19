@@ -906,7 +906,7 @@ input.sw:focus-visible{outline:2px solid #A87C3D;outline-offset:2px}
 
       <div class="view" id="v-sms"><div class="head"><div><h1>SMS Hub</h1><div class="sub">Connect the SMS provider once. The key is saved on the server and never shown again.</div></div></div><div id="smsBody"></div></div>
       <div class="view" id="v-smst"><div class="head"><div><h1>SMS Templates</h1><div class="sub">Messages sent for each event. Use the placeholders in braces.</div></div></div><div id="smstBody"></div></div>
-      <div class="view" id="v-smsl"><div class="head"><div><h1>SMS Logs</h1><div class="sub">Every SMS: number, time, template, provider, and result.</div></div><div class="actions"><select id="smslFilter"><option value="">All</option><option value="sent">Sent</option><option value="failed">Rejected / failed</option></select></div></div><div class="card"><table class="tbl"><thead><tr><th>Time</th><th>Customer</th><th>Invoice</th><th>Number</th><th>Template</th><th>Status</th><th>Provider reply</th></tr></thead><tbody id="smslBody"></tbody></table></div></div>
+      <div class="view" id="v-smsl"><div class="head"><div><h1>SMS Logs</h1><div class="sub">Every SMS: number, time, template, provider, and result.</div></div><div class="actions"><select id="smslFilter"><option value="">All messages</option><option value="sent">Sent</option><option value="failed">Rejected</option><option value="error">Error</option><option value="otp">OTP</option><option value="order">Order messages</option><option value="test">Test</option></select></div></div><div class="card"><table class="tbl"><thead><tr><th>Time</th><th>Customer</th><th>Invoice</th><th>Number</th><th>Template</th><th>Status</th><th>Message</th><th>Provider reply</th></tr></thead><tbody id="smslBody"></tbody></table></div></div>
       <div class="view" id="v-logins"><div class="head"><div><h1>Login history</h1><div class="sub">Who signed in, when, and from which device.</div></div></div><div class="card"><table class="tbl"><thead><tr><th>Time</th><th>Name</th><th>Role</th><th>Device</th></tr></thead><tbody id="loginsBody"></tbody></table></div></div>
       <div class="view" id="v-me"><div class="head"><div><h1 id="meTitle">My profile</h1></div></div><div id="meBody"></div></div>
       <div class="view" id="v-dr"><div class="head"><div><h1>Daily report</h1><div class="sub">Submit once a day. The admin reviews every report.</div></div></div><div id="drBody"></div></div>
@@ -2872,23 +2872,34 @@ async function renderSmsTemplates(){
 }
 async function renderSmsLogs(){
   const body = $('#smslBody');
-  body.innerHTML = '<tr><td colspan="7" class="empty" style="padding:22px">Loading…</td></tr>';
+  body.innerHTML = '<tr><td colspan="8" class="empty" style="padding:22px">Loading…</td></tr>';
   let rows = [];
   try {
-    const snap = await FB.db.collection('smsLogs').orderBy('at', 'desc').limit(300).get();
-    rows = snap.docs.map(d=>d.data());
-  } catch(e){ body.innerHTML = `<tr><td colspan="7" class="empty" style="padding:22px">${esc(e.message || e)}</td></tr>`; return; }
+    const snap = await FB.db.collection('smsLogs').orderBy('at', 'desc').limit(500).get();
+    rows = snap.docs.map(d => d.data());
+  } catch(e){ body.innerHTML = `<tr><td colspan="8" class="empty" style="padding:22px">${esc(e.message || e)}</td></tr>`; return; }
+  const ORDER = ['confirmed', 'ready', 'delivered', 'cancelled'];
+  const match = (r, f) => {
+    if (!f) return true;
+    const t = String(r.template || '');
+    if (f === 'sent' || f === 'failed' || f === 'error') return r.status === f;
+    if (f === 'otp') return /otp/i.test(t);
+    if (f === 'order') return ORDER.includes(t);
+    if (f === 'test') return t === 'test';
+    return true;
+  };
   const draw = ()=>{
     const f = $('#smslFilter').value;
-    const list = rows.filter(r => !f || r.status === f);
+    const list = rows.filter(r => match(r, f));
     body.innerHTML = list.length ? list.map(r=>{
       const t = r.at && r.at.toDate ? r.at.toDate() : new Date(r.at || Date.now());
       const ok = r.status === 'sent';
       return `<tr style="${ok ? '' : 'color:#B04A32'}"><td>${fmtDate(t)} ${fmtTime(t)}</td><td>${esc(r.customer || '—')}</td><td>${esc(r.invoice || '—')}</td>
         <td>${esc(r.to || '')}</td><td>${esc(r.template || '')}</td>
         <td><span class="st ${ok ? 'ok' : 'cx'}">${ok ? 'Sent' : (r.status === 'error' ? 'Error' : 'Rejected')}</span></td>
-        <td style="font-size:12px;max-width:340px;white-space:normal">${esc(r.response || '')}</td></tr>`;
-    }).join('') : '<tr><td colspan="7" class="empty" style="padding:22px">No SMS yet.</td></tr>';
+        <td style="font-size:12px;max-width:280px;white-space:normal">${esc(r.text || '')}</td>
+        <td style="font-size:12px;max-width:260px;white-space:normal">${esc(r.response || '')}</td></tr>`;
+    }).join('') : '<tr><td colspan="8" class="empty" style="padding:22px">No messages for this filter.</td></tr>';
   };
   $('#smslFilter').onchange = draw;
   draw();
@@ -3891,6 +3902,7 @@ function applyRemoteRun(doc, id){
     else if (rs.status === 'pending_otp' && s.status !== 'pending_otp' && s.status !== 'delivered'){
       s.cash = rs.cash; s.bank = rs.bank; s.bkash = rs.bkash; s.cheque = rs.cheque;
       s.otpHash = rs.otpHash; s.otpSalt = rs.otpSalt; s.otp = null; s.tries = 0; s.status = 'pending_otp'; changed = true;
+      FB.db.collection('otpCodes').doc(String(r.id) + '_' + i).get().then(d => { if (d.exists){ s.otp = d.data().code; try { if (current.item === 'Confirmations') delConfirm(); } catch(e){} } }).catch(()=>{});
       r.submissions.unshift({ at:new Date(), text:'Stop ' + (i+1) + ' · ' + s.invNo + ' · collection recorded by driver, OTP sent to customer by driver' });
     }
     else if (rs.status === 'problem' && s.status !== 'problem'){ s.status = 'problem'; changed = true; }
@@ -4600,7 +4612,7 @@ function logSmsRecord(to, text, meta, status, response){
   if (!signedInUser()) return;
   FB.db.collection('smsLogs').add({ to:String(to || ''), text:String(text || '').slice(0, 300), template:String(meta.template || ''),
     invoice:String(meta.invoice || ''), customer:String(meta.customer || ''), status:String(status || 'failed'),
-    response:String(response || '').slice(0, 300), at: firebase.firestore.FieldValue.serverTimestamp() }).catch(()=>{});
+    response:String(response || '').slice(0, 300), text: /otp/i.test(String(meta.template || '')) ? String(text || '').replace(/\d{4}/g, '****').slice(0, 300) : String(text || '').slice(0, 300), at: firebase.firestore.FieldValue.serverTimestamp() }).catch(()=>{});
 }
 /* ---------- open a staff dashboard from the admin panel (view only) ---------- */
 let VIEW_AS = null, OWNER_BACKUP = null;
@@ -5226,6 +5238,7 @@ async function drvAct(runId, i, act){
       Object.assign(s, { cash, bank, bkash, cheque, status:'pending_otp', tries:0 });
       s.otpSalt = randomHex(16);
       s.otpHash = await pbkdf2Hex(code, s.otpSalt);
+      await FB.db.collection('otpCodes').doc(String(runId) + '_' + i).set({ code, runId:String(runId), stop:i, invNo:s.invNo || '', at:new Date().toISOString() });
     }
     else if (act === 'otp'){
       const v = await uiModal({ title:'Customer OTP', text:'Ask the customer for the 4-digit code from the SMS.', okText:'Confirm',
