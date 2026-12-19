@@ -1782,8 +1782,8 @@ function printLabels(list, copies){
   const sz = allLabelSizes()[LBL_SIZE] || LBL_PRESETS['3 x 8 sheet 63.5 x 38.1 mm'];
   const W = sz.w, H = sz.h, roll = LBL_PAPER === 'Label roll';
   const mm = x => (x).toFixed(2) + 'mm';
-  const brandMM = Math.min(4.2, H * 0.14), numMM = Math.min(4, H * 0.13), detMM = Math.max(1.9, H * 0.085), priceMM = Math.min(7, H * 0.2);
-  const barH = Math.max(5, H * 0.27), pad = Math.max(0.8, Math.min(W, H) * 0.045);
+  const brandMM = Math.min(4, H * 0.125), numMM = Math.min(4, H * 0.125), detMM = Math.max(2.3, H * 0.09), priceMM = Math.min(7, H * 0.19);
+  const barH = Math.max(5, H * 0.25), pad = Math.max(0.6, Math.min(W, H) * 0.035);
   const cells = [];
   list.forEach(p => {
     const code = String(p.barcode || p.sku);
@@ -1803,16 +1803,16 @@ function printLabels(list, copies){
   $('#printArea').innerHTML = `<style>
       ${roll ? `@page{size:${mm(W)} ${mm(H)};margin:0}` : '@page{size:A4;margin:6mm}'}
       .lg{display:grid;grid-template-columns:repeat(${roll ? 1 : sz.cols},${mm(W)});grid-auto-rows:${mm(H)};justify-content:start;font-family:Arial,sans-serif}
-      .lb{width:${mm(W)};height:${mm(H)};box-sizing:border-box;padding:${mm(pad)};border:0.2mm solid #1C2333;border-radius:${mm(Math.min(2, H*0.07))};
-          display:flex;flex-direction:column;justify-content:space-between;color:#0E2A33;overflow:hidden;background:#fff;${roll ? 'break-after:page;page-break-after:always;' : ''}}
-      .lbrand{font-weight:800;text-align:center;font-size:${mm(brandMM)};line-height:1.05;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .lb{width:${mm(W)};height:${mm(H)};box-sizing:border-box;padding:${mm(pad)};border:0;overflow:hidden;background:#fff;color:#000;
+          display:flex;flex-direction:column;justify-content:space-between;${roll ? 'break-after:page;page-break-after:always;' : ''}}
+      .lbrand{font-weight:800;text-align:center;font-size:${mm(brandMM)};line-height:1.15;white-space:nowrap;overflow:visible}
       .lbc{text-align:center}
-      .lbc svg{width:${mm(W * 0.84)};height:${mm(barH)};display:block;margin:0 auto}
-      .lnum{text-align:center;font-weight:800;letter-spacing:${mm(W * 0.004)};font-size:${mm(numMM)};line-height:1}
+      .lbc svg{width:${mm(W * 0.86)};height:${mm(barH)};display:block;margin:0 auto}
+      .lnum{text-align:center;font-weight:700;letter-spacing:${mm(W * 0.003)};font-size:${mm(numMM)};line-height:1.1}
       .lrow{display:flex;justify-content:space-between;align-items:flex-end;gap:${mm(W * 0.02)}}
-      .ldet{font-size:${mm(detMM)};line-height:1.2}
+      .ldet{font-size:${mm(detMM)};line-height:1.25;font-weight:600;white-space:nowrap}
       .lprice{font-weight:900;font-size:${mm(priceMM)};line-height:1;text-align:right;white-space:nowrap}
-      .lold{font-size:${mm(detMM)};font-weight:400;color:#6B7280}
+      .lold{font-size:${mm(detMM)};font-weight:400;color:#000}
     </style><div class="lg">${cells.join('')}</div>`;
   try { window.print(); } catch(e){ toast('Printing is not available in this preview'); }
 }
