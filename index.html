@@ -543,6 +543,47 @@ input:focus, select:focus, textarea:focus{
 
 .szChip{padding:8px 13px;border-radius:10px;border:1px solid #E5E0D6;background:#FBFAF6;font-weight:700;cursor:pointer;color:#1C2333}
 .szChip.on{background:#1C2333;color:#fff;border-color:#1C2333}
+
+/* ---------- Professional design pass ---------- */
+html, body{ font-family:'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif; font-size:15px; }
+body{ background:
+  radial-gradient(1200px 500px at 85% -10%, rgba(168,124,61,.10), transparent 60%),
+  radial-gradient(900px 400px at -10% 110%, rgba(63,115,85,.08), transparent 60%),
+  #F6F3EC !important; }
+/* top bar: frosted glass */
+.top, header, .topbar{ backdrop-filter: saturate(160%) blur(12px); -webkit-backdrop-filter: saturate(160%) blur(12px); background:rgba(246,243,236,.78) !important; border-bottom:1px solid rgba(28,35,51,.06) !important; }
+/* sidebar: clear active state with a warm bar */
+.side .it{ padding-left:12px; position:relative; }
+.side .it::before{ content:''; position:absolute; left:0; top:22%; bottom:22%; width:3px; border-radius:3px; background:transparent; transition:background .25s ease; }
+.side .it:hover{ background:rgba(28,35,51,.04) !important; }
+.side .it.on::before, .side .it.active::before{ background:linear-gradient(180deg,#A87C3D,#C9A063); }
+/* cards: soft, with a lift on hover */
+.card{ background:linear-gradient(180deg,#FFFFFF 0%,#FCFBF8 100%) !important; border-radius:18px !important; box-shadow:0 1px 2px rgba(28,35,51,.04), 0 10px 30px rgba(28,35,51,.06) !important; }
+.card:hover{ transform:translateY(-2px); }
+/* headings */
+.head h1, h1{ font-family:'Playfair Display', Georgia, serif !important; font-weight:700; letter-spacing:-.02em; color:#1C2333; }
+.head .sub, .sub{ color:#6B7280; font-size:14px; }
+/* buttons: a soft shine on hover, a calm press */
+.btn{ position:relative; overflow:hidden; border-radius:12px !important; font-weight:700 !important; letter-spacing:.01em; }
+.btn::after{ content:''; position:absolute; inset:0; background:linear-gradient(120deg,transparent 30%,rgba(255,255,255,.35) 50%,transparent 70%); transform:translateX(-120%); transition:transform .6s ease; }
+.btn:hover::after{ transform:translateX(120%); }
+.btn.primary{ background:linear-gradient(135deg,#1C2333 0%,#2E3547 55%,#A87C3D 100%) !important; box-shadow:0 8px 20px rgba(28,35,51,.22) !important; }
+.btn.primary:hover{ box-shadow:0 12px 26px rgba(28,35,51,.28) !important; }
+/* tables: clean rows, calm header */
+.tbl{ border-collapse:separate; border-spacing:0; }
+.tbl thead th{ background:#FAF8F3; position:sticky; top:0; }
+.tbl tbody tr:nth-child(even){ background:rgba(28,35,51,.015); }
+.tbl td, .tbl th{ padding:12px 14px !important; }
+/* fields */
+input, select, textarea{ background:#FBFAF6 !important; border:1px solid #E7E1D5 !important; color:#1C2333; font-family:inherit !important; }
+input:hover, select:hover, textarea:hover{ border-color:#D9CFBE !important; }
+/* stat chips and status */
+.st{ padding:5px 11px !important; font-size:12px !important; letter-spacing:.02em; }
+/* page transition: a soft rise */
+.view.on{ animation:rfPage .45s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes rfPage{ from{ opacity:0; transform:translateY(10px); } to{ opacity:1; transform:none; } }
+/* keep motion gentle for people who ask for less */
+@media (prefers-reduced-motion: reduce){ *,*::before,*::after{ animation:none !important; transition:none !important; } }
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
@@ -561,6 +602,7 @@ input.sw:focus-visible{outline:2px solid #A87C3D;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){input.sw,input.sw::after{transition:none}}
 @media (max-width:760px){ #mergeBtn{ display:none !important; } }
 </style>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
 </head>
 <body>
 <div class="app">
@@ -1668,10 +1710,10 @@ function renderInv(item){
 
 function invProducts(){
   let added = false;
-  STATE.products.forEach(p => { if (!p.barcode){ p.barcode = newBarcode(); added = true; } });
+  STATE.products.forEach(p => { if (!p.barcode || String(p.barcode).length < 11){ p.barcode = newBarcode(); added = true; } });
   if (added) saveState();
   $('#invActions').innerHTML = `<label class="field" style="flex-direction:row;align-items:center;gap:6px">Label size <select id="lblSize">${Object.keys(allLabelSizes()).map(k=>`<option value="${k}"${k===LBL_SIZE?' selected':''}>${k} mm</option>`).join('')}</select></label><button class="btn" id="btnAddSize">+ Label size</button>${STATE.labelSizes && STATE.labelSizes[LBL_SIZE] ? '<button class="btn ghost" id="btnDelSize">Delete this size</button>' : ''}<label class="field" style="flex-direction:row;align-items:center;gap:6px">Copies <input id="lblCopies" type="number" min="1" value="1" style="width:70px"></label>
-    <button class="btn" id="btnBackup">Backup products</button><button class="btn" id="btnLabels">Print labels</button><button class="btn primary" id="btnNewP">+ New product</button>`;
+    <button class="btn primary" id="btnAllPdf">All products PDF</button><button class="btn" id="btnBackup">Backup products</button><button class="btn" id="btnLabels">Print labels</button><button class="btn primary" id="btnNewP">+ New product</button>`;
   const sup = STATE.suppliers.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('');
   $('#invBody').innerHTML = `
     ${(() => { const bi = brandInfo(INV_BRAND); return `<div class="card" style="margin-bottom:14px;display:flex;gap:14px;align-items:center;flex-wrap:wrap">
@@ -1692,13 +1734,13 @@ function invProducts(){
         <label class="field">Reorder level<input id="pReo" type="number" min="0" value="0"></label>
         <label class="field">Opening stock (Store)<input id="pOpen" type="number" min="0" value="0"></label>
       </div>
-      <div style="margin-top:12px">${INV_BRAND === 'Noor' ? `<label class="field">Colour (type it)<input id="pNColour" placeholder="e.g. Navy Blue"></label><div class="field"><span>Size (tap to choose)</span><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">${SIZE_LIST.map(s=>`<button type="button" class="szChip" data-sz="${s}">${s}</button>`).join('')}</div></div>` : ''}<button class="btn primary" id="pSave">Save product</button></div>
+      <div style="margin-top:12px">${INV_BRAND === 'Noor' ? `<label class="field">Colour (type it)<input id="pNColour" placeholder="e.g. Navy Blue"></label><label class="field">Size<select id="pNSize"><option value="">— choose —</option>${SIZE_LIST.map(s=>`<option>${s}</option>`).join('')}</select></label>` : ''}<button class="btn primary" id="pSave">Save product</button></div>
     </div>
     <div class="card" style="margin-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><input id="scanIn" placeholder="Scan a barcode, or type the number, then press Enter" style="flex:1;min-width:240px;font-size:16px;padding:12px 14px;border:1px solid #E5E0D6;border-radius:12px;background:#FBFAF6"><button class="btn" id="btnManual">Manual stock in / out</button><span class="hint">Scan a barcode to sell or receive</span></div>
     <div class="card" style="overflow-x:auto"><table class="tbl" style="min-width:1000px">
       <thead><tr><th></th><th class="r">No.</th><th>Product</th><th>SKU</th><th>Category</th><th class="r">Stock</th><th class="r">Reorder</th><th class="r">Cost</th><th class="r">Price</th><th>Status</th><th></th></tr></thead>
       <tbody>${brandProducts().length ? brandProducts().map((p, n)=>{ const st=stockStatus(p); return `<tr>
-        <td><input type="checkbox" data-sel="${p.id}"></td><td class="r num">${n + 1}</td><td><span data-pedit="${p.id}" style="cursor:pointer;font-weight:700;color:#1C2333;text-decoration:underline;text-decoration-color:#A87C3D;text-underline-offset:3px">${esc(p.name)}</span></td><td>${esc(p.sku)}<div class="hint">Barcode ${esc(p.barcode||'')}</div></td><td>${esc(p.cat||'')}${p.colour ? ' · ' + esc(p.colour) : ''}${(p.sizes && p.sizes.length) ? `<div class="hint">${esc(p.sizes.join(', '))}</div>` : ''}</td>
+        <td><input type="checkbox" data-sel="${p.id}"></td><td class="r num">${n + 1}</td><td><span data-pedit="${p.id}" style="cursor:pointer;font-weight:700;color:#1C2333;text-decoration:underline;text-decoration-color:#A87C3D;text-underline-offset:3px">${esc(p.name)}</span></td><td>${esc(p.sku)}<div class="hint">Barcode ${esc(p.barcode||'')}</div></td><td>${esc(p.cat||'')}${p.colour ? ' · ' + esc(p.colour) : ''}${p.size ? `<div class="hint">Size ${esc(p.size)}</div>` : ''}</td>
         <td class="r num">${totalOf(p)}</td><td class="r num">${p.reorder||0}</td><td class="r num">${fmt(p.cost||0)}</td><td class="r num">${fmt(p.price||0)}</td>
         <td><span class="st ${st[1]}">${st[0]}</span></td><td style="white-space:nowrap"><button class="btn" data-pedit="${p.id}" style="padding:5px 10px">Edit</button> <button class="btn ghost" data-ppdf="${p.id}" style="padding:5px 10px">PDF</button></td></tr>`; }).join('') : '<tr><td colspan="10" class="empty" style="padding:22px">No products yet.</td></tr>'}</tbody></table></div>`;
   $('#btnNewP').onclick = ()=>{ const f=$('#pForm'); f.style.display = f.style.display==='none' ? '' : 'none'; };
@@ -1711,7 +1753,7 @@ function invProducts(){
     const typedBc = ($('#pBarcode').value || '').replace(/\D/g,'');
     if (typedBc && STATE.products.some(x => x.barcode === typedBc)){ toast('This barcode is already used'); return; }
     const p = { id:Date.now(), sku, name, barcode: typedBc || newBarcode(), cat:$('#pCat').value.trim(), supplier:$('#pSup').value, cost:+$('#pCost').value||0, price:+$('#pPrice').value||0, oldPrice:+($('#pOld').value)||0, reorder:+$('#pReo').value||0, loc:{ Store:0 } };
-    if (INV_BRAND === 'Noor'){ p.colour = ($('#pNColour') ? $('#pNColour').value.trim() : ''); p.sizes = [...document.querySelectorAll('#pForm .szChip.on')].map(x => x.dataset.sz); }
+    if (INV_BRAND === 'Noor'){ p.colour = ($('#pNColour') ? $('#pNColour').value.trim() : ''); p.size = ($('#pNSize') ? $('#pNSize').value : ''); }
     p.brand = INV_BRAND; STATE.products.push(p);
     const open = +$('#pOpen').value || 0;
     if (open>0) moveStock(p, 'Store', open, 'opening', 'Opening stock');
@@ -1722,6 +1764,7 @@ function invProducts(){
   const ds = $('#btnDelSize'); if (ds) ds.onclick = ()=>{ delete STATE.labelSizes[LBL_SIZE]; LBL_SIZE = '3 x 8 sheet 63.5 x 38.1 mm'; saveState(); renderInv('Products'); toast('Size removed'); };
   $('#btnManual').onclick = manualMove;
   $('#btnBackup').onclick = productsBackup;
+  $('#btnAllPdf').onclick = allProductsPdf;
   $('#brUpload').onclick = ()=> brandLogo(INV_BRAND);
   const brm = $('#brRemove'); if (brm) brm.onclick = ()=> brandLogoRemove(INV_BRAND);
   $('#brDetails').onclick = ()=> brandDetails(INV_BRAND);
@@ -1735,23 +1778,36 @@ function invProducts(){
 
 function printLabels(list, copies){
   const sz = allLabelSizes()[LBL_SIZE] || LBL_PRESETS['3 x 8 sheet 63.5 x 38.1 mm'];
+  const H = sz.h, W = sz.w;
   const cells = [];
   list.forEach(p => {
     const code = String(p.barcode || p.sku);
     const bars = barcodeSvgHtml(code, sz.bh);
-    for (let k = 0; k < copies; k++)
-      cells.push(`<div class="lb"><div class="ln">${esc(p.name)}</div>${p.oldPrice > p.price ? `<div class="lold"><s>${fmt(p.oldPrice)}</s> <span class="loff">${Math.round((1 - p.price / p.oldPrice) * 100)}% off</span></div>` : ''}<div class="lp">${fmt(p.price || 0)}</div><div class="lbc">${bars}</div><div class="lcode">${esc(code)}</div></div>`);
+    const off = p.oldPrice > p.price ? Math.round((1 - p.price / p.oldPrice) * 100) : 0;
+    const det = [p.cat, p.size ? 'Size ' + p.size : '', p.colour ? 'Color: ' + p.colour : '', 'SKU ' + (p.sku || '')].filter(Boolean);
+    const cell = `<div class="lb">
+        <div class="lbrand">${esc(brandOf(p))}</div>
+        <div class="lbc">${bars}</div>
+        <div class="lnum">${esc(code)}</div>
+        <div class="lrow">
+          <div class="ldet">${det.map(x => `<div>${esc(x)}</div>`).join('')}</div>
+          <div class="lprice">${off ? `<div class="lold"><s>${fmt(p.oldPrice)}</s></div>` : ''}${fmt(p.price || 0)}</div>
+        </div></div>`;
+    for (let k = 0; k < copies; k++) cells.push(cell);
   });
   $('#printArea').innerHTML = `<style>
       @page{size:A4;margin:6mm}
-      .lg{display:grid;grid-template-columns:repeat(${sz.cols},${sz.w}mm);grid-auto-rows:${sz.h}mm;justify-content:start;font-family:Arial,sans-serif}
-      .lb{width:${sz.w}mm;height:${sz.h}mm;box-sizing:border-box;padding:1.5mm;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;color:#111;border:0.1mm dashed #ccc}
-      .ln{font-size:9px;font-weight:700;text-align:center;line-height:1.1;max-height:2.6em;overflow:hidden;width:100%}
-      .lp{font-size:14px;font-weight:800;line-height:1.1}
-      .lold{font-size:10px;color:#555;line-height:1.1}
-      .loff{font-weight:700;color:#A87C3D}
-      .lbc svg{width:92%;height:auto;display:block}
-      .lcode{font-size:9px;letter-spacing:1px}
+      .lg{display:grid;grid-template-columns:repeat(${sz.cols},${W}mm);grid-auto-rows:${H}mm;justify-content:start;font-family:Arial,sans-serif}
+      .lb{width:${W}mm;height:${H}mm;box-sizing:border-box;padding:${(H*0.05).toFixed(2)}mm ${(W*0.05).toFixed(2)}mm;border:0.25mm solid #1C2333;border-radius:${(H*0.06).toFixed(2)}mm;
+          display:flex;flex-direction:column;justify-content:space-between;color:#0E2A33;overflow:hidden;background:#fff}
+      .lbrand{font-weight:800;text-align:center;font-size:${(H*0.13).toFixed(2)}mm;line-height:1.1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+      .lbc{text-align:center;margin-top:${(H*0.02).toFixed(2)}mm}
+      .lbc svg{width:${(W*0.86).toFixed(2)}mm;height:${(H*0.30).toFixed(2)}mm;display:block;margin:0 auto}
+      .lnum{text-align:center;font-weight:800;letter-spacing:${(W*0.004).toFixed(2)}mm;font-size:${(H*0.14).toFixed(2)}mm;line-height:1}
+      .lrow{display:flex;justify-content:space-between;align-items:flex-end;gap:${(W*0.02).toFixed(2)}mm}
+      .ldet{font-size:${(H*0.085).toFixed(2)}mm;line-height:1.25}
+      .lprice{font-weight:900;font-size:${(H*0.21).toFixed(2)}mm;line-height:1;text-align:right}
+      .lold{font-size:${(H*0.085).toFixed(2)}mm;font-weight:400;color:#6B7280}
     </style><div class="lg">${cells.join('')}</div>`;
   try { window.print(); } catch(e){ toast('Printing is not available in this preview'); }
 }
@@ -5215,7 +5271,7 @@ let LBL_SIZE = '3 x 8 sheet 63.5 x 38.1 mm';
 function newBarcode(){
   const used = new Set(STATE.products.map(p => String(p.barcode || '')));
   let code;
-  do { code = String(1000000 + Math.floor(Math.random() * 8999999)); } while (used.has(code));
+  do { code = String(10000000000 + Math.floor(Math.random() * 89999999999)); } while (used.has(code));
   return code;
 }
 function barcodeSvgHtml(code, hmm){
@@ -5593,7 +5649,7 @@ function productEditor(p){
       <label class="field">Supplier<select id="eSup"><option value="">None</option>${sup}</select></label>
       ${fld('eCost','Cost (৳)',p.cost || 0,'number')}${fld('ePrice','New price (৳)',p.price || 0,'number')}${fld('eOld','Old price (৳)',p.oldPrice || 0,'number')}${fld('eRe','Reorder level',p.reorder || 0,'number')}
       ${noor ? `<label class="field" style="grid-column:1/-1">Colour (type it)<input id="eColour" value="${esc(p.colour || '')}"></label>
-        <div class="field" style="grid-column:1/-1"><span>Size (tap to choose)</span><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">${SIZE_LIST.map(s => `<button type="button" class="szChip${(p.sizes || []).includes(s) ? ' on' : ''}" data-sz="${s}">${s}</button>`).join('')}</div></div>` : ''}
+        <label class="field" style="grid-column:1/-1">Size<select id="eSize"><option value="">— choose —</option>${SIZE_LIST.map(s => `<option${p.size === s ? ' selected' : ''}>${s}</option>`).join('')}</select></label>` : ''}
     </div>
     <div class="eErr" style="color:#B04A32;font-size:13px;min-height:18px;margin-top:8px"></div>
     <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap">
@@ -5613,7 +5669,7 @@ function productEditor(p){
     if (STATE.products.some(x => x !== p && String(x.barcode) === bc)){ err.textContent = 'This barcode is used by another product.'; return; }
     Object.assign(p, { name, sku, barcode:bc, cat:$('#eCat', ov).value.trim(), supplier:$('#eSup', ov).value,
       cost:+$('#eCost', ov).value || 0, price:+$('#ePrice', ov).value || 0, oldPrice:+$('#eOld', ov).value || 0, reorder:+$('#eRe', ov).value || 0 });
-    if (noor){ p.colour = $('#eColour', ov).value.trim(); p.sizes = [...ov.querySelectorAll('.szChip.on')].map(x => x.dataset.sz); }
+    if (noor){ p.colour = $('#eColour', ov).value.trim(); p.size = $('#eSize', ov) ? $('#eSize', ov).value : ''; }
     saveState(); close(); renderInv('Products'); toast('Product saved');
   };
 }
@@ -5634,7 +5690,7 @@ function productSheetHtml(p){
       <tr><td style="padding:6px 0;color:#6B7280;width:30%">SKU</td><td>${esc(p.sku || '')}</td></tr>
       <tr><td style="padding:6px 0;color:#6B7280">Category</td><td>${esc(p.cat || '')}</td></tr>
       ${p.colour ? `<tr><td style="padding:6px 0;color:#6B7280">Colour</td><td>${esc(p.colour)}</td></tr>` : ''}
-      ${(p.sizes && p.sizes.length) ? `<tr><td style="padding:6px 0;color:#6B7280">Sizes</td><td>${esc(p.sizes.join(', '))}</td></tr>` : ''}
+      ${p.size ? `<tr><td style="padding:6px 0;color:#6B7280">Size</td><td>${esc(p.size)}</td></tr>` : ''}
       <tr><td style="padding:6px 0;color:#6B7280">Cost</td><td>${fmt(p.cost || 0)}</td></tr>
       <tr><td style="padding:6px 0;color:#6B7280">Reorder level</td><td>${p.reorder || 0}</td></tr>
     </table>
@@ -5666,6 +5722,28 @@ function productsBackup(){
   a.href = URL.createObjectURL(blob); a.download = 'products-backup-' + new Date().toISOString().slice(0,10) + '.json';
   document.body.appendChild(a); a.click(); a.remove();
   toast('Products backup downloaded');
+}
+async function allProductsPdf(){
+  const list = brandProducts();
+  if (!list.length){ toast('No products to export in ' + INV_BRAND); return; }
+  if (typeof html2canvas === 'undefined' || !window.jspdf){ toast('PDF tool is loading. Try again.'); return; }
+  const pa = $('#printArea');
+  pa.style.cssText = 'display:block;position:fixed;left:-10000px;top:0;width:794px;background:#fff';
+  const { jsPDF } = window.jspdf; const pdf = new jsPDF('p', 'mm', 'a4');
+  try {
+    for (let i = 0; i < list.length; i++){
+      pa.innerHTML = productSheetHtml(list[i]);
+      await waitImages(pa);
+      const canvas = await html2canvas(pa, { scale:2, backgroundColor:'#ffffff' });
+      let w = 190, hh = w * canvas.height / canvas.width; if (hh > 277){ hh = 277; w = hh * canvas.width / canvas.height; }
+      if (i > 0) pdf.addPage();
+      pdf.addImage(canvas.toDataURL('image/png'), 'PNG', (210 - w) / 2, 10, w, hh);
+      if (i % 10 === 9) toast((i + 1) + ' of ' + list.length + ' done');
+    }
+    pdf.save(INV_BRAND.replace(/\s+/g, '_') + '-all-products.pdf');
+    toast('PDF downloaded: ' + list.length + ' products');
+  } catch(e){ toast('Could not create the PDF'); }
+  finally { pa.style.cssText = ''; pa.innerHTML = ''; }
 }
 let draft = null;   /* a landing page being created, not yet saved to the list */
 function selPage(){ return lpSel==='draft' ? draft : (STATE.pages.find(p=>p.id===lpSel) || null); }
