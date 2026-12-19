@@ -3,6 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1C2333">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Rahman Furniture · Management System</title>
 <meta name="claude:search" content="Rahman Furniture management system: labeled sidebar with grouped sections, animated menu, light and dark theme. English only.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -702,7 +706,7 @@ input.sw:focus-visible{outline:2px solid #A87C3D;outline-offset:2px}
             <div class="hint">These photos print on the invoice in the same layout.</div>
             <input type="file" id="fPhotoIn" accept="image/*" multiple style="margin-top:8px">
             <div id="fPhotoList" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px"></div></div>
-          <div class="hint" id="fTotal" style="margin-top:14px"></div>
+          <div id="fTotal" style="margin-top:14px;display:inline-block;min-width:280px;background:#F6F3EC;border:1px solid #E5E0D6;border-radius:14px;padding:12px 18px;font-size:20px;font-weight:800;color:#1C2333"></div>
           <div style="margin-top:16px;display:flex;gap:8px"><button class="btn primary" id="saveInv">Save invoice</button><button class="btn" id="cancelInv">Cancel</button></div>
         </div>
       </div>
@@ -5225,7 +5229,8 @@ function renderFItems(){
 }
 function updateFTotal(){
   const t = Math.max(0, invTotal(fItems) - (+$('#fDisc').value||0)), p = +$('#fPaid').value || 0;
-  $('#fTotal').textContent = 'Total ' + fmt(t) + ' · Due ' + fmt(Math.max(0, t-p));
+  const due = Math.max(0, t-p);
+  $('#fTotal').innerHTML = 'Total ' + fmt(t) + ' &nbsp;·&nbsp; <span style="color:' + (due > 0 ? '#B04A32' : '#3F7355') + '">Due ' + fmt(due) + '</span>';
 }
 async function saveInvoice(inv){
   if (VIEW_AS){ toast('View only: go back to admin to make changes'); return; }
