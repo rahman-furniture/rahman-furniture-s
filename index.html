@@ -1738,7 +1738,7 @@ function invProducts(){
     </div>
     <div class="card" style="margin-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><input id="scanIn" placeholder="Scan a barcode, or type the number, then press Enter" style="flex:1;min-width:240px;font-size:16px;padding:12px 14px;border:1px solid #E5E0D6;border-radius:12px;background:#FBFAF6"><button class="btn" id="btnManual">Manual stock in / out</button><span class="hint">Scan a barcode to sell or receive</span></div>
     <div class="card" style="overflow-x:auto"><table class="tbl" style="min-width:1000px">
-      <thead><tr><th></th><th class="r">No.</th><th>Product</th><th>SKU</th><th>Category</th><th class="r">Stock</th><th class="r">Reorder</th><th class="r">Cost</th><th class="r">Price</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th style="width:40px"><input type="checkbox" id="selAll" title="Select all"></th><th class="r">No.</th><th>Product</th><th>SKU</th><th>Category</th><th class="r">Stock</th><th class="r">Reorder</th><th class="r">Cost</th><th class="r">Price</th><th>Status</th><th></th></tr></thead>
       <tbody>${brandProducts().length ? brandProducts().map((p, n)=>{ const st=stockStatus(p); return `<tr>
         <td><input type="checkbox" data-sel="${p.id}"></td><td class="r num">${n + 1}</td><td><span data-pedit="${p.id}" style="cursor:pointer;font-weight:700;color:#1C2333;text-decoration:underline;text-decoration-color:#A87C3D;text-underline-offset:3px">${esc(p.name)}</span></td><td>${esc(p.sku)}<div class="hint">Barcode ${esc(p.barcode||'')}</div></td><td>${esc(p.cat||'')}${p.colour ? ' · ' + esc(p.colour) : ''}${p.size ? `<div class="hint">Size ${esc(p.size)}</div>` : ''}</td>
         <td class="r num">${totalOf(p)}</td><td class="r num">${p.reorder||0}</td><td class="r num">${fmt(p.cost||0)}</td><td class="r num">${fmt(p.price||0)}</td>
@@ -1764,6 +1764,8 @@ function invProducts(){
   const ds = $('#btnDelSize'); if (ds) ds.onclick = ()=>{ delete STATE.labelSizes[LBL_SIZE]; LBL_SIZE = '3 x 8 sheet 63.5 x 38.1 mm'; saveState(); renderInv('Products'); toast('Size removed'); };
   $('#btnManual').onclick = manualMove;
   $('#btnBackup').onclick = productsBackup;
+  const sa = $('#selAll');
+  if (sa){ sa.onchange = ()=>{ $('#invBody').querySelectorAll('[data-sel]').forEach(c => c.checked = sa.checked); }; }
   $('#btnAllPdf').onclick = allProductsPdf;
   $('#brUpload').onclick = ()=> brandLogo(INV_BRAND);
   const brm = $('#brRemove'); if (brm) brm.onclick = ()=> brandLogoRemove(INV_BRAND);
