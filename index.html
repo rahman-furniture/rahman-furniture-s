@@ -500,6 +500,7 @@ button,.btn,.it,.sec-h,.lnk,select,input{ touch-action:manipulation; }
 }
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -571,6 +572,7 @@ input.sw:focus-visible{outline:2px solid #A87C3D;outline-offset:2px}
           <div>
             <div class="sub" id="today"></div>
             <h1 id="greet">Welcome</h1>
+            <button class="btn primary" id="qsBtn" style="margin-top:10px">+ Quick sell</button>
           </div>
           <div class="actions">
             <div class="seg" id="range">
@@ -900,6 +902,7 @@ const OWNER = [
   { key:'sales', icon:'sales', title:'Sales', crumb:'Sales', groups:[
     { name:'Sales', items:['All invoices','Orders board','Orders & bookings','Customers','Returns & warranty'] } ]},
   { key:'inventory', icon:'box', title:'Inventory', crumb:'Inventory', groups:[
+    { name:'Brand', items:['Rahman Furniture','Rahman Decor','Noor'] },
     { name:'Stock', items:['Products','Movements','Stock count','Transfers'] },
     { name:'Purchase', items:['Purchase orders','Suppliers'] } ]},
   { key:'delivery', icon:'truck', title:'Delivery', crumb:'Delivery', groups:[
@@ -1604,15 +1607,23 @@ function moveStock(p, loc, delta, type, note, extra){
   STATE.moves.unshift(Object.assign({ id:Date.now()+Math.random(), at:new Date(), type, sku:p.sku, name:p.name, loc, qty:delta, note:note||'', by:curName() }, extra||{}));
   return true;
 }
+const BRANDS = ['Rahman Furniture','Rahman Decor','Noor'];
+let INV_BRAND = 'Rahman Furniture';
+const brandOf = p => p.brand || 'Rahman Furniture';
+const brandProducts = () => STATE.products.filter(p => brandOf(p) === INV_BRAND);
 function renderInv(item){
-  $('#invTitle').textContent = item;
+  if (BRANDS.includes(item)){ INV_BRAND = item; item = 'Products'; }
+  $('#invTitle').textContent = (item === 'Products' ? INV_BRAND + ' · Products' : item);
   $('#invSub').textContent = ({ Products:'Products, stock and labels', Movements:'Every stock change is recorded here', 'Stock count':'Count the shelves and fix the difference', Transfers:'Move stock between branches', 'Purchase orders':'Buy from suppliers and receive stock', Suppliers:'Supplier list' })[item];
   $('#invActions').innerHTML = ''; $('#invBody').innerHTML = '';
   ({ Products:invProducts, Movements:invMoves, 'Stock count':invCount, Transfers:invTransfers, 'Purchase orders':invPOs, Suppliers:invSuppliers })[item]();
 }
 
 function invProducts(){
-  $('#invActions').innerHTML = `<label class="field" style="flex-direction:row;align-items:center;gap:6px">Copies <input id="lblCopies" type="number" min="1" value="1" style="width:70px"></label>
+  let added = false;
+  STATE.products.forEach(p => { if (!p.barcode){ p.barcode = newBarcode(); added = true; } });
+  if (added) saveState();
+  $('#invActions').innerHTML = `<label class="field" style="flex-direction:row;align-items:center;gap:6px">Label size <select id="lblSize">${Object.keys(LBL_SIZES).map(k=>`<option value="${k}"${k===LBL_SIZE?' selected':''}>${k} mm</option>`).join('')}</select></label><label class="field" style="flex-direction:row;align-items:center;gap:6px">Copies <input id="lblCopies" type="number" min="1" value="1" style="width:70px"></label>
     <button class="btn" id="btnLabels">Print labels</button><button class="btn primary" id="btnNewP">+ New product</button>`;
   const sup = STATE.suppliers.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('');
   $('#invBody').innerHTML = `
@@ -1621,6 +1632,7 @@ function invProducts(){
       <div class="formgrid" style="margin-top:12px">
         <label class="field">Name<input id="pName"></label>
         <label class="field">SKU (auto if empty)<input id="pSku"></label>
+        <label class="field">Barcode number (auto if empty)<input id="pBarcode" inputmode="numeric"></label>
         <label class="field">Category<input id="pCat"></label>
         <label class="field">Supplier<select id="pSup"><option value="">None</option>${sup}</select></label>
         <label class="field">Cost (৳)<input id="pCost" type="number" min="0" value="0"></label>
@@ -1630,10 +1642,11 @@ function invProducts(){
       </div>
       <div style="margin-top:12px"><button class="btn primary" id="pSave">Save product</button></div>
     </div>
+    <div class="card" style="margin-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><input id="scanIn" placeholder="Scan a barcode, or type the number, then press Enter" style="flex:1;min-width:240px;font-size:16px;padding:12px 14px;border:1px solid #E5E0D6;border-radius:12px;background:#FBFAF6"><button class="btn" id="btnManual">Manual stock in / out</button><span class="hint">Scan a barcode to sell or receive</span></div>
     <div class="card"><table class="tbl">
       <thead><tr><th></th><th>Product</th><th>SKU</th><th>Category</th><th class="r">Stock</th><th class="r">Reorder</th><th class="r">Cost</th><th class="r">Price</th><th>Status</th></tr></thead>
-      <tbody>${STATE.products.length ? STATE.products.map(p=>{ const st=stockStatus(p); return `<tr>
-        <td><input type="checkbox" data-sel="${p.id}"></td><td>${esc(p.name)}</td><td>${esc(p.sku)}</td><td>${esc(p.cat||'')}</td>
+      <tbody>${brandProducts().length ? brandProducts().map(p=>{ const st=stockStatus(p); return `<tr>
+        <td><input type="checkbox" data-sel="${p.id}"></td><td>${esc(p.name)}</td><td>${esc(p.sku)}<div class="hint">Barcode ${esc(p.barcode||'')}</div></td><td>${esc(p.cat||'')}</td>
         <td class="r num">${totalOf(p)}</td><td class="r num">${p.reorder||0}</td><td class="r num">${fmt(p.cost||0)}</td><td class="r num">${fmt(p.price||0)}</td>
         <td><span class="st ${st[1]}">${st[0]}</span></td></tr>`; }).join('') : '<tr><td colspan="9" class="empty" style="padding:22px">No products yet.</td></tr>'}</tbody></table></div>`;
   $('#btnNewP').onclick = ()=>{ const f=$('#pForm'); f.style.display = f.style.display==='none' ? '' : 'none'; };
@@ -1641,12 +1654,17 @@ function invProducts(){
     const name = $('#pName').value.trim(); if (!name){ toast('Product name is required'); return; }
     const sku = $('#pSku').value.trim() || nextSku();
     if (STATE.products.some(x=>x.sku===sku)){ toast('This SKU already exists'); return; }
-    const p = { id:Date.now(), sku, name, cat:$('#pCat').value.trim(), supplier:$('#pSup').value, cost:+$('#pCost').value||0, price:+$('#pPrice').value||0, reorder:+$('#pReo').value||0, loc:{ Store:0 } };
-    STATE.products.push(p);
+    const typedBc = ($('#pBarcode').value || '').replace(/\D/g,'');
+    if (typedBc && STATE.products.some(x => x.barcode === typedBc)){ toast('This barcode is already used'); return; }
+    const p = { id:Date.now(), sku, name, barcode: typedBc || newBarcode(), cat:$('#pCat').value.trim(), supplier:$('#pSup').value, cost:+$('#pCost').value||0, price:+$('#pPrice').value||0, reorder:+$('#pReo').value||0, loc:{ Store:0 } };
+    p.brand = INV_BRAND; STATE.products.push(p);
     const open = +$('#pOpen').value || 0;
     if (open>0) moveStock(p, 'Store', open, 'opening', 'Opening stock');
     renderInv('Products'); toast('Product saved');
   };
+  $('#lblSize').onchange = e=>{ LBL_SIZE = e.target.value; };
+  $('#btnManual').onclick = manualMove;
+  $('#scanIn').onkeydown = e=>{ if (e.key === 'Enter'){ e.preventDefault(); scanProduct($('#scanIn').value); $('#scanIn').value = ''; } };
   $('#btnLabels').onclick = ()=>{
     const ids = [...$('#invBody').querySelectorAll('[data-sel]:checked')].map(c=>+c.dataset.sel);
     if (!ids.length){ toast('Select products first'); return; }
@@ -1655,22 +1673,23 @@ function invProducts(){
 }
 
 function printLabels(list, copies){
+  const sz = LBL_SIZES[LBL_SIZE] || LBL_SIZES['63.5x38.1'];
   const cells = [];
-  list.forEach(p=>{
-    let img = '';
-    try { const q = qrcode(0,'M'); q.addData(p.sku); q.make(); img = q.createDataURL(3,0); } catch(e){ img = ''; }
-    for (let k=0; k<copies; k++) cells.push(`<div class="lb"><div class="ln">${esc(p.name)}</div><div class="lr"><div class="lt"><div>SKU ${esc(p.sku)}</div><div class="lp">${fmt(p.price||0)}</div></div>${img ? `<img src="${img}" alt="">` : ''}</div></div>`);
+  list.forEach(p => {
+    const code = String(p.barcode || p.sku);
+    const bars = barcodeSvgHtml(code, sz.bh);
+    for (let k = 0; k < copies; k++)
+      cells.push(`<div class="lb"><div class="ln">${esc(p.name)}</div><div class="lp">${fmt(p.price || 0)}</div><div class="lbc">${bars}</div><div class="lcode">${esc(code)}</div></div>`);
   });
   $('#printArea').innerHTML = `<style>
-    @page{size:A4;margin:8mm}
-    .lg{display:grid;grid-template-columns:repeat(3,63.5mm);grid-auto-rows:38.1mm;justify-content:start;font-family:Arial,sans-serif}
-    .lb{width:63.5mm;height:38.1mm;box-sizing:border-box;padding:3mm;border:0.1mm dashed #bbb;display:flex;flex-direction:column;justify-content:space-between;color:#111}
-    .ln{font-size:11px;font-weight:700;line-height:1.2;max-height:26px;overflow:hidden}
-    .lr{display:flex;align-items:center;justify-content:space-between;gap:4px}
-    .lt{font-size:9px;color:#333}
-    .lp{font-size:13px;font-weight:700;margin-top:2px}
-    .lr img{width:20mm;height:20mm}
-  </style><div class="lg">${cells.join('')}</div>`;
+      @page{size:A4;margin:6mm}
+      .lg{display:grid;grid-template-columns:repeat(${sz.cols},${sz.w}mm);grid-auto-rows:${sz.h}mm;justify-content:start;font-family:Arial,sans-serif}
+      .lb{width:${sz.w}mm;height:${sz.h}mm;box-sizing:border-box;padding:1.5mm;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;color:#111;border:0.1mm dashed #ccc}
+      .ln{font-size:9px;font-weight:700;text-align:center;line-height:1.1;max-height:2.6em;overflow:hidden;width:100%}
+      .lp{font-size:11px;font-weight:700}
+      .lbc svg{width:92%;height:auto;display:block}
+      .lcode{font-size:9px;letter-spacing:1px}
+    </style><div class="lg">${cells.join('')}</div>`;
   try { window.print(); } catch(e){ toast('Printing is not available in this preview'); }
 }
 
@@ -2403,7 +2422,7 @@ function applyCloudSnap(snap){
   STATE.expenseSheets = d.expenseSheets || {}; STATE.pages = d.pages || []; STATE.leads = d.leads || [];
   STATE.notifications = d.notifications || []; STATE.accounts = d.accounts || []; STATE.payouts = d.payouts || [];
   STATE.products = d.products || []; STATE.moves = d.moves || []; STATE.suppliers = d.suppliers || [];
-  STATE.pos = d.pos || []; STATE.drivers = d.drivers || []; STATE.vehicles = d.vehicles || []; STATE.runs = d.runs || [];
+  STATE.pos = d.pos || []; STATE.sales = d.sales || []; STATE.drivers = d.drivers || []; STATE.vehicles = d.vehicles || []; STATE.runs = d.runs || [];
   STATE.invoices.forEach(i=>{ if (keep['i' + i.no]) i.photos = keep['i' + i.no]; });
   STATE.products.forEach(p=>{ if (keep['p' + p.id]) p.photos = keep['p' + p.id]; });
   STATE.pages.forEach(g=>{ if (keep['g' + g.id]) g.photos = keep['g' + g.id]; });
@@ -2422,7 +2441,7 @@ async function cloudSaveNow(){
   cloudPending = false;
   const json = JSON.stringify({ ledgers:STATE.ledgers, expenseSheets:STATE.expenseSheets, settlements:STATE.settlements, salaryMonths:STATE.salaryMonths, pages:STATE.pages, leads:STATE.leads, notifications:STATE.notifications,
       accounts:STATE.accounts, payouts:STATE.payouts, products:STATE.products, moves:STATE.moves, suppliers:STATE.suppliers,
-      pos:STATE.pos, drivers:STATE.drivers, vehicles:STATE.vehicles, runs:STATE.runs },
+      pos:STATE.pos, drivers:STATE.drivers, vehicles:STATE.vehicles, runs:STATE.runs, sales:STATE.sales },
     (k,v)=> (k === 'src' || k === 'photos') ? undefined : v);
   if (json === lastCloudJson) return;
   if (json.length > 950000){ toast('Cloud copy is too large. Photos stay on this device.'); return; }
@@ -2476,6 +2495,7 @@ function idleLogout(){
 ['click','keydown','mousemove','touchstart','scroll'].forEach(ev=> document.addEventListener(ev, resetIdle, { passive:true }));
 function initFirebase(){
   mountHelp();
+  mountQuickSell();
   startLang();
   if (typeof firebase === 'undefined'){
     const inPreview = !/(web\.app|firebaseapp\.com|github\.io|localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -2510,6 +2530,7 @@ function initFirebase(){
       }
     });
     ROLE = prof.role;
+    if (prof.role === 'driver'){ openDriverPanel(prof); return; }
     MY_PERMS = prof.perms || null;
     MY_PROFILE = Object.assign({}, prof, { email: user.email || prof.email || '' });
     LANG = prof.lang === 'bn' ? 'bn' : 'en';
@@ -2921,7 +2942,7 @@ function attachInvoiceListener(){
 function fullBackupJson(withoutInvoices){
   const o = { ledgers:STATE.ledgers, expenseSheets:STATE.expenseSheets, settlements:STATE.settlements, salaryMonths:STATE.salaryMonths, pages:STATE.pages, leads:STATE.leads, notifications:STATE.notifications, accounts:STATE.accounts,
       payouts:STATE.payouts, products:STATE.products, moves:STATE.moves, suppliers:STATE.suppliers, pos:STATE.pos,
-      drivers:STATE.drivers, vehicles:STATE.vehicles, runs:STATE.runs, savedAt:new Date().toISOString() };
+      drivers:STATE.drivers, vehicles:STATE.vehicles, runs:STATE.runs, sales:STATE.sales, savedAt:new Date().toISOString() };
   if (!withoutInvoices) o.invoices = STATE.invoices;
   return JSON.stringify(o, (k,v)=> (k === 'src' || k === 'photos') ? undefined : v);
 }
@@ -2974,6 +2995,7 @@ async function resolveLoginId(raw){
   return s.data().email;
 }
 function fbShowLogin(){
+  const dp = $('#driverPanel'); if (dp) dp.remove();
   $('#loginView').style.display = 'flex';
   const logo = document.querySelector('.brand img, .lg img');
   const logoHtml = logo ? `<img src="${logo.src}" alt="Rahman Furniture">` : '<span>R</span>';
@@ -3627,7 +3649,7 @@ function syncRunsSoon(){ if (!signedInUser() || !isTopRole()) return; clearTimeo
 function ensureDriverToken(d){ if (!d.token) d.token = newToken(); return d.token; }
 function runDoc(r){
   const drv = STATE.drivers.find(d=>d.id===r.driverId) || {};
-  return { id:String(r.id), no:r.no, date:fmtDate(r.date), driverToken: drv.id ? ensureDriverToken(drv) : '', driverName:r.driver || '', vehicle:r.vehicle || '',
+  return { id:String(r.id), no:r.no, date:fmtDate(r.date), driverToken: drv.id ? ensureDriverToken(drv) : '', driverName:r.driver || '', driverPhone: phoneKey(drv.phone || ''), vehicle:r.vehicle || '',
     stops: r.stops.map(s=>{
       const inv = invOf(s.invNo) || {};
       return { invNo:s.invNo, customer:inv.customer || '', phone:inv.phone || '', address:[inv.address, inv.ps, inv.district].filter(Boolean).join(', '),
@@ -3669,6 +3691,11 @@ function applyRemoteRun(doc, id){
     else if (rs.status === 'delivered' && s.status !== 'delivered'){
       s.cash = rs.cash; s.bank = rs.bank; s.bkash = rs.bkash; s.cheque = rs.cheque;
       completeStop(r, i, 'OTP verified by driver'); changed = true;
+    }
+    else if (rs.status === 'pending_otp' && s.status !== 'pending_otp' && s.status !== 'delivered'){
+      s.cash = rs.cash; s.bank = rs.bank; s.bkash = rs.bkash; s.cheque = rs.cheque;
+      s.otpHash = rs.otpHash; s.otpSalt = rs.otpSalt; s.otp = null; s.tries = 0; s.status = 'pending_otp'; changed = true;
+      r.submissions.unshift({ at:new Date(), text:'Stop ' + (i+1) + ' · ' + s.invNo + ' · collection recorded by driver, OTP sent to customer by driver' });
     }
     else if (rs.status === 'problem' && s.status !== 'problem'){ s.status = 'problem'; changed = true; }
   });
@@ -4181,7 +4208,7 @@ async function giveLogin(a){
   try {
     if (await phoneTaken(a.phone)){ await uiAlert('Already has a login', 'This phone number already has a login.'); return; }
     const authEmail = email || (a.phone + '@rfurn.staff');
-    const uid = await createCloudUser(authEmail, pw, { name:a.name, phone:a.phone, email, role:a.role, salary:a.salary || 0,
+    const uid = await createCloudUser(authEmail, pw, { name:a.name, phone:phoneKey(a.phone), email, role:a.role, salary:a.salary || 0,
       branch:a.branch || '', designation:a.designation || '', active:a.active !== false, deleted:false, mustChangePin:true, createdAt:new Date().toISOString() });
     await FB.db.collection('loginIds').doc(a.phone).set({ email:createCloudUser.lastEmail, uid });
     a.uid = uid; a.email = email; a.hasLogin = true;
@@ -4876,6 +4903,392 @@ function mountHelp(){
   };
   $('#helpSend').onclick = send;
   $('#helpIn').onkeydown = e=>{ if (e.key === 'Enter'){ e.preventDefault(); send(); } };
+}
+/* ---------- Driver panel: a driver signs in and sees only their own runs ---------- */
+const DRV_LABEL = { locked:'Locked', unlocked:'Ready', arrived:'Arrived', collect_req:'Sent to office', pending_otp:'Waiting OTP', delivered:'Delivered', problem:'Problem' };
+let DRV = null;
+function driverDigits(p){
+  const d = String(p || '').replace(/\D/g, '');
+  if (!d) return '';
+  if (d.startsWith('880')) return d;
+  if (d.startsWith('0')) return '880' + d.slice(1);
+  return '880' + d;
+}
+async function openDriverPanel(prof){
+  const old = $('#driverPanel'); if (old) old.remove();
+  const ov = document.createElement('div');
+  ov.id = 'driverPanel';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:600;background:#F6F3EC;overflow:auto';
+  ov.innerHTML = `<style>
+      .drvBtn{padding:9px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.35);background:transparent;color:#fff;font-weight:700;cursor:pointer}
+      .drvTab{flex:1;border:0;border-radius:11px;padding:12px;font-weight:800;font-size:16px;background:transparent;cursor:pointer;color:#1C2333}
+      .drvTab.on{background:#1C2333;color:#fff}
+      .drvCard{background:#fff;border-radius:18px;padding:16px;margin-bottom:12px;box-shadow:0 8px 20px rgba(28,35,51,.08);border:1px solid #E5E0D6}
+      .drvNo{font-size:13px;color:#6B7280}
+      .drvName{font-size:20px;font-weight:800;color:#1C2333}
+      .drvChip{padding:6px 11px;border-radius:999px;background:#F6F3EC;font-weight:700;font-size:13px;white-space:nowrap;height:fit-content}
+      .drvAddr{margin-top:8px;font-size:16px;color:#374151;line-height:1.45}
+      .drvLine{margin-top:6px;font-size:16px}
+      .drvBtns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+      .drvLink{flex:1;text-align:center;padding:14px 10px;border-radius:12px;background:#3F7355;color:#fff;font-weight:800;text-decoration:none;font-size:16px;min-width:96px}
+      .drvAct{width:100%;margin-top:12px;padding:16px;border:0;border-radius:14px;background:linear-gradient(135deg,#1C2333,#A87C3D);color:#fff;font-size:18px;font-weight:800;cursor:pointer}
+      .drvHint{margin-top:12px;color:#6B7280;font-weight:600}
+    </style>
+    <div style="max-width:600px;margin:0 auto;padding:14px 14px 48px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;background:#1C2333;color:#fff;border-radius:18px;padding:14px 16px">
+        <div><div style="font-size:12px;opacity:.8">Rahman Furniture · Driver</div><div style="font-size:19px;font-weight:800">${esc(prof.name || '')}</div></div>
+        <div style="display:flex;gap:8px"><button class="drvBtn" id="drvRefresh">Refresh</button><button class="drvBtn" id="drvOut">Logout</button></div>
+      </div>
+      <div style="display:flex;gap:6px;background:#fff;border-radius:14px;padding:5px;margin:12px 0;border:1px solid #E5E0D6">
+        <button class="drvTab on" data-t="work">Work</button><button class="drvTab" data-t="hist">History</button></div>
+      <div id="drvBody"></div>
+    </div>`;
+  document.body.appendChild(ov);
+  DRV = { phone: phoneKey(prof.phone || ''), tab:'work', runs:[] };
+  $('#drvOut').onclick = ()=> FB.auth.signOut();
+  $('#drvRefresh').onclick = ()=> drvRefresh();
+  ov.querySelectorAll('.drvTab').forEach(b=> b.onclick = ()=>{
+    DRV.tab = b.dataset.t;
+    ov.querySelectorAll('.drvTab').forEach(x => x.classList.toggle('on', x === b));
+    drvDraw();
+  });
+  await drvRefresh();
+}
+async function drvRefresh(){
+  $('#drvBody').innerHTML = '<div style="padding:20px;color:#6B7280">Loading…</div>';
+  try {
+    const snap = await FB.db.collection('runs').where('driverPhone', '==', DRV.phone).get();
+    DRV.runs = snap.docs.map(d => ({ id:d.id, ...d.data() }));
+  } catch(e){ DRV.runs = []; toast('Could not load: ' + (e.code || e.message)); }
+  drvDraw();
+}
+function drvDraw(){
+  const rows = [];
+  DRV.runs.forEach(r => (r.stops || []).forEach((s, i) => rows.push({ r, s, i })));
+  const list = DRV.tab === 'work' ? rows.filter(x => x.s.status !== 'delivered') : rows.filter(x => x.s.status === 'delivered');
+  $('#drvBody').innerHTML = list.length
+    ? list.map(x => drvCard(x, DRV.tab)).join('')
+    : `<div style="background:#fff;border-radius:16px;padding:24px;text-align:center;color:#6B7280">${DRV.tab === 'work' ? 'এখন কোনো কাজ নেই।' : 'এখনো কোনো delivery শেষ হয়নি।'}</div>`;
+  $('#drvBody').querySelectorAll('[data-act]').forEach(b => b.onclick = ()=> drvAct(b.dataset.run, +b.dataset.i, b.dataset.act));
+}
+function drvCard(x, tab){
+  const { r, s, i } = x;
+  const addr = s.address || '';
+  const d = driverDigits(s.phone);
+  const map = 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(addr + ', Bangladesh');
+  let act = '';
+  if (tab === 'work'){
+    if (s.status === 'unlocked') act = `<button class="drvAct" data-act="arrived" data-run="${esc(r.id)}" data-i="${i}">Arrived</button>`;
+    else if (s.status === 'arrived') act = `<button class="drvAct" data-act="collect" data-run="${esc(r.id)}" data-i="${i}">Collect payment</button>`;
+    else if (s.status === 'pending_otp') act = `<button class="drvAct" data-act="otp" data-run="${esc(r.id)}" data-i="${i}">Enter customer OTP</button><div class="drvHint">OTP sent to the customer.</div>`;
+    else if (s.status === 'locked') act = `<div class="drvHint">Locked: the office will unlock this stop.</div>`;
+
+    else if (s.status === 'problem') act = `<div class="drvHint" style="color:#B04A32">Problem: please call the office.</div>`;
+  }
+  return `<div class="drvCard">
+    <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
+      <div><div class="drvNo">Invoice ${esc(s.invNo)} · Run ${esc(r.no || '')}</div><div class="drvName">${esc(s.customer || '')}</div></div>
+      <span class="drvChip">${esc(DRV_LABEL[s.status] || s.status)}</span></div>
+    <div class="drvAddr">${esc(addr)}</div>
+    <div class="drvLine">Due: <b>${fmt(s.due || 0)}</b></div>
+    <div class="drvBtns">
+      <a class="drvLink" href="${map}" target="_blank" rel="noopener">Map</a>
+      ${d ? `<a class="drvLink" href="tel:+${d}">Call</a><a class="drvLink" href="https://wa.me/${d}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
+    </div>
+    ${act}</div>`;
+}
+async function drvAct(runId, i, act){
+  const ref = FB.db.collection('runs').doc(String(runId));
+  const data = (await ref.get()).data();
+  const stops = (data.stops || []).map(x => Object.assign({}, x));
+  const s = stops[i];
+  if (!s) return;
+  try {
+    if (act === 'arrived'){
+      if (s.status !== 'unlocked') return;
+      s.status = 'arrived';
+    }
+    else if (act === 'collect'){
+      const v = await uiModal({ title:'Collect payment', text:'Enter what the customer paid, by method. An OTP is then sent to the customer from this phone.', okText:'Send OTP',
+        fields:[ { key:'cash', label:'Cash (৳)', type:'number', value:0 }, { key:'bank', label:'Bank (৳)', type:'number', value:0 },
+                 { key:'bkash', label:'bKash (৳)', type:'number', value:0 }, { key:'cheque', label:'Cheque (৳)', type:'number', value:0 } ] });
+      if (!v) return;
+      const cash = +v.cash || 0, bank = +v.bank || 0, bkash = +v.bkash || 0, cheque = +v.cheque || 0;
+      if (cash + bank + bkash + cheque > (s.due || 0)){ await uiAlert('Too much', 'The amount is more than the due.'); return; }
+      if (!s.phone){ await uiAlert('No phone', 'This customer has no phone number, so the OTP cannot be sent.'); return; }
+      const code = otpCode();
+      const sms = await sendSmsNow(s.phone, 'রহমান ফার্নিচার: আপনার delivery OTP ' + code + '। পণ্য বুঝে পেলে ড্রাইভারকে এই কোডটি বলুন।', { template:'driver-otp', invoice:s.invNo, customer:s.customer });
+      if (!sms || sms.status !== 'sent'){ await uiAlert('OTP not sent', 'The SMS was not accepted. Check the balance and try again. Nothing has been saved.'); return; }
+      Object.assign(s, { cash, bank, bkash, cheque, status:'pending_otp', tries:0 });
+      s.otpSalt = randomHex(16);
+      s.otpHash = await pbkdf2Hex(code, s.otpSalt);
+    }
+    else if (act === 'otp'){
+      const v = await uiModal({ title:'Customer OTP', text:'Ask the customer for the 4-digit code from the SMS.', okText:'Confirm',
+        fields:[ { key:'code', label:'OTP', type:'text', placeholder:'0000' } ] });
+      if (!v) return;
+      const hash = await pbkdf2Hex(String(v.code || '').trim(), s.otpSalt || '');
+      if (hash === s.otpHash){ s.status = 'delivered'; s.done = true; }
+      else {
+        s.tries = (s.tries || 0) + 1;
+        if (s.tries >= 3){ s.status = 'problem'; await uiAlert('Wrong OTP', 'Three wrong tries. The office will be told.'); }
+        else await uiAlert('Wrong OTP', 'The OTP is wrong. Tries left: ' + (3 - s.tries) + '.');
+      }
+    }
+    stops[i] = s;
+    await ref.update({ stops });
+    toast('Saved');
+    drvRefresh();
+  } catch(e){ await uiAlert('Could not save', friendlyErr(e)); }
+}
+/* ---------- Barcodes: numbers, scanning, labels ---------- */
+const LBL_SIZES = {
+  '63.5x38.1': { w:63.5, h:38.1, cols:3, bh:14 },
+  '50x25':     { w:50,   h:25,   cols:4, bh:9  },
+  '40x30':     { w:40,   h:30,   cols:5, bh:11 },
+  '100x50':    { w:100,  h:50,   cols:2, bh:20 }
+};
+let LBL_SIZE = '63.5x38.1';
+function newBarcode(){
+  const used = new Set(STATE.products.map(p => String(p.barcode || '')));
+  let code;
+  do { code = String(1000000 + Math.floor(Math.random() * 8999999)); } while (used.has(code));
+  return code;
+}
+function barcodeSvgHtml(code, hmm){
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  try { JsBarcode(svg, String(code), { format:'CODE128', width:1.6, height: hmm * 3.2, displayValue:false, margin:0 }); }
+  catch(e){ return ''; }
+  return svg.outerHTML;
+}
+function scanProduct(raw){
+  const code = String(raw || '').replace(/\s/g, '');
+  if (!code) return;
+  const p = STATE.products.find(x => String(x.barcode || '') === code) || STATE.products.find(x => x.sku === code);
+  if (!p){ toast('No product has the barcode ' + code); return; }
+  const cur = locOf(p);
+  const total = Object.values(cur).reduce((a, b) => a + (+b || 0), 0);
+  uiModal({ title: p.name, text: 'Barcode ' + (p.barcode || '') + ' · Stock now ' + total + '. Choose what happened.',
+    fields: [
+      { key:'mode', label:'Action', type:'select', value:'in', options:[{v:'in', t:'Stock in (received)'}, {v:'out', t:'Stock out (sold)'}] },
+      { key:'qty', label:'Quantity', type:'number', value:1 },
+      { key:'loc', label:'Branch', type:'select', value:'Store', options: LOCS.map(l => ({ v:l, t:l })) } ],
+    okText:'Save',
+    validate: x => (+x.qty || 0) <= 0 ? 'Enter a quantity above zero.' : '' }).then(v => {
+      if (!v) return;
+      const qty = +v.qty || 0;
+      const ok = v.mode === 'in' ? moveStock(p, v.loc, qty, 'scan-in', 'Scanned') : moveStock(p, v.loc, -qty, 'scan-out', 'Scanned');
+      if (ok === false) return;
+      saveState(); renderInv('Products'); toast((v.mode === 'in' ? 'Stock in: ' : 'Stock out: ') + qty + ' × ' + p.name);
+    });
+}
+/* ---------- Manual stock in / out (without a scanner) ---------- */
+function manualMove(){
+  const list = brandProducts();
+  if (!list.length){ toast('No products in ' + INV_BRAND + ' yet'); return; }
+  uiModal({ title:'Stock in / out · ' + INV_BRAND, text:'Choose the product, what happened, and how many.',
+    fields: [
+      { key:'pid', label:'Product', type:'select', value: String(list[0].id), options: list.map(p => ({ v:String(p.id), t: p.name + ' (' + p.sku + ')' })) },
+      { key:'mode', label:'Action', type:'select', value:'out', options:[{v:'in', t:'Stock in (received)'}, {v:'out', t:'Stock out (sold)'}] },
+      { key:'qty', label:'Quantity', type:'number', value:1 },
+      { key:'loc', label:'Branch', type:'select', value:'Store', options: LOCS.map(l => ({ v:l, t:l })) },
+      { key:'note', label:'Note (optional)', value:'' } ],
+    okText:'Save',
+    validate: x => (+x.qty || 0) <= 0 ? 'Enter a quantity above zero.' : '' }).then(v => {
+      if (!v) return;
+      const p = list.find(x => String(x.id) === String(v.pid));
+      if (!p) return;
+      const qty = +v.qty || 0;
+      const note = (v.note || '').trim() || 'Manual entry';
+      const ok = v.mode === 'in' ? moveStock(p, v.loc, qty, 'manual-in', note) : moveStock(p, v.loc, -qty, 'manual-out', note);
+      if (ok === false) return;
+      saveState(); renderInv('Products');
+      toast((v.mode === 'in' ? 'Stock in: ' : 'Stock out: ') + qty + ' × ' + p.name);
+    });
+}
+/* ---------- Quick sell: scan or pick products, discount, paid, payment method, memo ---------- */
+const QS_METHODS = ['Cash','Bank','bKash','Card','Due'];
+let QS = null;
+let QS_QUEUE_KEY = 'rf_sales_queue';
+function mountQuickSell(){
+  const b = $('#qsBtn'); if (b) b.onclick = openQuickSell;
+  window.addEventListener('online', flushSalesQueue);
+  flushSalesQueue();
+}
+function nextSaleNo(){
+  const pending = (()=>{ try { return JSON.parse(localStorage.getItem(QS_QUEUE_KEY) || '[]'); } catch(e){ return []; } })();
+  const all = [...(STATE.sales || []), ...pending];
+  const n = Math.max(0, ...all.map(s => parseInt(String(s.no).replace(/\D/g, ''), 10) || 0));
+  return 'S' + String(n + 1).padStart(5, '0');
+}
+function qsTotals(){
+  const sub = QS.lines.reduce((a, l) => a + l.qty * l.rate, 0);
+  const disc = (+QS.discount || 0) + QS.lines.reduce((a, l) => a + (+l.disc || 0), 0);
+  const total = Math.max(0, sub - disc);
+  const paid = Math.min(total, Math.max(0, +QS.paid || 0));
+  return { sub, disc, total, paid, due: Math.max(0, total - paid) };
+}
+function openQuickSell(){
+  QS = { brand: INV_BRAND, branch:'Store', lines:[], discount:0, paid:0, method:'Cash', customer:'', phone:'' };
+  const old = $('#qsPanel'); if (old) old.remove();
+  const ov = document.createElement('div');
+  ov.id = 'qsPanel';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:520;background:#F6F3EC;overflow:auto';
+  ov.innerHTML = `<div style="max-width:880px;margin:0 auto;padding:16px 16px 60px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+      <div><div class="sub">Quick sell</div><h1 style="font-family:'Playfair Display',serif;font-size:28px;margin:2px 0 0">New sale</h1></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><select id="qsBrand">${BRANDS.map(b => `<option${b === QS.brand ? ' selected' : ''}>${b}</option>`).join('')}</select>
+        <select id="qsBranch">${LOCS.map(l => `<option${l === QS.branch ? ' selected' : ''}>${l}</option>`).join('')}</select>
+        <button class="btn" id="qsClose">Close</button></div></div>
+    <div class="card" style="margin-top:14px"><input id="qsScan" placeholder="Scan a barcode, or type a product name or number, then press Enter" style="width:100%;font-size:18px;padding:14px 16px;border:1px solid #E5E0D6;border-radius:14px;background:#FBFAF6"></div>
+    <div class="card" style="margin-top:14px;overflow-x:auto"><table class="tbl" style="min-width:620px"><thead><tr><th>Product</th><th class="r">Qty</th><th class="r">Rate ৳</th><th class="r">Discount ৳</th><th class="r">Amount</th><th></th></tr></thead><tbody id="qsLines"></tbody></table></div>
+    <div class="card" style="margin-top:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
+      <label class="field">Customer name<input id="qsCust" value="${esc(QS.customer)}"></label>
+      <label class="field">Phone<input id="qsPhone" value="${esc(QS.phone)}"></label>
+      <label class="field">Discount on the whole bill ৳<input id="qsDisc" type="number" min="0" value="${QS.discount}"></label>
+      <label class="field">Paid ৳<input id="qsPaid" type="number" min="0" value="${QS.paid}"></label>
+      <label class="field">Payment method<select id="qsMethod">${QS_METHODS.map(m => `<option${m === QS.method ? ' selected' : ''}>${m}</option>`).join('')}</select></label>
+      <div id="qsSum" style="grid-column:1/-1;background:#1C2333;color:#fff;border-radius:16px;padding:16px 18px;font-size:18px;font-weight:800"></div>
+      <div style="grid-column:1/-1;display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap">
+        <button class="btn" id="qsSaveOnly">Save sale</button>
+        <button class="btn primary" id="qsSavePrint">Save & print memo</button></div>
+    </div>
+    <div class="card" style="margin-top:14px"><h3 style="margin:0 0 8px">Recent sales (${QS.brand})</h3><div id="qsRecent"></div></div>
+  </div>`;
+  document.body.appendChild(ov);
+  $('#qsClose').onclick = ()=> ov.remove();
+  $('#qsBrand').onchange = e => { QS.brand = e.target.value; QS.lines = []; qsDraw(); };
+  $('#qsBranch').onchange = e => { QS.branch = e.target.value; qsDraw(); };
+  $('#qsCust').oninput = e => QS.customer = e.target.value;
+  $('#qsPhone').oninput = e => QS.phone = e.target.value;
+  $('#qsDisc').oninput = e => { QS.discount = +e.target.value || 0; qsDraw(); };
+  $('#qsPaid').oninput = e => { QS.paid = +e.target.value || 0; qsDraw(); };
+  $('#qsMethod').onchange = e => QS.method = e.target.value;
+  $('#qsScan').onkeydown = e => { if (e.key === 'Enter'){ e.preventDefault(); qsAdd($('#qsScan').value); $('#qsScan').value = ''; } };
+  $('#qsSaveOnly').onclick = ()=> qsSave(false);
+  $('#qsSavePrint').onclick = ()=> qsSave(true);
+  qsDraw();
+  setTimeout(()=> $('#qsScan').focus(), 50);
+}
+function qsBrandList(){ return STATE.products.filter(p => brandOf(p) === QS.brand); }
+function qsAdd(raw){
+  const q = String(raw || '').trim();
+  if (!q) return;
+  const list = qsBrandList();
+  const p = list.find(x => String(x.barcode || '') === q || x.sku === q)
+         || list.find(x => x.name.toLowerCase().includes(q.toLowerCase()));
+  if (!p){ toast('No product found for "' + q + '"'); return; }
+  const have = locOf(p)[QS.branch] || 0;
+  const ex = QS.lines.find(l => String(l.pid) === String(p.id));
+  if (ex){ ex.qty += 1; }
+  else QS.lines.push({ pid:p.id, name:p.name, qty:1, rate:+p.price || 0, disc:0 });
+  const need = (ex ? ex.qty : 1);
+  if (need > have) toast('Only ' + have + ' in stock at ' + QS.branch + ' for ' + p.name);
+  qsDraw();
+}
+function qsDraw(){
+  const body = $('#qsLines');
+  body.innerHTML = QS.lines.length ? QS.lines.map((l,i) => `<tr>
+      <td>${esc(l.name)}</td>
+      <td class="r"><input type="number" min="1" data-q="${i}" value="${l.qty}" style="width:80px;text-align:right"></td>
+      <td class="r"><input type="number" min="0" data-r="${i}" value="${l.rate}" style="width:100px;text-align:right"></td>
+      <td class="r"><input type="number" min="0" data-d="${i}" value="${l.disc || 0}" style="width:90px;text-align:right"></td>
+      <td class="r num">${fmt(l.qty * l.rate - (+l.disc || 0))}</td>
+      <td><button class="btn ghost" data-x="${i}" style="padding:4px 9px">×</button></td></tr>`).join('')
+    : '<tr><td colspan="6" class="empty" style="padding:20px">Scan or type a product to start the sale.</td></tr>';
+  body.querySelectorAll('[data-q]').forEach(el => el.onchange = ()=>{ QS.lines[+el.dataset.q].qty = Math.max(1, +el.value || 1); qsDraw(); });
+  body.querySelectorAll('[data-r]').forEach(el => el.onchange = ()=>{ QS.lines[+el.dataset.r].rate = Math.max(0, +el.value || 0); qsDraw(); });
+  body.querySelectorAll('[data-d]').forEach(el => el.onchange = ()=>{ QS.lines[+el.dataset.d].disc = Math.max(0, +el.value || 0); qsDraw(); });
+  body.querySelectorAll('[data-x]').forEach(el => el.onclick = ()=>{ QS.lines.splice(+el.dataset.x, 1); qsDraw(); });
+  const t = qsTotals();
+  $('#qsSum').innerHTML = `<div style="display:flex;justify-content:space-between;font-size:15px;opacity:.85"><span>Subtotal</span><span>${fmt(t.sub)}</span></div>
+    <div style="display:flex;justify-content:space-between;font-size:15px;opacity:.85"><span>Discount</span><span>− ${fmt(t.disc)}</span></div>
+    <div style="display:flex;justify-content:space-between;margin-top:6px;font-size:24px"><span>Total</span><span>${fmt(t.total)}</span></div>
+    <div style="display:flex;justify-content:space-between;font-size:17px"><span>Paid (${esc(QS.method)})</span><span>${fmt(t.paid)}</span></div>
+    <div style="display:flex;justify-content:space-between;font-size:20px;color:${t.due > 0 ? '#F4B6A4' : '#B8E3C6'}"><span>Due</span><span>${fmt(t.due)}</span></div>`;
+  const recent = (STATE.sales || []).filter(s => s.brand === QS.brand).slice(0, 8);
+  $('#qsRecent').innerHTML = recent.length ? recent.map(s => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #E5E0D6">
+      <div><b>${esc(s.no)}</b> · ${esc(s.customer || 'Walk-in')} · ${fmt(s.total)} <span class="hint">${esc(s.method)} · due ${fmt(s.due)}</span></div>
+      <button class="btn" data-re="${esc(s.id)}" style="padding:5px 10px">Memo</button></div>`).join('') : '<div class="hint">No sales yet for this brand.</div>';
+  $('#qsRecent').querySelectorAll('[data-re]').forEach(b => b.onclick = ()=>{ const s = STATE.sales.find(x => x.id === b.dataset.re); if (s) salesMemo(s); });
+}
+async function qsSave(print){
+  if (!QS.lines.length){ toast('Add a product first'); return; }
+  for (const l of QS.lines){
+    const p = STATE.products.find(x => String(x.id) === String(l.pid));
+    const have = p ? (locOf(p)[QS.branch] || 0) : 0;
+    if (!p || have < l.qty){ toast('Not enough stock of ' + (p ? p.name : l.name) + ' at ' + QS.branch + ' (' + have + ' left)'); return; }
+  }
+  const t = qsTotals();
+  const no = nextSaleNo();
+  const sale = { id: String(Date.now()) + Math.random().toString(36).slice(2, 6), no, at: new Date().toISOString(),
+    brand: QS.brand, branch: QS.branch, customer: QS.customer.trim(), phone: QS.phone.trim(), method: QS.method,
+    lines: QS.lines.map(l => ({ pid:l.pid, name:l.name, qty:l.qty, rate:l.rate, disc:+l.disc || 0 })),
+    subtotal:t.sub, discount:t.disc, total:t.total, paid:t.paid, due:t.due, by: curName() };
+  for (const l of QS.lines){
+    const p = STATE.products.find(x => String(x.id) === String(l.pid));
+    moveStock(p, QS.branch, -l.qty, 'sale', 'Sale ' + no);
+  }
+  if (!navigator.onLine){
+    const q = (()=>{ try { return JSON.parse(localStorage.getItem(QS_QUEUE_KEY) || '[]'); } catch(e){ return []; } })();
+    q.push(sale); localStorage.setItem(QS_QUEUE_KEY, JSON.stringify(q));
+    toast('Offline: sale saved on this device and will be sent when online');
+  } else {
+    STATE.sales = STATE.sales || [];
+    STATE.sales.unshift(sale);
+  }
+  saveState();
+  if (print) salesMemo(sale);
+  toast('Sale saved: ' + no);
+  QS.lines = []; QS.discount = 0; QS.paid = 0; QS.customer = ''; QS.phone = '';
+  $('#qsCust').value = ''; $('#qsPhone').value = ''; $('#qsDisc').value = 0; $('#qsPaid').value = 0;
+  qsDraw(); $('#qsScan').focus();
+}
+function flushSalesQueue(){
+  let q = []; try { q = JSON.parse(localStorage.getItem(QS_QUEUE_KEY) || '[]'); } catch(e){}
+  if (!q.length || !navigator.onLine || !signedInUser()) return;
+  STATE.sales = STATE.sales || [];
+  q.forEach(s => { if (!STATE.sales.some(x => x.id === s.id)) STATE.sales.unshift(s); });
+  localStorage.removeItem(QS_QUEUE_KEY);
+  saveState();
+  toast('Offline sales sent: ' + q.length);
+}
+function memoHtml(s){
+  const d = new Date(s.at);
+  const logo = logoSrc();
+  const rows = s.lines.map(l => `<tr><td colspan="2"><b>${esc(l.name)}</b></td></tr>
+    <tr><td>${l.qty} × ${fmt(l.rate)}${l.disc ? ' − ' + fmt(l.disc) : ''}</td><td class="r">${fmt(l.qty * l.rate - (+l.disc || 0))}</td></tr>`).join('');
+  return `<style>
+      @page{size:80mm auto;margin:3mm}
+      .m{width:72mm;font-family:Arial,sans-serif;font-size:12px;color:#111}
+      .c{text-align:center} .r{text-align:right} .b{font-weight:700}
+      h2{font-size:15px;margin:4px 0} table{width:100%;border-collapse:collapse} td{padding:2px 0;vertical-align:top}
+      .sep{border-top:1px dashed #333;margin:6px 0}
+    </style><div class="m">
+      ${logo ? `<div class="c"><img src="${logo}" style="width:38mm"></div>` : ''}
+      <div class="c"><h2>RAHMAN FURNITURE</h2><div>Madaninagar Gol Chattar, Nurbag 2nd Goli</div><div>Siddhirganj, Narayanganj - 1430</div><div>Phone: +880 1794-526688</div></div>
+      <div class="sep"></div>
+      <div>Memo: <b>${esc(s.no)}</b></div>
+      <div>${fmtDate(d)} ${fmtTime(d)}</div>
+      <div>Sold by: ${esc(s.by || '')}</div>
+      ${(s.customer || s.phone) ? `<div>Customer: ${esc(s.customer || '')} ${esc(s.phone || '')}</div>` : ''}
+      <div class="sep"></div>
+      <table>${rows}</table>
+      <div class="sep"></div>
+      <table>
+        <tr><td>Subtotal</td><td class="r">${fmt(s.subtotal)}</td></tr>
+        <tr><td>Discount</td><td class="r">${fmt(s.discount)}</td></tr>
+        <tr class="b"><td>TOTAL</td><td class="r">${fmt(s.total)}</td></tr>
+        <tr><td>Paid (${esc(s.method)})</td><td class="r">${fmt(s.paid)}</td></tr>
+        <tr class="b"><td>Due</td><td class="r">${fmt(s.due)}</td></tr>
+      </table>
+      <div class="sep"></div>
+      <div class="c">Thank you for shopping with us</div>
+    </div>`;
+}
+function salesMemo(s){
+  $('#printArea').innerHTML = memoHtml(s);
+  try { window.print(); } catch(e){ toast('Printing is not available in this preview'); }
 }
 let draft = null;   /* a landing page being created, not yet saved to the list */
 function selPage(){ return lpSel==='draft' ? draft : (STATE.pages.find(p=>p.id===lpSel) || null); }
