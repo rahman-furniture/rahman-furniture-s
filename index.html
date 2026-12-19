@@ -556,6 +556,7 @@ input.sw:checked{background:#A87C3D}
 input.sw:checked::after{transform:translateX(20px)}
 input.sw:focus-visible{outline:2px solid #A87C3D;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){input.sw,input.sw::after{transition:none}}
+@media (max-width:760px){ #mergeBtn{ display:none !important; } }
 </style>
 </head>
 <body>
@@ -587,6 +588,7 @@ input.sw:focus-visible{outline:2px solid #A87C3D;outline-offset:2px}
       <div class="bellwrap"><button class="btn icon bell" id="bellBtn" aria-label="Notifications" title="Notifications"><svg class="i" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8zM10 21h4"/></svg></button><span class="badge" id="badge">0</span></div>
       <span id="bkStatus" class="crumb" style="white-space:nowrap">Auto backup …</span>
       <button class="btn" id="backupBtn" title="Optional: download an extra copy of all data to this computer">Download copy</button>
+      <button class="btn" id="mergeBtn" title="Add the products and records from a downloaded copy to the cloud (nothing is deleted)">Merge copy</button><input type="file" id="mergeFile" accept=".json,application/json" style="display:none">
       <div style="position:relative">
         <button class="btn" id="avBtn" style="display:flex;align-items:center;gap:8px;padding:6px 10px"><span id="avTxt" style="width:30px;height:30px;border-radius:50%;background:#A87C3D;color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700">MB</span></button>
         <div id="avMenu" style="display:none;position:absolute;right:0;top:46px;min-width:240px;background:#fff;color:#1C2333;border:1px solid #E5E0D6;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.12);padding:8px;z-index:150">
@@ -1318,7 +1320,7 @@ function hideForbidden(){
   const canNew = MY_PERMS.includes(isStaff() ? 'New invoice' : 'sales');
   document.querySelectorAll('button').forEach(b=>{
     const t = b.textContent.trim();
-    if ((!canNew && (t === '+ New invoice' || t === '+ নতুন ইনভয়েস')) || t === 'Download copy') b.style.display = 'none';
+    if ((!canNew && (t === '+ New invoice' || t === '+ নতুন ইনভয়েস')) || t === 'Download copy' || t === 'Merge copy') b.style.display = 'none';
   });
 }
 function permBoxes(role, chosen){
@@ -1691,11 +1693,11 @@ function invProducts(){
     </div>
     <div class="card" style="margin-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><input id="scanIn" placeholder="Scan a barcode, or type the number, then press Enter" style="flex:1;min-width:240px;font-size:16px;padding:12px 14px;border:1px solid #E5E0D6;border-radius:12px;background:#FBFAF6"><button class="btn" id="btnManual">Manual stock in / out</button><span class="hint">Scan a barcode to sell or receive</span></div>
     <div class="card"><table class="tbl">
-      <thead><tr><th></th><th>Product</th><th>SKU</th><th>Category</th><th class="r">Stock</th><th class="r">Reorder</th><th class="r">Cost</th><th class="r">Price</th><th>Status</th></tr></thead>
-      <tbody>${brandProducts().length ? brandProducts().map(p=>{ const st=stockStatus(p); return `<tr>
-        <td><input type="checkbox" data-sel="${p.id}"></td><td>${esc(p.name)}</td><td>${esc(p.sku)}<div class="hint">Barcode ${esc(p.barcode||'')}</div></td><td>${esc(p.cat||'')}</td>
+      <thead><tr><th></th><th class="r">No.</th><th>Product</th><th>SKU</th><th>Category</th><th class="r">Stock</th><th class="r">Reorder</th><th class="r">Cost</th><th class="r">Price</th><th>Status</th></tr></thead>
+      <tbody>${brandProducts().length ? brandProducts().map((p, n)=>{ const st=stockStatus(p); return `<tr>
+        <td><input type="checkbox" data-sel="${p.id}"></td><td class="r num">${n + 1}</td><td>${esc(p.name)}</td><td>${esc(p.sku)}<div class="hint">Barcode ${esc(p.barcode||'')}</div></td><td>${esc(p.cat||'')}</td>
         <td class="r num">${totalOf(p)}</td><td class="r num">${p.reorder||0}</td><td class="r num">${fmt(p.cost||0)}</td><td class="r num">${fmt(p.price||0)}</td>
-        <td><span class="st ${st[1]}">${st[0]}</span></td></tr>`; }).join('') : '<tr><td colspan="9" class="empty" style="padding:22px">No products yet.</td></tr>'}</tbody></table></div>`;
+        <td><span class="st ${st[1]}">${st[0]}</span></td></tr>`; }).join('') : '<tr><td colspan="10" class="empty" style="padding:22px">No products yet.</td></tr>'}</tbody></table></div>`;
   $('#btnNewP').onclick = ()=>{ const f=$('#pForm'); f.style.display = f.style.display==='none' ? '' : 'none'; };
   $('#pSave').onclick = ()=>{
     const name = $('#pName').value.trim(); if (!name){ toast('Product name is required'); return; }
@@ -1923,13 +1925,25 @@ function delRuns(){
     if (uinv) syncTrack(uinv);
     delRuns(); toast('Stop ' + (i+1) + ' unlocked for the driver');
   });
-  $('#delBody').querySelectorAll('[data-link]').forEach(b=>b.onclick=()=>{
+  $('#delBody').querySelectorAll('[data-link]').forEach(b=>b.onclick=async ()=>{
     const r = STATE.runs.find(x=>String(x.id)===b.dataset.link);
-    r.link = 'rfurn.bd/driver/' + r.no.toLowerCase() + '-' + String(r.id).slice(-5);
-    delRuns(); toast('Private driver link created');
+    const d = r && STATE.drivers.find(x=>x.id===r.driverId);
+    if (!d){ toast('Choose a driver for this run first (Delivery → Drivers)'); return; }
+    r.link = driverUrl(d); saveState(); syncRunsSoon(); delRuns();
+    toast((await copyText(r.link)) ? 'Driver link created and copied' : 'Driver link created');
+  });
+  $('#delBody').querySelectorAll('[data-clink]').forEach(b=>b.onclick=async ()=>{
+    const r = STATE.runs.find(x=>String(x.id)===b.dataset.clink); if (!r) return;
+    const d = STATE.drivers.find(x=>x.id===r.driverId); if (d) syncRunsSoon();
+    toast((await copyText(r.link)) ? 'Link copied' : 'Link ready');
+  });
+  $('#delBody').querySelectorAll('[data-wlink]').forEach(b=>b.onclick=()=>{
+    const r = STATE.runs.find(x=>String(x.id)===b.dataset.wlink); if (!r) return;
+    const d = STATE.drivers.find(x=>x.id===r.driverId), ph = d ? phoneKey(d.phone || '') : '';
+    window.open('https://wa.me/' + (ph ? '88' + ph : '') + '?text=' + encodeURIComponent('Your delivery run ' + r.no + ': ' + r.link), '_blank');
   });
   $('#delBody').querySelectorAll('[data-expire]').forEach(b=>b.onclick=()=>{
-    const r = STATE.runs.find(x=>String(x.id)===b.dataset.expire); r.link = null; delRuns(); toast('Link expired');
+    const r = STATE.runs.find(x=>String(x.id)===b.dataset.expire); r.link = null; delRuns(); toast('Link removed from this run');
   });
   $('#delBody').querySelectorAll('[data-arrive]').forEach(b=>b.onclick=()=>{
     const r = STATE.runs.find(x=>String(x.id)===b.dataset.run); r.stops[+b.dataset.arrive].status = 'arrived'; delRuns();
@@ -1953,7 +1967,7 @@ function runCard(r){
   const done = r.stops.filter(s=>s.status==='delivered').length;
   return `<div class="card" style="margin-bottom:14px">
     <div class="hd"><div><h3 style="font-family:'Playfair Display',serif;font-size:20px;text-transform:none;color:var(--text)">${esc(r.no)} · ${esc(r.driver)}</h3><div class="hint">${esc(r.vehicle)} · ${done}/${r.stops.length} delivered · ${r.settled ? 'Settled' : 'Open'}</div></div>
-      <div class="linkbox" style="max-width:360px">${r.link ? `<span>${esc(r.link)}</span><button class="btn" data-expire="${r.id}">Expire</button>` : `<span class="hint" style="flex:1">No driver link</span><button class="btn" data-link="${r.id}">Create driver link</button>`}</div></div>
+      <div class="linkbox" style="max-width:420px;flex-wrap:wrap">${/^https?:/.test(r.link || '') ? `<span style="flex:1;min-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(r.link)}">${esc(r.link.replace(/^https?:\/\//, ''))}</span><button class="btn primary" data-clink="${r.id}">Copy</button><button class="btn" data-wlink="${r.id}">WhatsApp</button><button class="btn" data-expire="${r.id}">Remove</button>` : `<span class="hint" style="flex:1">No driver link</span><button class="btn primary" data-link="${r.id}">Create driver link</button>`}</div></div>
     <table class="tbl" style="margin-top:10px"><thead><tr><th>#</th><th>Invoice</th><th>Customer</th><th class="r">Due</th><th>Stop status</th><th></th></tr></thead>
       <tbody>${r.stops.map((s,i)=>{ const inv = invOf(s.invNo)||{}; const prevDone = i===0 || r.stops[i-1].status==='delivered';
         let act = '';
@@ -2023,7 +2037,7 @@ function delDrivers(){
       <div style="margin-top:12px"><button class="btn primary" id="dnSave">Save driver</button></div></div>
     <div class="card"><table class="tbl"><thead><tr><th>Name</th><th>Phone</th><th>Runs</th><th>Driver link</th></tr></thead>
       <tbody>${STATE.drivers.length ? STATE.drivers.map(d=>`<tr><td>${esc(d.name)}</td><td>${esc(d.phone||'')}</td><td class="num">${STATE.runs.filter(r=>r.driverId===d.id).length}</td><td><button class="btn" data-dlink="${d.id}" style="padding:5px 9px">Copy link</button></td></tr>`).join('') : '<tr><td colspan="3" class="empty" style="padding:22px">No drivers yet.</td></tr>'}</tbody></table></div>`;
-  $('#delBody').querySelectorAll('[data-dlink]').forEach(b=> b.onclick = ()=>{ const d = STATE.drivers.find(x=>String(x.id)===b.dataset.dlink); if (!d) return; const url = new URL('driver.html', location.href).href.split('#')[0] + '?t=' + ensureDriverToken(d); try { navigator.clipboard.writeText(url); } catch(e){} prompt('Driver link (send this privately):', url); saveState(); });
+  $('#delBody').querySelectorAll('[data-dlink]').forEach(b=> b.onclick = ()=>{ const d = STATE.drivers.find(x=>String(x.id)===b.dataset.dlink); if (!d) return; const url = driverUrl(d); saveState(); syncRunsSoon(); copyText(url).then(ok => toast(ok ? 'Driver link copied' : 'Driver link ready')); });
   $('#dNew').onclick = ()=>{ const f=$('#dForm'); f.style.display = f.style.display==='none' ? '' : 'none'; };
   $('#dnSave').onclick = ()=>{ const name=$('#dnName').value.trim(); if(!name){toast('Name is required');return;} STATE.drivers.push({ id:Date.now(), name, phone:$('#dnPhone').value.trim() }); delDrivers(); toast('Driver saved'); };
 }
@@ -2451,24 +2465,25 @@ const FB_CONFIG = {
   measurementId: "G-R1Z5FJQ5CS"
 };
 let FB = null, cloudReady = false, cloudTimer = null, booted = false;
-async function cloudLoad(){
-  const snap = await FB.db.collection('appdata').doc('main').get();
-  applyCloudSnap(snap);
-  cloudReady = true;
-  syncStaffMoney();
-}
 let lastCloudJson = '', applyingRemote = false, cloudPending = false, cloudSaving = false;
-function applyCloudSnap(snap){
-  if (!snap || !snap.exists) return;
-  if (cloudPending || cloudSaving) return;
-  const json = snap.data().json || '';
-  if (json === lastCloudJson) return;
-  lastCloudJson = json;
+let cloudStamp = '', cloudParts = 1;
+const CLOUD_CHUNK = 250000;   /* characters per document: Bangla letters take 3 bytes, so each document stays under Firestore's 1 MiB */
+const cloudRevive = (k,v)=> (k === 'date' || k === 'at') && typeof v === 'string' ? new Date(v) : v;
+const cloudStrip = (k,v)=> (k === 'src' || k === 'photos') ? undefined : v;
+/* the data is kept in as many documents as it needs: appdata/main, appdata/main_2, ... */
+async function cloudJsonOf(data){
+  const n = data.parts || 1;
+  if (n <= 1) return data.json || '';
+  const docs = await Promise.all(Array.from({ length:n - 1 }, (_, k) => FB.db.collection('appdata').doc('main_' + (k + 2)).get()));
+  if (docs.some(x => !x.exists)) return null;   // still being written, the next update will bring it
+  return (data.json || '') + docs.map(x => x.data().json || '').join('');
+}
+function applyCloudJson(json){
   const keep = {};
   STATE.invoices.forEach(i=>{ if (i.photos) keep['i' + i.no] = i.photos; });
   STATE.products.forEach(p=>{ if (p.photos) keep['p' + p.id] = p.photos; });
   STATE.pages.forEach(g=>{ if (g.photos) keep['g' + g.id] = g.photos; });
-  const d = JSON.parse(json, (k,v)=> (k === 'date' || k === 'at') && typeof v === 'string' ? new Date(v) : v);
+  const d = JSON.parse(json, cloudRevive);
   if (d.invoices && d.invoices.length) LEGACY_INVOICES = d.invoices;
   STATE.salaryMonths = d.salaryMonths || {};
   STATE.settlements = d.settlements || [];
@@ -2485,26 +2500,85 @@ function applyCloudSnap(snap){
     try { buildMenu(); showView(); renderBadge(); } finally { applyingRemote = false; }
   }
 }
+async function applyCloudSnap(snap){
+  if (!snap || !snap.exists) return;
+  if (cloudPending || cloudSaving) return;
+  const data = snap.data(), stamp = data.updated || '';
+  if (stamp && stamp === cloudStamp && lastCloudJson) return;       // our own save, or already applied
+  const json = await cloudJsonOf(data);
+  if (json == null || cloudPending || cloudSaving) return;
+  cloudStamp = stamp; cloudParts = data.parts || 1;
+  if (json === lastCloudJson) return;
+  lastCloudJson = json;
+  applyCloudJson(json);
+}
+async function cloudLoad(){
+  const snap = await FB.db.collection('appdata').doc('main').get();
+  await applyCloudSnap(snap);
+  cloudReady = true;
+  syncStaffMoney();
+}
 function cloudSaveSoon(){
   if (!cloudReady || !FB || applyingRemote) return;
   cloudPending = true;
   clearTimeout(cloudTimer);
   cloudTimer = setTimeout(cloudSaveNow, 800);
 }
+function cloudLocalObj(){
+  return { ledgers:STATE.ledgers, expenseSheets:STATE.expenseSheets, settlements:STATE.settlements, salaryMonths:STATE.salaryMonths, pages:STATE.pages, leads:STATE.leads, notifications:STATE.notifications,
+    accounts:STATE.accounts, payouts:STATE.payouts, products:STATE.products, moves:STATE.moves, suppliers:STATE.suppliers,
+    pos:STATE.pos, drivers:STATE.drivers, vehicles:STATE.vehicles, runs:STATE.runs, sales:STATE.sales, labelSizes:STATE.labelSizes, brands:STATE.brands };
+}
+/* two devices saved at once: keep everything from both (a list item with the same id keeps this device's version) */
+function cloudMerge(remote, local){
+  const idOf = x => x && typeof x === 'object' ? String(x.id != null ? x.id : x.no != null ? x.no : JSON.stringify(x)) : String(x);
+  const mix = (r, l) => {
+    if (Array.isArray(r) && Array.isArray(l)){ const m = new Map(); r.forEach(x => m.set(idOf(x), x)); l.forEach(x => m.set(idOf(x), x)); return [...m.values()]; }
+    if (r && l && typeof r === 'object' && typeof l === 'object' && !Array.isArray(r) && !Array.isArray(l) && !(r instanceof Date) && !(l instanceof Date)){
+      const o = Object.assign({}, r); Object.keys(l).forEach(k => { o[k] = k in r ? mix(r[k], l[k]) : l[k]; }); return o; }
+    return l !== undefined ? l : r;
+  };
+  return mix(remote, local);
+}
+async function cloudWrite(json){
+  const col = FB.db.collection('appdata'), main = col.doc('main'), stamp = new Date().toISOString(), parts = [];
+  for (let i = 0; i < json.length; i += CLOUD_CHUNK) parts.push(json.slice(i, i + CLOUD_CHUNK));
+  if (!parts.length) parts.push('');
+  return FB.db.runTransaction(async tx => {
+    const cur = await tx.get(main);
+    if (cur.exists && cloudStamp && (cur.data().updated || '') !== cloudStamp) return { ok:false, data:cur.data() };   // another device saved after we loaded
+    tx.set(main, { json:parts[0], parts:parts.length, updated:stamp });
+    parts.slice(1).forEach((p, k) => tx.set(col.doc('main_' + (k + 2)), { json:p, n:k + 2, updated:stamp }));
+    for (let k = parts.length + 1; k <= cloudParts; k++) tx.delete(col.doc('main_' + k));
+    return { ok:true, stamp, parts:parts.length };
+  });
+}
+let cloudWarned = false;
 async function cloudSaveNow(){
   cloudPending = false;
-  const json = JSON.stringify({ ledgers:STATE.ledgers, expenseSheets:STATE.expenseSheets, settlements:STATE.settlements, salaryMonths:STATE.salaryMonths, pages:STATE.pages, leads:STATE.leads, notifications:STATE.notifications,
-      accounts:STATE.accounts, payouts:STATE.payouts, products:STATE.products, moves:STATE.moves, suppliers:STATE.suppliers,
-      pos:STATE.pos, drivers:STATE.drivers, vehicles:STATE.vehicles, runs:STATE.runs, sales:STATE.sales, labelSizes:STATE.labelSizes, brands:STATE.brands },
-    (k,v)=> (k === 'src' || k === 'photos') ? undefined : v);
+  let json = JSON.stringify(cloudLocalObj(), cloudStrip);
   if (json === lastCloudJson) return;
-  if (json.length > 950000){ toast('Cloud copy is too large. Photos stay on this device.'); return; }
+  if (json.length > 2800000){ cloudBanner('The shop data is too large to save in the cloud (' + Math.round(json.length / 1024) + ' KB). Tell Masum.'); return; }
   cloudSaving = true;
   try {
-    await FB.db.collection('appdata').doc('main').set({ json, updated:new Date().toISOString() });
-    lastCloudJson = json;
-    mirrorBackup();
-  } catch(e){ toast('Cloud save failed: ' + (e.code || e.message)); }
+    for (let attempt = 0; attempt < 3; attempt++){
+      const res = await cloudWrite(json);
+      if (res.ok){
+        lastCloudJson = json; cloudStamp = res.stamp; cloudParts = res.parts; mirrorBackup();
+        const b = $('#cloudBanner'); if (b && cloudWarned){ b.remove(); cloudWarned = false; }
+        return;
+      }
+      const remoteJson = await cloudJsonOf(res.data);
+      if (remoteJson == null) throw new Error('the other device is still saving');
+      json = JSON.stringify(cloudMerge(JSON.parse(remoteJson, cloudRevive), JSON.parse(json, cloudRevive)), cloudStrip);
+      cloudStamp = res.data.updated || ''; cloudParts = res.data.parts || 1;
+      applyCloudJson(json);
+      toast('Changes from another device were joined with yours');
+    }
+    throw new Error('too many changes at once, try again');
+  } catch(e){
+    cloudWarned = true; cloudBanner('Not saved to the cloud: ' + (e.code || e.message) + '. Other computers will not see your latest changes.');
+  }
   finally { cloudSaving = false; }
 }
 const sentMoney = {};
@@ -2595,7 +2669,7 @@ function initFirebase(){
       if (!cloudReady){
         try { await cloudLoad(); }
         catch(e){ cloudBanner('Cloud data could not be read: ' + (e.code || e.message)); }
-        if (cloudReady) FB.db.collection('appdata').doc('main').onSnapshot(snap=>{ if (!snap.metadata.hasPendingWrites) applyCloudSnap(snap); },
+        if (cloudReady) FB.db.collection('appdata').doc('main').onSnapshot(snap=>{ if (!snap.metadata.hasPendingWrites) applyCloudSnap(snap).catch(()=>{}); },
           err=> cloudBanner('Live update stopped: ' + (err.code || err.message)));
       }
     } else {
@@ -3701,6 +3775,16 @@ async function hashOtpInto(st){ st.otpSalt = randomHex(16); st.otpHash = await p
 let runsSyncTimer = null, lastRunJson = {}, runsListenerOn = false;
 function syncRunsSoon(){ if (!signedInUser() || !isTopRole()) return; clearTimeout(runsSyncTimer); runsSyncTimer = setTimeout(syncRunsNow, 600); }
 function ensureDriverToken(d){ if (!d.token) d.token = newToken(); return d.token; }
+function driverUrl(d){ return new URL('driver.html', location.href).href.split('#')[0].split('?')[0] + '?t=' + ensureDriverToken(d); }
+async function copyText(text){
+  try { await navigator.clipboard.writeText(text); return true; } catch(e){ /* older browsers and app views */ }
+  try {
+    const t = document.createElement('textarea'); t.value = text; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;left:-9999px;top:0';
+    document.body.appendChild(t); t.select(); t.setSelectionRange(0, text.length);
+    const ok = document.execCommand('copy'); t.remove(); if (ok) return true;
+  } catch(e){}
+  prompt('Copy this link:', text); return false;
+}
 function runDoc(r){
   const drv = STATE.drivers.find(d=>d.id===r.driverId) || {};
   return { id:String(r.id), no:r.no, date:fmtDate(r.date), driverToken: drv.id ? ensureDriverToken(drv) : '', driverName:r.driver || '', driverPhone: phoneKey(drv.phone || ''), vehicle:r.vehicle || '',
@@ -4921,7 +5005,7 @@ function mountHelp(){
       <div id="helpMsgs" style="flex:1;overflow:auto;padding:12px;font-size:14px;display:flex;flex-direction:column;gap:8px">
         </div>
       <div style="display:flex;gap:6px;padding:10px;border-top:1px solid #E5E0D6">
-        <input id="helpIn" placeholder="এখানে লিখুন..." style="flex:1;padding:10px;border:1px solid #E5E0D6;border-radius:12px;font:inherit">
+        <input id="helpIn" placeholder="এখানে লিখুন..." style="flex:1;min-width:0;padding:10px;border:1px solid #E5E0D6;border-radius:12px;font:inherit;font-size:16px" enterkeyhint="send" autocomplete="off">
         <button id="helpSend" class="btn primary" style="padding:10px 14px">Send</button></div></div>`);
   const panel = $('#helpPanel');
   const greet = ()=>{
@@ -4956,7 +5040,14 @@ function mountHelp(){
     }
   };
   $('#helpSend').onclick = send;
-  $('#helpIn').onkeydown = e=>{ if (e.key === 'Enter'){ e.preventDefault(); send(); } };
+  $('#helpIn').onkeydown = e=>{ if (e.key === 'Enter' || e.keyCode === 13){ e.preventDefault(); send(); } };
+  // on a phone the panel fills the width and stays above the keyboard
+  const fit = () => {
+    const small = innerWidth < 600, vv = window.visualViewport;
+    Object.assign(panel.style, small ? { left:'8px', right:'8px', width:'auto', maxWidth:'none', bottom:'8px', height:Math.min(520, (vv ? vv.height : innerHeight) - 16) + 'px', maxHeight:'none' } : { left:'', right:'18px', width:'360px', maxWidth:'calc(100vw - 36px)', bottom:'134px', height:'460px', maxHeight:'70vh' });
+  };
+  fit(); addEventListener('resize', fit); if (window.visualViewport) visualViewport.addEventListener('resize', fit);
+  $('#helpBtn').addEventListener('click', fit);
 }
 /* ---------- Driver panel: a driver signs in and sees only their own runs ---------- */
 const DRV_LABEL = { locked:'Locked', unlocked:'Ready', arrived:'Arrived', collect_req:'Sent to office', pending_otp:'Waiting OTP', delivered:'Delivered', problem:'Problem' };
@@ -6149,6 +6240,18 @@ renderBadge();
 function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),1800); }
 document.querySelectorAll('[data-toast]').forEach(b=>b.onclick=()=>toast(b.dataset.toast));
 $('#backupBtn').onclick = backupDownload;
+$('#mergeBtn').style.display = isTop() ? '' : 'none';
+$('#mergeBtn').onclick = () => $('#mergeFile').click();
+$('#mergeFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const bk = JSON.parse(await f.text(), cloudRevive); delete bk.invoices; delete bk.savedAt;
+    const before = { products:STATE.products.length, moves:STATE.moves.length };
+    const merged = cloudMerge(bk, JSON.parse(JSON.stringify(cloudLocalObj(), cloudStrip), cloudRevive));
+    applyCloudJson(JSON.stringify(merged, cloudStrip)); saveState();
+    toast('Merged: ' + (STATE.products.length - before.products) + ' new products and ' + (STATE.moves.length - before.moves) + ' stock records added');
+  } catch(err){ toast('This file could not be read: ' + (err.message || err)); }
+};
 $('#avBtn').onclick = e=>{ e.stopPropagation(); const m = $('#avMenu'); m.style.display = m.style.display === 'none' ? 'block' : 'none'; };
 document.addEventListener('click', ()=>{ const m = $('#avMenu'); if (m) m.style.display = 'none'; });
 document.querySelectorAll('#avMenu [data-me]').forEach(b=> b.onclick = e=>{
