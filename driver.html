@@ -100,7 +100,12 @@ async function start(){
     (link.runIds || []).forEach(id => listenRun(id));
     if (!(link.runIds || []).length) render();
   } catch(e){
-    message('Could not open the link', (e.code || e.message) + ' · Check the internet connection and open the link again.');
+    const code = e.code || e.message || '';
+    let hint = 'Check the internet connection and open the link again.';
+    if (/operation-not-allowed/.test(code)) hint = 'The office must turn on "Anonymous" sign-in in Firebase (Authentication → Sign-in method). Then open the link again.';
+    if (/permission-denied/.test(code)) hint = 'The Firestore rules for driver links are not published yet. The office must publish the latest rules.';
+    if (/unavailable|network/.test(code)) hint = 'No internet connection. Connect and open the link again.';
+    message('Could not open the link', code + ' · ' + hint);
   }
 }
 function listenRun(id){
