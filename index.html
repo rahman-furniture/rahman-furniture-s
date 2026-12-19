@@ -1791,14 +1791,14 @@ function printLabels(list, copies){
     const code = String(p.barcode || p.sku);
     const bars = barcodeSvgHtml(code, barH);
     const off = p.oldPrice > p.price ? Math.round((1 - p.price / p.oldPrice) * 100) : 0;
-    const det = [p.cat, p.size ? 'Size ' + p.size : '', p.colour ? 'Color: ' + p.colour : ''].filter(Boolean);
+    const det = [p.cat, p.size ? 'Size: ' + p.size : '', p.colour ? 'Colour: ' + p.colour : ''].filter(Boolean);
     const cell = `<div class="lb">
         <div class="lbrand">${esc(brandOf(p))}</div>
         <div class="lbc">${bars}</div>
         <div class="lnum">${esc(code)}</div>
         <div class="lrow">
           <div class="ldet">${det.map(x => `<div>${esc(x)}</div>`).join('')}</div>
-          <div class="lprice">${off ? `<div class="lold"><s>${fmt(p.oldPrice)}</s></div>` : ''}${fmt(p.price || 0)}</div>
+          <div class="lprice" style="font-size:${mm(Math.min(priceMM, (W * 0.44) / (fmt(p.price || 0).length * 0.62)))}">${off ? `<div class="lold"><s>${fmt(p.oldPrice)}</s></div>` : ''}${fmt(p.price || 0)}</div>
         </div></div>`;
     for (let k = 0; k < copies; k++) cells.push(cell);
   });
