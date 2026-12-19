@@ -1712,7 +1712,7 @@ function invProducts(){
   let added = false;
   STATE.products.forEach(p => { if (!p.barcode || String(p.barcode).length < 11){ p.barcode = newBarcode(); added = true; } });
   if (added) saveState();
-  $('#invActions').innerHTML = `<label class="field" style="flex-direction:row;align-items:center;gap:6px">Label size <select id="lblSize">${Object.keys(allLabelSizes()).map(k=>`<option value="${k}"${k===LBL_SIZE?' selected':''}>${k} mm</option>`).join('')}</select></label><button class="btn" id="btnAddSize">+ Label size</button>${STATE.labelSizes && STATE.labelSizes[LBL_SIZE] ? '<button class="btn ghost" id="btnDelSize">Delete this size</button>' : ''}<label class="field" style="flex-direction:row;align-items:center;gap:6px">Copies <input id="lblCopies" type="number" min="1" value="1" style="width:70px"></label>
+  $('#invActions').innerHTML = `<label class="field" style="flex-direction:row;align-items:center;gap:6px">Label size <select id="lblSize">${Object.keys(allLabelSizes()).map(k=>`<option value="${k}"${k===LBL_SIZE?' selected':''}>${k}</option>`).join('')}</select></label><label class="field" style="flex-direction:row;align-items:center;gap:6px">Paper <select id="lblPaper"><option${LBL_PAPER==='Label roll'?' selected':''}>Label roll</option><option${LBL_PAPER==='A4 sheet'?' selected':''}>A4 sheet</option></select></label><button class="btn" id="btnAddSize">+ Label size</button>${STATE.labelSizes && STATE.labelSizes[LBL_SIZE] ? '<button class="btn ghost" id="btnDelSize">Delete this size</button>' : ''}<label class="field" style="flex-direction:row;align-items:center;gap:6px">Copies <input id="lblCopies" type="number" min="1" value="1" style="width:70px"></label>
     <button class="btn primary" id="btnAllPdf">All products PDF</button><button class="btn" id="btnBackup">Backup products</button><button class="btn" id="btnLabels">Print labels</button><button class="btn primary" id="btnNewP">+ New product</button>`;
   const sup = STATE.suppliers.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('');
   $('#invBody').innerHTML = `
@@ -1759,6 +1759,7 @@ function invProducts(){
     renderInv('Products'); toast('Product saved');
   };
   $('#lblSize').onchange = e=>{ LBL_SIZE = e.target.value; };
+  $('#lblPaper').onchange = e=>{ LBL_PAPER = e.target.value; };
   $('#btnAddSize').onclick = addLabelSize;
   const ds = $('#btnDelSize'); if (ds) ds.onclick = ()=>{ delete STATE.labelSizes[LBL_SIZE]; LBL_SIZE = '3 x 8 sheet 63.5 x 38.1 mm'; saveState(); renderInv('Products'); toast('Size removed'); };
   $('#btnManual').onclick = manualMove;
@@ -1777,11 +1778,14 @@ function invProducts(){
 
 function printLabels(list, copies){
   const sz = allLabelSizes()[LBL_SIZE] || LBL_PRESETS['3 x 8 sheet 63.5 x 38.1 mm'];
-  const H = sz.h, W = sz.w;
+  const W = sz.w, H = sz.h, roll = LBL_PAPER === 'Label roll';
+  const mm = x => (x).toFixed(2) + 'mm';
+  const brandMM = Math.min(4.2, H * 0.14), numMM = Math.min(4, H * 0.13), detMM = Math.max(1.9, H * 0.085), priceMM = Math.min(7, H * 0.2);
+  const barH = Math.max(5, H * 0.27), pad = Math.max(0.8, Math.min(W, H) * 0.045);
   const cells = [];
   list.forEach(p => {
     const code = String(p.barcode || p.sku);
-    const bars = barcodeSvgHtml(code, sz.bh);
+    const bars = barcodeSvgHtml(code, barH);
     const off = p.oldPrice > p.price ? Math.round((1 - p.price / p.oldPrice) * 100) : 0;
     const det = [p.cat, p.size ? 'Size ' + p.size : '', p.colour ? 'Color: ' + p.colour : ''].filter(Boolean);
     const cell = `<div class="lb">
@@ -1795,18 +1799,18 @@ function printLabels(list, copies){
     for (let k = 0; k < copies; k++) cells.push(cell);
   });
   $('#printArea').innerHTML = `<style>
-      @page{size:A4;margin:6mm}
-      .lg{display:grid;grid-template-columns:repeat(${sz.cols},${W}mm);grid-auto-rows:${H}mm;justify-content:start;font-family:Arial,sans-serif}
-      .lb{width:${W}mm;height:${H}mm;box-sizing:border-box;padding:${(H*0.05).toFixed(2)}mm ${(W*0.05).toFixed(2)}mm;border:0.25mm solid #1C2333;border-radius:${(H*0.06).toFixed(2)}mm;
-          display:flex;flex-direction:column;justify-content:space-between;color:#0E2A33;overflow:hidden;background:#fff}
-      .lbrand{font-weight:800;text-align:center;font-size:${(H*0.13).toFixed(2)}mm;line-height:1.1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-      .lbc{text-align:center;margin-top:${(H*0.02).toFixed(2)}mm}
-      .lbc svg{width:${(W*0.86).toFixed(2)}mm;height:${(H*0.30).toFixed(2)}mm;display:block;margin:0 auto}
-      .lnum{text-align:center;font-weight:800;letter-spacing:${(W*0.004).toFixed(2)}mm;font-size:${(H*0.14).toFixed(2)}mm;line-height:1}
-      .lrow{display:flex;justify-content:space-between;align-items:flex-end;gap:${(W*0.02).toFixed(2)}mm}
-      .ldet{font-size:${(H*0.085).toFixed(2)}mm;line-height:1.25}
-      .lprice{font-weight:900;font-size:${(H*0.21).toFixed(2)}mm;line-height:1;text-align:right}
-      .lold{font-size:${(H*0.085).toFixed(2)}mm;font-weight:400;color:#6B7280}
+      ${roll ? `@page{size:${mm(W)} ${mm(H)};margin:0}` : '@page{size:A4;margin:6mm}'}
+      .lg{display:grid;grid-template-columns:repeat(${roll ? 1 : sz.cols},${mm(W)});grid-auto-rows:${mm(H)};justify-content:start;font-family:Arial,sans-serif}
+      .lb{width:${mm(W)};height:${mm(H)};box-sizing:border-box;padding:${mm(pad)};border:0.2mm solid #1C2333;border-radius:${mm(Math.min(2, H*0.07))};
+          display:flex;flex-direction:column;justify-content:space-between;color:#0E2A33;overflow:hidden;background:#fff;${roll ? 'break-after:page;page-break-after:always;' : ''}}
+      .lbrand{font-weight:800;text-align:center;font-size:${mm(brandMM)};line-height:1.05;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .lbc{text-align:center}
+      .lbc svg{width:${mm(W * 0.84)};height:${mm(barH)};display:block;margin:0 auto}
+      .lnum{text-align:center;font-weight:800;letter-spacing:${mm(W * 0.004)};font-size:${mm(numMM)};line-height:1}
+      .lrow{display:flex;justify-content:space-between;align-items:flex-end;gap:${mm(W * 0.02)}}
+      .ldet{font-size:${mm(detMM)};line-height:1.2}
+      .lprice{font-weight:900;font-size:${mm(priceMM)};line-height:1;text-align:right;white-space:nowrap}
+      .lold{font-size:${mm(detMM)};font-weight:400;color:#6B7280}
     </style><div class="lg">${cells.join('')}</div>`;
   try { window.print(); } catch(e){ toast('Printing is not available in this preview'); }
 }
@@ -2494,7 +2498,7 @@ function waitImages(el){
   return Promise.all([...el.querySelectorAll('img')].map(img=>img.complete ? Promise.resolve() : new Promise(r=>{ img.onload = r; img.onerror = r; })));
 }
 function printInvoice(inv){
-  $('#printArea').innerHTML = invoiceHTML(inv);
+  $('#printArea').innerHTML = '<style>@page{size:A4;margin:8mm}</style>' + invoiceHTML(inv);
   waitImages($('#printArea')).then(()=>{ try { window.print(); } catch(e){ toast('Printing is not available in this preview'); } });
 }
 async function downloadInvoicePdf(inv){
@@ -5267,6 +5271,8 @@ const LBL_SIZES_UNUSED = {
   '100x50':    { w:100,  h:50,   cols:2, bh:20 }
 };
 let LBL_SIZE = '3 x 8 sheet 63.5 x 38.1 mm';
+let LBL_PAPER = 'Label roll';
+let MEMO_PAPER = 'A4';
 function newBarcode(){
   const used = new Set(STATE.products.map(p => String(p.barcode || '')));
   let code;
@@ -5361,7 +5367,7 @@ function openQuickSell(){
       <div><div class="sub">Quick sell</div><h1 style="font-family:'Playfair Display',serif;font-size:28px;margin:2px 0 0">New sale</h1></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><select id="qsBrand">${BRANDS.map(b => `<option${b === QS.brand ? ' selected' : ''}>${b}</option>`).join('')}</select>
         <select id="qsBranch">${LOCS.map(l => `<option${l === QS.branch ? ' selected' : ''}>${l}</option>`).join('')}</select>
-        <button class="btn" id="qsBrandInfo">Brand details</button><button class="btn" id="qsLogo">Brand logo</button><button class="btn" id="qsClose">Close</button></div></div>
+        <select id="qsPaper"><option${MEMO_PAPER==='A4'?' selected':''}>A4</option><option${MEMO_PAPER==='80mm roll'?' selected':''}>80mm roll</option></select><button class="btn" id="qsBrandInfo">Brand details</button><button class="btn" id="qsLogo">Brand logo</button><button class="btn" id="qsClose">Close</button></div></div>
     <div class="card" style="margin-top:14px"><input id="qsScan" placeholder="Scan a barcode, or type a product name or number, then press Enter" style="width:100%;font-size:18px;padding:14px 16px;border:1px solid #E5E0D6;border-radius:14px;background:#FBFAF6"></div>
     <div class="card" style="margin-top:14px;overflow-x:auto"><table class="tbl" style="min-width:620px"><thead><tr><th>Product</th><th class="r">Qty</th><th class="r">Rate ৳</th><th class="r">Discount ৳</th><th class="r">Amount</th><th></th></tr></thead><tbody id="qsLines"></tbody></table></div>
     <div class="card" style="margin-top:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
@@ -5380,6 +5386,7 @@ function openQuickSell(){
   document.body.appendChild(ov);
   $('#qsClose').onclick = ()=> ov.remove();
   $('#qsBrandInfo').onclick = ()=> brandDetails(QS.brand);
+  $('#qsPaper').onchange = e=>{ MEMO_PAPER = e.target.value; };
   $('#qsLogo').onclick = ()=> brandLogo(QS.brand);
   $('#qsBrand').onchange = e => { QS.brand = e.target.value; QS.lines = []; qsDraw(); };
   $('#qsBranch').onchange = e => { QS.branch = e.target.value; qsDraw(); };
@@ -5512,8 +5519,8 @@ function memoHtml(s){
   const pays = QS_PAY.filter(([k]) => (s.pay || {})[k] > 0).map(([k,t]) => `<tr><td>${t}:</td><td class="r">${fmt(s.pay[k])}</td></tr>`).join('');
   const bars = barcodeSvgHtml(s.no, 14);
   return `<style>
-      @page{size:80mm auto;margin:2mm}
-      .m{width:74mm;font-family:Arial,sans-serif;font-size:12px;color:#000}
+      @page{size:${MEMO_PAPER === 'A4' ? 'A4' : '80mm auto'};margin:${MEMO_PAPER === 'A4' ? '12mm' : '2mm'}}
+      .m{width:${MEMO_PAPER === 'A4' ? '150mm' : '74mm'};margin:0 auto;font-family:Arial,sans-serif;font-size:${MEMO_PAPER === 'A4' ? '14px' : '12px'};color:#000}
       .c{text-align:center} .r{text-align:right} .big{font-size:18px;font-weight:800;text-align:center}
       .bold{font-weight:700} table{width:100%;border-collapse:collapse} td{padding:1px 0;vertical-align:top}
       .dash{border-top:1px dashed #000;margin:5px 0} .tot td{font-size:16px;font-weight:800;padding:3px 0}
@@ -6258,7 +6265,7 @@ function printReport(){
   if (!lastRows.length){ toast('No invoices to print'); return; }
   const dt = d => d.toLocaleDateString('en-GB',{day:'2-digit',month:'2-digit',year:'numeric'});
   const logo = document.querySelector('.brand img') ? document.querySelector('.brand img').src : '';
-  $('#printArea').innerHTML = `
+  $('#printArea').innerHTML = `<style>@page{size:A4;margin:12mm}</style><div style="width:186mm;margin:0 auto">
     <div class="pr-head">
       <img class="pr-logo" src="${logo}" alt="">
       <div>
@@ -6278,8 +6285,7 @@ function printReport(){
     <table>
       <thead><tr><th>No.</th><th>Invoice</th><th>Customer</th><th>Sales</th><th class="r">Total</th><th class="r">Due</th><th>Status</th></tr></thead>
       <tbody>${lastRows.map((i,k)=>`<tr style="${i.status==='cancelled'?'color:#B04A32':''}"><td>${k+1}</td><td>${esc(i.no)}</td><td>${esc(i.customer)}</td><td>${esc(i.staff)}</td><td class="r">${fmt(i.total)}</td><td class="r">${fmt(i.due)}</td><td>${ST[i.status][0]}</td></tr>`).join('')}</tbody>
-    </table>
-`;
+    </table></div>`;
   try { window.print(); } catch(e){ toast('Printing is not available in this preview'); }
 }
 $('#rPrint').onclick = printReport;
