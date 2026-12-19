@@ -586,7 +586,7 @@ input:hover, select:hover, textarea:hover{ border-color:#D9CFBE !important; }
 @media (prefers-reduced-motion: reduce){ *,*::before,*::after{ animation:none !important; transition:none !important; } }
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -1742,10 +1742,9 @@ function invProducts(){
       <tbody>${brandProducts().length ? brandProducts().map((p, n)=>{ const st=stockStatus(p); return `<tr>
         <td><input type="checkbox" data-sel="${p.id}"></td><td class="r num">${n + 1}</td><td><span data-pedit="${p.id}" style="cursor:pointer;font-weight:700;color:#1C2333;text-decoration:underline;text-decoration-color:#A87C3D;text-underline-offset:3px">${esc(p.name)}</span></td><td>${esc(p.sku)}<div class="hint">Barcode ${esc(p.barcode||'')}</div></td><td>${esc(p.cat||'')}${p.colour ? ' · ' + esc(p.colour) : ''}${p.size ? `<div class="hint">Size ${esc(p.size)}</div>` : ''}</td>
         <td class="r num">${totalOf(p)}</td><td class="r num">${p.reorder||0}</td><td class="r num">${fmt(p.cost||0)}</td><td class="r num">${fmt(p.price||0)}</td>
-        <td><span class="st ${st[1]}">${st[0]}</span></td><td style="white-space:nowrap"><button class="btn" data-pedit="${p.id}" style="padding:5px 10px">Edit</button> <button class="btn ghost" data-ppdf="${p.id}" style="padding:5px 10px">PDF</button></td></tr>`; }).join('') : '<tr><td colspan="10" class="empty" style="padding:22px">No products yet.</td></tr>'}</tbody></table></div>`;
+        <td><span class="st ${st[1]}">${st[0]}</span></td><td style="white-space:nowrap"><button class="btn" data-pedit="${p.id}" style="padding:5px 10px">Edit</button></td></tr>`; }).join('') : '<tr><td colspan="10" class="empty" style="padding:22px">No products yet.</td></tr>'}</tbody></table></div>`;
   $('#btnNewP').onclick = ()=>{ const f=$('#pForm'); f.style.display = f.style.display==='none' ? '' : 'none'; };
   $('#invBody').querySelectorAll('[data-pedit]').forEach(b=> b.onclick = ()=> productEditor(STATE.products.find(x => String(x.id) === b.dataset.pedit)));
-  $('#invBody').querySelectorAll('[data-ppdf]').forEach(b=> b.onclick = ()=> productPdf(STATE.products.find(x => String(x.id) === b.dataset.ppdf)));
   $('#pSave').onclick = ()=>{
     const name = $('#pName').value.trim(); if (!name){ toast('Product name is required'); return; }
     const sku = $('#pSku').value.trim() || nextSku();
@@ -1784,7 +1783,7 @@ function printLabels(list, copies){
     const code = String(p.barcode || p.sku);
     const bars = barcodeSvgHtml(code, sz.bh);
     const off = p.oldPrice > p.price ? Math.round((1 - p.price / p.oldPrice) * 100) : 0;
-    const det = [p.cat, p.size ? 'Size ' + p.size : '', p.colour ? 'Color: ' + p.colour : '', 'SKU ' + (p.sku || '')].filter(Boolean);
+    const det = [p.cat, p.size ? 'Size ' + p.size : '', p.colour ? 'Color: ' + p.colour : ''].filter(Boolean);
     const cell = `<div class="lb">
         <div class="lbrand">${esc(brandOf(p))}</div>
         <div class="lbc">${bars}</div>
