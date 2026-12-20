@@ -2623,29 +2623,12 @@ function slimPhotoSrc(src, max, q){
   });
 }
 async function downloadInvoicePdf(inv){
-  if (typeof html2canvas === 'undefined' || !window.jspdf){ toast('PDF tool is loading. Try again.'); return; }
   await ensureInvoicePhotos(inv);
-  const slim = Object.assign({}, inv, { photos: await Promise.all((inv.photos || []).slice(0, 6).map(async x => Object.assign({}, x, { src: await slimPhotoSrc(x.src, 520, 0.62) }))) });
-  const pa = $('#printArea');
-  pa.innerHTML = invoiceHTML(slim);
-  pa.style.cssText = 'display:block;position:fixed;left:-10000px;top:0;width:794px;background:#fff';
-  try {
-    await waitImages(pa);
-    const canvas = await html2canvas(pa, { scale:1.4, backgroundColor:'#ffffff' });
-    const { jsPDF } = window.jspdf;
-    const pdf = new jsPDF('p', 'mm', 'a4');
-    let w = 190, hgt = w * canvas.height / canvas.width;
-    if (hgt > 277){ hgt = 277; w = hgt * canvas.width / canvas.height; }
-    let img = '';
-    for (const q of [0.85, 0.75, 0.65, 0.55]){
-      img = canvas.toDataURL('image/jpeg', q);
-      if (img.length * 0.75 < 900000) break;
-    }
-    pdf.addImage(img, 'JPEG', (210-w)/2, 10, w, hgt);
-    pdf.save('invoice-' + inv.no + '.pdf');
-    toast('PDF downloaded');
-  } catch(e){ toast('Could not create the PDF'); }
-  finally { pa.style.cssText = ''; pa.innerHTML = ''; }
+  const slim = Object.assign({}, inv, { photos: await Promise.all((inv.photos || []).slice(0, 6).map(async x => Object.assign({}, x, { src: await slimPhotoSrc(x.src, 640, 0.7) }))) });
+  $('#printArea').innerHTML = '<style>@page{size:A4;margin:8mm}</style>' + invoiceHTML(slim);
+  await waitImages($('#printArea'));
+  toast('In the print window, choose "Save as PDF" as the destination');
+  try { window.print(); } catch(e){ toast('Printing is not available in this preview'); }
 }
 
 /* ---------- Firebase: sign-in and cloud copy of the data (owner, first step) ---------- */
