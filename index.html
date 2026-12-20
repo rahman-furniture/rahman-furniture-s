@@ -1904,13 +1904,14 @@ function printLabels(list, copies){
       .lg{display:grid;grid-template-columns:repeat(${roll ? 1 : sz.cols},${mm(W)});grid-auto-rows:${mm(H)};justify-content:start;font-family:Arial,sans-serif}
       .lb{width:${mm(W)};height:${mm(H)};box-sizing:border-box;padding:${mm(pad)};border:0;overflow:hidden;background:#fff;color:#000;
           display:flex;flex-direction:column;justify-content:space-between;${roll ? 'break-after:page;page-break-after:always;' : ''}}
-      .lbrand{font-weight:800;text-align:center;font-size:${mm(brandMM)};line-height:1.15;white-space:nowrap;overflow:visible}
+      .lbrand{font-weight:800;text-align:center;font-size:${mm(brandMM)};line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%}
       .lbc{text-align:center}
-      .lbc svg{width:${mm(W * 0.86)};height:${mm(barH)};display:block;margin:0 auto}
+      .lbc{width:100%;overflow:hidden}
+      .lbc svg{width:${mm(W * 0.86)};max-width:100%;height:${mm(barH)};display:block;margin:0 auto}
       .lnum{text-align:center;font-weight:700;letter-spacing:${mm(W * 0.003)};font-size:${mm(numMM)};line-height:1.1}
-      .lrow{display:flex;justify-content:space-between;align-items:flex-end;gap:${mm(W * 0.02)}}
-      .ldet{font-size:${mm(detMM)};line-height:1.2;font-weight:600;max-width:60%;white-space:normal}
-      .lprice{font-weight:900;font-size:${mm(priceMM)};line-height:1;text-align:right;white-space:nowrap;margin-right:-${mm(pad * 0.6)}}
+      .lrow{display:flex;justify-content:space-between;align-items:flex-end;gap:${mm(W * 0.02)};width:100%}
+      .ldet{font-size:${mm(detMM)};line-height:1.2;font-weight:600;max-width:58%;min-width:0;white-space:normal;overflow-wrap:anywhere;overflow:hidden}
+      .lprice{font-weight:900;font-size:${mm(priceMM)};line-height:1;text-align:right;white-space:nowrap}
       .lold{font-size:${mm(detMM)};font-weight:400;color:#000}
     </style><div class="lg">${cells.join('')}</div>`;
   try { window.print(); } catch(e){ toast('Printing is not available in this preview'); }
