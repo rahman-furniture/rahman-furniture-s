@@ -1809,7 +1809,7 @@ function invProducts(){
   STATE.products.forEach(p => { if (!p.barcode || String(p.barcode).length < 11){ p.barcode = newBarcode(); added = true; } });
   if (added) saveState();
   $('#invActions').innerHTML = `<label class="field" style="flex-direction:row;align-items:center;gap:6px">Label size <select id="lblSize">${Object.keys(allLabelSizes()).map(k=>`<option value="${k}"${k===LBL_SIZE?' selected':''}>${k}</option>`).join('')}</select></label><label class="field" style="flex-direction:row;align-items:center;gap:6px">Paper <select id="lblPaper"><option${LBL_PAPER==='Label roll'?' selected':''}>Label roll</option><option${LBL_PAPER==='A4 sheet'?' selected':''}>A4 sheet</option></select></label><button class="btn" id="btnAddSize">+ Label size</button>${STATE.labelSizes && STATE.labelSizes[LBL_SIZE] ? '<button class="btn ghost" id="btnDelSize">Delete this size</button>' : ''}<label class="field" style="flex-direction:row;align-items:center;gap:6px">Copies <input id="lblCopies" type="number" min="1" value="1" style="width:70px"></label>
-    <button class="btn primary" id="btnAllPdf">All products PDF</button><button class="btn" id="btnBackup">Backup products</button><button class="btn" id="btnLabels">Print labels</button><button class="btn primary" id="btnNewP">+ New product</button>`;
+    <button class="btn" id="btnListPrint">Print list (A4)</button><button class="btn primary" id="btnAllPdf">All products PDF</button><button class="btn" id="btnBackup">Backup products</button><button class="btn" id="btnLabels">Print labels</button><button class="btn primary" id="btnNewP">+ New product</button>`;
   const sup = STATE.suppliers.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('');
   $('#invBody').innerHTML = `
     ${(() => { const bi = brandInfo(INV_BRAND); return `<div class="card" style="margin-bottom:14px;display:flex;gap:14px;align-items:center;flex-wrap:wrap">
@@ -1864,6 +1864,7 @@ function invProducts(){
   const sa = $('#selAll');
   if (sa){ sa.onchange = ()=>{ $('#invBody').querySelectorAll('[data-sel]').forEach(c => c.checked = sa.checked); }; }
   $('#btnAllPdf').onclick = allProductsPdf;
+  $('#btnListPrint').onclick = printProductList;
   $('#brUpload').onclick = ()=> brandLogo(INV_BRAND);
   const brm = $('#brRemove'); if (brm) brm.onclick = ()=> brandLogoRemove(INV_BRAND);
   $('#brDetails').onclick = ()=> brandDetails(INV_BRAND);
@@ -5989,24 +5990,29 @@ function updateSettleTotals(run, st){
 }
 /* ---------- Inventory in its own document: products, stock moves, label sizes, brands ---------- */
 let invLast = '', invStamp = '';
+let invLoaded = false;
 function applyInv(d){
   try {
     const o = JSON.parse(d.json || '{}');
+    if (!(o.products || []).length && (STATE.products || []).length) return false;
     invLast = d.json || ''; invStamp = d.updated || '';
     STATE.products = o.products || [];
     STATE.moves = o.moves || [];
     STATE.labelSizes = o.labelSizes || {};
     STATE.brands = o.brands || {};
+    invLoaded = true;
     return true;
   } catch(e){ return false; }
 }
 async function loadInvCloud(){
   try {
     const s = await FB.db.collection('appdata').doc('inv').get();
-    if (s.exists) applyInv(s.data());
+    if (!s.exists) invLoaded = true;
+    else applyInv(s.data());
   } catch(e){ cloudBanner('Inventory could not be read: ' + (e.code || e.message)); }
 }
 async function saveInvCloud(){
+  if (!invLoaded) return;
   const json = JSON.stringify({ products:STATE.products || [], moves:STATE.moves || [], labelSizes:STATE.labelSizes || {}, brands:STATE.brands || {} },
     (k, v) => (k === 'src' || k === 'photos') ? undefined : v);
   if (json === invLast) return;
@@ -6023,6 +6029,42 @@ function invWatch(){
     if (d.updated === invStamp || d.json === invLast || cloudPending) return;
     if (applyInv(d) && typeof refresh === 'function') refresh();
   }, err => cloudBanner('Inventory live update stopped: ' + (err.code || err.message)));
+}
+/* ---------- Product list: serial-numbered table of the brand, printed on A4 ---------- */
+function productListHtml(){
+  const list = brandProducts();
+  const bi = brandInfo(INV_BRAND);
+  const logo = bi.logo || (INV_BRAND === 'Rahman Furniture' ? logoSrc() : '');
+  const dt = new Date().toLocaleDateString('en-GB', { day:'2-digit', month:'2-digit', year:'numeric' });
+  const stockSum = list.reduce((a, p) => a + totalOf(p), 0);
+  const rows = list.map((p, i) => {
+    const st = stockStatus(p);
+    return `<tr><td class="c">${i + 1}</td><td>${esc(p.name)}</td><td>${esc(p.sku || '')}</td><td>${esc(p.cat || '')}${p.colour ? ' · ' + esc(p.colour) : ''}${p.size ? ' · Size ' + esc(p.size) : ''}</td>
+      <td class="r">${totalOf(p)}</td><td class="r">${p.reorder || 0}</td><td class="r">${fmt(p.cost || 0)}</td><td class="r">${fmt(p.price || 0)}</td><td>${esc(st[0])}</td></tr>`;
+  }).join('');
+  return `<style>
+      @page{size:A4;margin:12mm}
+      .pl{font-family:Arial,sans-serif;color:#111;font-size:11px}
+      .pl .hd{display:flex;gap:14px;align-items:center;border-bottom:2px solid #A87C3D;padding-bottom:8px}
+      .pl .hd img{max-height:60px;max-width:120px;object-fit:contain}
+      .pl h2{margin:0;font-size:18px} .pl .sub{font-size:11px;color:#4B5563}
+      .pl .ti{font-size:15px;font-weight:700;margin:10px 0 2px} .pl .me{font-size:11px;color:#4B5563;margin-bottom:6px}
+      .pl table{width:100%;border-collapse:collapse} .pl th,.pl td{border-bottom:1px solid #E5E0D6;padding:5px 4px;vertical-align:top}
+      .pl th{background:#F6F3EC;text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.04em}
+      .pl .r{text-align:right} .pl .c{text-align:center} .pl tr{page-break-inside:avoid}
+      .pl tfoot td{font-weight:700;border-top:2px solid #1C2333}
+    </style><div class="pl">
+    <div class="hd">${logo ? `<img src="${logo}" alt="">` : ''}<div><h2>${esc(bi.name || INV_BRAND)}</h2>
+      ${bi.address ? `<div class="sub">${esc(bi.address)}</div>` : ''}${bi.phone ? `<div class="sub">Phone: ${esc(bi.phone)}</div>` : ''}</div></div>
+    <div class="ti">Product list · ${esc(INV_BRAND)}</div>
+    <div class="me">${list.length} products · Total stock ${stockSum} pieces · Printed: ${dt}</div>
+    <table><thead><tr><th class="c">No.</th><th>Product</th><th>SKU</th><th>Category</th><th class="r">Stock</th><th class="r">Reorder</th><th class="r">Cost</th><th class="r">Price</th><th>Status</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="9" class="c" style="padding:18px">No products in this brand yet.</td></tr>'}</tbody></table>
+    </div>`;
+}
+function printProductList(){
+  $('#printArea').innerHTML = productListHtml();
+  try { window.print(); } catch(e){ toast('Printing is not available in this preview'); }
 }
 let draft = null;   /* a landing page being created, not yet saved to the list */
 function selPage(){ return lpSel==='draft' ? draft : (STATE.pages.find(p=>p.id===lpSel) || null); }
