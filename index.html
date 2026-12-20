@@ -2570,10 +2570,11 @@ async function applyCloudSnap(snap){
   applyCloudJson(json);
 }
 async function cloudLoad(){
-  const snap = await FB.db.collection('appdata').doc('main').get();
-  await applyCloudSnap(snap);
+  const top = ROLE === 'owner' || ROLE === 'admin';
+  if (top){ const snap = await FB.db.collection('appdata').doc('main').get(); await applyCloudSnap(snap); }
+  await loadInvCloud();
   cloudReady = true;
-  syncStaffMoney();
+  if (top) syncStaffMoney();
 }
 function cloudSaveSoon(){
   if (!cloudReady || !FB || applyingRemote) return;
@@ -2613,6 +2614,7 @@ async function cloudWrite(json){
 let cloudWarned = false;
 async function cloudSaveNow(){
   cloudPending = false;
+  if (!(ROLE === 'owner' || ROLE === 'admin')){ await saveInvCloud(); return; }
   let json = JSON.stringify(cloudLocalObj(), cloudStrip);
   if (json === lastCloudJson) return;
   if (json.length > 2800000){ cloudBanner('The shop data is too large to save in the cloud (' + Math.round(json.length / 1024) + ' KB). Tell Masum.'); return; }
@@ -2621,7 +2623,7 @@ async function cloudSaveNow(){
     for (let attempt = 0; attempt < 3; attempt++){
       const res = await cloudWrite(json);
       if (res.ok){
-        lastCloudJson = json; cloudStamp = res.stamp; cloudParts = res.parts; mirrorBackup();
+        lastCloudJson = json; cloudStamp = res.stamp; cloudParts = res.parts; mirrorBackup(); saveInvCloud();
         const b = $('#cloudBanner'); if (b && cloudWarned){ b.remove(); cloudWarned = false; }
         return;
       }
@@ -2728,7 +2730,8 @@ function initFirebase(){
       if (!cloudReady){
         try { await cloudLoad(); }
         catch(e){ cloudBanner('Cloud data could not be read: ' + (e.code || e.message)); }
-        if (cloudReady) FB.db.collection('appdata').doc('main').onSnapshot(snap=>{ if (!snap.metadata.hasPendingWrites) applyCloudSnap(snap).catch(()=>{}); },
+        if (cloudReady) invWatch();
+        if (cloudReady && (ROLE === 'owner' || ROLE === 'admin')) FB.db.collection('appdata').doc('main').onSnapshot(snap=>{ if (!snap.metadata.hasPendingWrites) applyCloudSnap(snap).catch(()=>{}); },
           err=> cloudBanner('Live update stopped: ' + (err.code || err.message)));
       }
     } else {
@@ -5872,6 +5875,43 @@ function updateSettleTotals(run, st){
   const set = (id, v) => { const el = document.getElementById(id); if (el) el.innerHTML = v; };
   set('sOil', fmt(c.exp.oil)); set('sExpTot', fmt(c.expTotal)); set('sExp2', fmt(c.expTotal));
   set('sAmt', fmt(c.amount)); set('sCol', fmt(colTot)); set('sPays', fmt(c.gotTotal)); set('sDue', fmt(due));
+}
+/* ---------- Inventory in its own document: products, stock moves, label sizes, brands ---------- */
+let invLast = '', invStamp = '';
+function applyInv(d){
+  try {
+    const o = JSON.parse(d.json || '{}');
+    invLast = d.json || ''; invStamp = d.updated || '';
+    STATE.products = o.products || [];
+    STATE.moves = o.moves || [];
+    STATE.labelSizes = o.labelSizes || {};
+    STATE.brands = o.brands || {};
+    return true;
+  } catch(e){ return false; }
+}
+async function loadInvCloud(){
+  try {
+    const s = await FB.db.collection('appdata').doc('inv').get();
+    if (s.exists) applyInv(s.data());
+  } catch(e){ cloudBanner('Inventory could not be read: ' + (e.code || e.message)); }
+}
+async function saveInvCloud(){
+  const json = JSON.stringify({ products:STATE.products || [], moves:STATE.moves || [], labelSizes:STATE.labelSizes || {}, brands:STATE.brands || {} },
+    (k, v) => (k === 'src' || k === 'photos') ? undefined : v);
+  if (json === invLast) return;
+  const stamp = new Date().toISOString() + '-' + Math.random().toString(36).slice(2, 7);
+  try {
+    await FB.db.collection('appdata').doc('inv').set({ json, updated: stamp });
+    invLast = json; invStamp = stamp;
+  } catch(e){ cloudBanner('Inventory not saved: ' + (e.code || e.message)); }
+}
+function invWatch(){
+  FB.db.collection('appdata').doc('inv').onSnapshot(snap => {
+    if (!snap.exists || snap.metadata.hasPendingWrites) return;
+    const d = snap.data();
+    if (d.updated === invStamp || d.json === invLast || cloudPending) return;
+    if (applyInv(d) && typeof refresh === 'function') refresh();
+  }, err => cloudBanner('Inventory live update stopped: ' + (err.code || err.message)));
 }
 let draft = null;   /* a landing page being created, not yet saved to the list */
 function selPage(){ return lpSel==='draft' ? draft : (STATE.pages.find(p=>p.id===lpSel) || null); }
