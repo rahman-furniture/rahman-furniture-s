@@ -2738,6 +2738,7 @@ function initFirebase(){
       STATE.accounts = [{ id:user.uid, uid:user.uid, name:prof.name, role:prof.role, salary:prof.salary || 0, active:true, phone:prof.phone || '' }];
       applyMyMoney(user.uid, prof.money);
       myMoneyJson = JSON.stringify(prof.money || null);
+      if (!cloudReady){ try { await loadInvCloud(); } catch(e){} cloudReady = true; invWatch(); }
     }
     logLogin(user, prof);
     try { await loadInvoices(); }
