@@ -992,14 +992,15 @@ const OWNER = [
     { name:'Sales', items:['All invoices','Orders board','Orders & bookings','Customers','Returns & warranty'] } ]},
   { key:'inventory', icon:'box', title:'Inventory', crumb:'Inventory', groups:[
     { name:'Brand', items:['Rahman Furniture','Rahman Decor','Noor'] },
-    { name:'Stock', items:['Products','Movements','Stock count','Transfers'] },
+    { name:'Stock', items:['Stock report','Products','Movements','Stock count','Transfers'] },
     { name:'Purchase', items:['Purchase orders','Suppliers'] } ]},
   { key:'delivery', icon:'truck', title:'Delivery', crumb:'Delivery', groups:[
     { name:'Runs', items:["Today's runs",'Confirmations','Cash custody'] },
     { name:'Fleet', items:['Drivers','Vehicles','Settlements'] } ]},
   { key:'accounts', icon:'wallet', title:'Accounts', crumb:'Accounts', groups:[
     { name:'Money', items:['Cashbook','Accounts','Transfers'] },
-    { name:'Books', items:['Ledger','Receivables','Payables','Expenses','Expense sheets','P&L / Balance sheet'] } ]},
+    { name:'Books', items:['Ledger','Receivables','Payables','Expenses','Expense sheets','P&L / Balance sheet'] },
+    { name:'Payroll', items:['Salary sheet','Advance ledger'] } ]},
   { key:'reports', icon:'chart', title:'Reports', crumb:'Reports', groups:[
     { name:null, items:['Staff & branch','Sales','Collection & due','Expenses','Profit & loss'] } ]},
   { key:'documents', icon:'file', title:'Documents', crumb:'Documents', groups:[
@@ -1686,12 +1687,121 @@ const BRANDS = ['Rahman Furniture','Rahman Decor','Noor'];
 let INV_BRAND = 'Rahman Furniture';
 const brandOf = p => p.brand || 'Rahman Furniture';
 const brandProducts = () => STATE.products.filter(p => brandOf(p) === INV_BRAND);
+
+/* ---------- Stock report: every product with pieces, price and value (like the Sales report) ---------- */
+let STK = { brand:'all', cat:'all', mode:'all', sort:'name', q:'' };
+function stockRows(){
+  let list = STATE.products.slice();
+  if (STK.brand !== 'all') list = list.filter(p => brandOf(p) === STK.brand);
+  if (STK.cat !== 'all') list = list.filter(p => (p.cat || '') === STK.cat);
+  const q = STK.q.trim().toLowerCase();
+  if (q) list = list.filter(p => [p.name, p.sku, p.barcode, p.cat].some(x => String(x || '').toLowerCase().includes(q)));
+  let rows = list.map(p => { const qty = totalOf(p), price = +p.price || 0; return { p, qty, price, value:qty * price, st:stockStatus(p) }; });
+  if (STK.mode === 'in') rows = rows.filter(r => r.qty > 0);
+  else if (STK.mode === 'low') rows = rows.filter(r => r.st[0] === 'Low');
+  else if (STK.mode === 'out') rows = rows.filter(r => r.qty === 0);
+  const by = { name:(a, b) => String(a.p.name).localeCompare(String(b.p.name)), cat:(a, b) => String(a.p.cat || '').localeCompare(String(b.p.cat || '')) || String(a.p.name).localeCompare(String(b.p.name)),
+    most:(a, b) => b.qty - a.qty, least:(a, b) => a.qty - b.qty, value:(a, b) => b.value - a.value };
+  return rows.sort(by[STK.sort] || by.name);
+}
+const stockTotals = rows => ({ n:rows.length, pcs:rows.reduce((a, r) => a + r.qty, 0), value:rows.reduce((a, r) => a + r.value, 0), out:rows.filter(r => r.qty === 0).length, low:rows.filter(r => r.st[0] === 'Low').length });
+const stockLabel = () => [STK.brand === 'all' ? 'All brands' : STK.brand, STK.cat === 'all' ? 'All categories' : STK.cat, ({ all:'All products', in:'In stock', low:'Low stock', out:'Out of stock' })[STK.mode]].join(' · ');
+function invStockReport(){
+  $('#invActions').innerHTML = '<button class="btn" id="srCsv">Excel (CSV)</button><button class="btn" id="srPrint">Print A4</button><button class="btn primary" id="srPdf">Download PDF</button>';
+  const cats = [...new Set(STATE.products.map(p => p.cat || '').filter(Boolean))].sort();
+  const opt = (v, t, cur) => `<option value="${esc(v)}"${String(cur) === String(v) ? ' selected' : ''}>${esc(t)}</option>`;
+  $('#invBody').innerHTML = `<div class="card" style="margin-top:0">
+    <div class="rangebar" style="flex-wrap:wrap;gap:12px;align-items:flex-end">
+      <label class="field">Brand<select id="srBrand">${opt('all', 'All brands', STK.brand)}${BRANDS.map(b => opt(b, b, STK.brand)).join('')}</select></label>
+      <label class="field">Category<select id="srCat">${opt('all', 'All categories', STK.cat)}${cats.map(c => opt(c, c, STK.cat)).join('')}</select></label>
+      <label class="field">Sort by<select id="srSort">${[['name', 'Name'], ['cat', 'Category'], ['most', 'Most pieces'], ['least', 'Fewest pieces'], ['value', 'Highest value']].map(x => opt(x[0], x[1], STK.sort)).join('')}</select></label>
+      <label class="field" style="flex:1;min-width:200px">Search<input id="srQ" value="${esc(STK.q)}" placeholder="Name, SKU, barcode"></label>
+    </div>
+    <div class="seg" id="srMode" style="margin-top:12px">${[['all', 'All'], ['in', 'In stock'], ['low', 'Low'], ['out', 'Out']].map(x => `<button data-m="${x[0]}" class="${STK.mode === x[0] ? 'on' : ''}">${x[1]}</button>`).join('')}</div>
+    <div class="grid4" id="srCards" style="margin-top:14px"></div>
+    <div style="overflow-x:auto"><table class="tbl" style="margin-top:14px"><thead><tr><th>No.</th><th>Product</th><th>SKU</th><th>Category</th><th>Brand</th><th class="r">Pcs</th><th class="r">Price</th><th class="r">Value</th><th>Status</th></tr></thead><tbody id="srBody"></tbody><tfoot id="srFoot"></tfoot></table></div></div>`;
+  const draw = () => {
+    const rows = stockRows(), t = stockTotals(rows);
+    $('#srCards').innerHTML = card('Products', t.n, stockLabel()) + card('Total pieces', t.pcs.toLocaleString('en-US'), 'in stock now') + card('Stock value', fmt(t.value), 'pieces × price') + card('Out / low', t.out + ' / ' + t.low, 'need attention');
+    $('#srBody').innerHTML = rows.length ? rows.map((r, k) => `<tr style="${r.qty === 0 ? 'color:#B04A32' : r.st[0] === 'Low' ? 'color:#A8741E' : ''}"><td>${k + 1}</td><td>${esc(r.p.name)}</td><td>${esc(r.p.sku || '')}</td><td>${esc(r.p.cat || '')}</td><td>${esc(brandOf(r.p))}</td><td class="r num">${r.qty}</td><td class="r num">${fmt(r.price)}</td><td class="r num">${fmt(r.value)}</td><td><span class="st ${r.st[1]}">${r.st[0]}</span></td></tr>`).join('')
+      : '<tr><td colspan="9" class="empty" style="padding:22px">No products match.</td></tr>';
+    $('#srFoot').innerHTML = rows.length ? `<tr style="font-weight:700"><td colspan="5">Total</td><td class="r num">${t.pcs}</td><td></td><td class="r num">${fmt(t.value)}</td><td></td></tr>` : '';
+  };
+  $('#srBrand').onchange = e => { STK.brand = e.target.value; draw(); };
+  $('#srCat').onchange = e => { STK.cat = e.target.value; draw(); };
+  $('#srSort').onchange = e => { STK.sort = e.target.value; draw(); };
+  $('#srQ').oninput = e => { STK.q = e.target.value; draw(); };
+  $('#srMode').querySelectorAll('button').forEach(b => b.onclick = () => { STK.mode = b.dataset.m; $('#srMode').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); draw(); });
+  $('#srPrint').onclick = stockPrint; $('#srPdf').onclick = stockPdf; $('#srCsv').onclick = stockCsv;
+  draw();
+}
+function stockSheetHtml(rows, o){
+  const dt = d => d.toLocaleDateString('en-GB', { day:'2-digit', month:'2-digit', year:'numeric' });
+  const logo = document.querySelector('.brand img') ? document.querySelector('.brand img').src : '', t = o.tot;
+  const head = o.first ? `<div class="hd">${logo ? `<img src="${logo}" alt="">` : ''}<div><h2>RAHMAN FURNITURE</h2><div>Madaninagar Gol Chattar, Nurbag 2nd Goli, Siddhirganj, Narayanganj - 1430</div><div>Phone: +880 1794-526688</div></div></div>
+      <div class="ti">Stock report</div><div class="me">${esc(stockLabel())} · Printed: ${dt(new Date())}</div>
+      <div class="su"><div>Products<br><b>${t.n}</b></div><div>Total pieces<br><b>${t.pcs}</b></div><div>Stock value<br><b>${fmt(t.value)}</b></div><div>Out / low<br><b>${t.out} / ${t.low}</b></div></div>`
+    : `<div class="me" style="margin-bottom:8px">Stock report · ${esc(stockLabel())} · page ${o.page} of ${o.pages}</div>`;
+  return `<style>@page{size:A4;margin:12mm}
+    .sr{font-family:Inter,Arial,sans-serif;color:#1C2333;padding:6px 4px;background:#fff}
+    .sr .hd{display:flex;gap:14px;align-items:center;border-bottom:2px solid #A87C3D;padding-bottom:10px}.sr .hd img{width:54px;height:54px;object-fit:contain}
+    .sr h2{margin:0;font-size:20px;letter-spacing:.6px}.sr .hd div div{font-size:11px;color:#4B5563}
+    .sr .ti{font-size:17px;font-weight:700;margin-top:12px}.sr .me{font-size:12px;color:#4B5563;margin-top:2px}
+    .sr .su{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}.sr .su div{border:1px solid #DDD6C8;border-radius:8px;padding:8px 10px;font-size:11px;color:#4B5563}.sr .su b{font-size:15px;color:#1C2333}
+    .sr table{width:100%;border-collapse:collapse;font-size:11.5px}
+    .sr th{text-align:left;border-bottom:2px solid #1C2333;padding:6px 4px;font-size:11px}
+    .sr td{padding:6px 4px;border-bottom:1px solid #E3DCCD;vertical-align:top}
+    .sr .r{text-align:right}.sr tr.out td{color:#B04A32}.sr tr.low td{color:#A8741E}
+    .sr tfoot td{font-weight:700;border-top:2px solid #1C2333;border-bottom:0}</style>
+    <div class="sr">${head}<table><thead><tr><th>No.</th><th>Product</th><th>SKU</th><th>Category</th><th class="r">Pcs</th><th class="r">Price</th><th class="r">Value</th><th>Status</th></tr></thead>
+    <tbody>${rows.map((r, k) => `<tr class="${r.qty === 0 ? 'out' : r.st[0] === 'Low' ? 'low' : ''}"><td>${o.offset + k + 1}</td><td>${esc(r.p.name)}</td><td>${esc(r.p.sku || '')}</td><td>${esc(r.p.cat || '')}</td><td class="r">${r.qty}</td><td class="r">${fmt(r.price)}</td><td class="r">${fmt(r.value)}</td><td>${r.st[0]}</td></tr>`).join('')}</tbody>
+    ${o.last ? `<tfoot><tr><td colspan="4">Total</td><td class="r">${t.pcs}</td><td></td><td class="r">${fmt(t.value)}</td><td></td></tr></tfoot>` : ''}</table></div>`;
+}
+function stockPrint(){
+  const rows = stockRows(); if (!rows.length){ toast('No products to print'); return; }
+  $('#printArea').innerHTML = stockSheetHtml(rows, { first:true, last:true, offset:0, page:1, pages:1, tot:stockTotals(rows) });
+  try { window.print(); } catch(e){ toast('Printing is not available in this preview'); }
+}
+async function stockPdf(){
+  const rows = stockRows(); if (!rows.length){ toast('No products to export'); return; }
+  if (typeof html2canvas === 'undefined' || !window.jspdf){ toast('PDF tool is loading. Try again.'); return; }
+  const tot = stockTotals(rows), firstN = 24, nextN = 34, pages = [rows.slice(0, firstN)];
+  for (let i = firstN; i < rows.length; i += nextN) pages.push(rows.slice(i, i + nextN));
+  const pa = $('#printArea');
+  pa.style.cssText = 'display:block;position:fixed;left:-10000px;top:0;width:794px;background:#fff';
+  const { jsPDF } = window.jspdf, pdf = new jsPDF('p', 'mm', 'a4');
+  try {
+    let offset = 0;
+    for (let i = 0; i < pages.length; i++){
+      pa.innerHTML = stockSheetHtml(pages[i], { first:i === 0, last:i === pages.length - 1, offset, page:i + 1, pages:pages.length, tot });
+      await waitImages(pa);
+      const canvas = await html2canvas(pa, { scale:2, backgroundColor:'#ffffff' });
+      let w = 190, hh = w * canvas.height / canvas.width; if (hh > 277){ hh = 277; w = hh * canvas.width / canvas.height; }
+      if (i > 0) pdf.addPage();
+      pdf.addImage(canvas.toDataURL('image/png'), 'PNG', (210 - w) / 2, 10, w, hh);
+      offset += pages[i].length;
+    }
+    pdf.save('stock-report-' + new Date().toISOString().slice(0, 10) + '.pdf');
+    toast('PDF downloaded: ' + rows.length + ' products');
+  } catch(e){ toast('Could not create the PDF'); }
+  finally { pa.style.cssText = ''; pa.innerHTML = ''; }
+}
+function stockCsv(){
+  const rows = stockRows(); if (!rows.length){ toast('No products to export'); return; }
+  const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const lines = [['No.', 'Product', 'SKU', 'Barcode', 'Category', 'Brand', 'Pieces', 'Price', 'Value', 'Status'].map(q).join(',')]
+    .concat(rows.map((r, k) => [k + 1, r.p.name, r.p.sku || '', r.p.barcode || '', r.p.cat || '', brandOf(r.p), r.qty, r.price, r.value, r.st[0]].map(q).join(',')));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type:'text/csv;charset=utf-8' }));
+  a.download = 'stock-report-' + new Date().toISOString().slice(0, 10) + '.csv';
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
 function renderInv(item){
   if (BRANDS.includes(item)){ INV_BRAND = item; item = 'Products'; }
   $('#invTitle').textContent = (item === 'Products' ? INV_BRAND + ' · Products' : item);
-  $('#invSub').textContent = ({ Products:'Products, stock and labels', Movements:'Every stock change is recorded here', 'Stock count':'Count the shelves and fix the difference', Transfers:'Move stock between branches', 'Purchase orders':'Buy from suppliers and receive stock', Suppliers:'Supplier list' })[item];
+  $('#invSub').textContent = ({ 'Stock report':'Every product with pieces, price and value', Products:'Products, stock and labels', Movements:'Every stock change is recorded here', 'Stock count':'Count the shelves and fix the difference', Transfers:'Move stock between branches', 'Purchase orders':'Buy from suppliers and receive stock', Suppliers:'Supplier list' })[item];
   $('#invActions').innerHTML = ''; $('#invBody').innerHTML = '';
-  ({ Products:invProducts, Movements:invMoves, 'Stock count':invCount, Transfers:invTransfers, 'Purchase orders':invPOs, Suppliers:invSuppliers })[item]();
+  ({ 'Stock report':invStockReport, Products:invProducts, Movements:invMoves, 'Stock count':invCount, Transfers:invTransfers, 'Purchase orders':invPOs, Suppliers:invSuppliers })[item]();
 }
 
 function invProducts(){
@@ -3324,7 +3434,7 @@ const LANG_BN = {
   'Landing pages':'ল্যান্ডিং পেজ','All pages':'সব পেজ','Orders from pages':'পেজ থেকে অর্ডার','Templates':'টেমপ্লেট',
   'Sales':'বিক্রয়','Approvals':'অনুমোদন','Waiting approval':'অনুমোদনের অপেক্ষায়','Approved':'অনুমোদিত','Rejected':'বাতিল',
   'All invoices':'সব ইনভয়েস','Orders board':'অর্ডার বোর্ড','Orders & bookings':'অর্ডার ও বুকিং','Customers':'গ্রাহক',
-  'Returns & warranty':'ফেরত ও ওয়ারেন্টি','Inventory':'স্টক','Products':'পণ্য','Movements':'স্টক চলাচল','Stock count':'স্টক গণনা',
+  'Returns & warranty':'ফেরত ও ওয়ারেন্টি','Inventory':'স্টক','Products':'পণ্য','Movements':'স্টক চলাচল','Stock count':'স্টক গণনা','Stock report':'স্টক রিপোর্ট',
   'Transfers':'স্থানান্তর','Purchase orders':'ক্রয় আদেশ','Suppliers':'সরবরাহকারী','Delivery':'ডেলিভারি',"Today's runs":'আজকের রান',
   'Confirmations':'নিশ্চিতকরণ','Cash custody':'নগদ হেফাজত','Drivers':'ড্রাইভার','Vehicles':'যানবাহন','Settlements':'হিসাব নিষ্পত্তি',
   'Money':'আর্থিক','Accounts':'হিসাব','Documents':'নথি','People':'কর্মী','Staff accounts':'স্টাফ অ্যাকাউন্ট','Automation':'স্বয়ংক্রিয়তা',
@@ -5965,7 +6075,7 @@ function showView(){
   else if (current.item==='Approved'){ $('#v-list').classList.add('on'); renderQueue('Approved', i=>i.status==='approved'); }
   else if (current.item==='Rejected'){ $('#v-list').classList.add('on'); renderQueue('Rejected', i=>i.status==='rejected'); }
   else if (current.item==='Customers'){ $('#v-cust').classList.add('on'); renderCustomers(); }
-  else if (['Products','Movements','Stock count','Transfers','Purchase orders','Suppliers', ...BRANDS].includes(current.item)){ $('#v-inv').classList.add('on'); renderInv(current.item); }
+  else if (['Stock report','Products','Movements','Stock count','Transfers','Purchase orders','Suppliers', ...BRANDS].includes(current.item)){ $('#v-inv').classList.add('on'); renderInv(current.item); }
   else if (['Today\'s runs','Confirmations','Cash custody','Drivers','Vehicles','Settlements'].includes(current.item)){ $('#v-del').classList.add('on'); renderDel(current.item); }
   else if (RPT_TABS[current.item]){ $('#v-rpt').classList.add('on'); rptTab = RPT_TABS[current.item]; renderReports(); }
   else if (current.item==='Settlements'){ $('#v-settle').classList.add('on'); renderSettlement(); }
