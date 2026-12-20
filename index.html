@@ -1809,7 +1809,7 @@ function invProducts(){
   STATE.products.forEach(p => { if (!p.barcode || String(p.barcode).length < 11){ p.barcode = newBarcode(); added = true; } });
   if (added) saveState();
   $('#invActions').innerHTML = `<label class="field" style="flex-direction:row;align-items:center;gap:6px">Label size <select id="lblSize">${Object.keys(allLabelSizes()).map(k=>`<option value="${k}"${k===LBL_SIZE?' selected':''}>${k}</option>`).join('')}</select></label><label class="field" style="flex-direction:row;align-items:center;gap:6px">Paper <select id="lblPaper"><option${LBL_PAPER==='Label roll'?' selected':''}>Label roll</option><option${LBL_PAPER==='A4 sheet'?' selected':''}>A4 sheet</option></select></label><button class="btn" id="btnAddSize">+ Label size</button>${STATE.labelSizes && STATE.labelSizes[LBL_SIZE] ? '<button class="btn ghost" id="btnDelSize">Delete this size</button>' : ''}<label class="field" style="flex-direction:row;align-items:center;gap:6px">Copies <input id="lblCopies" type="number" min="1" value="1" style="width:70px"></label>
-    <button class="btn" id="btnListPrint">Print list (A4)</button><button class="btn primary" id="btnAllPdf">All products PDF</button><button class="btn" id="btnBackup">Backup products</button><button class="btn" id="btnLabels">Print labels</button><button class="btn primary" id="btnNewP">+ New product</button>`;
+    <button class="btn" id="btnListPrint">Print list (A4)</button><button class="btn" id="btnBackup">Backup products</button><button class="btn" id="btnLabels">Print labels</button><button class="btn primary" id="btnNewP">+ New product</button>`;
   const sup = STATE.suppliers.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('');
   $('#invBody').innerHTML = `
     ${(() => { const bi = brandInfo(INV_BRAND); return `<div class="card" style="margin-bottom:14px;display:flex;gap:14px;align-items:center;flex-wrap:wrap">
@@ -1863,7 +1863,6 @@ function invProducts(){
   $('#btnBackup').onclick = productsBackup;
   const sa = $('#selAll');
   if (sa){ sa.onchange = ()=>{ $('#invBody').querySelectorAll('[data-sel]').forEach(c => c.checked = sa.checked); }; }
-  $('#btnAllPdf').onclick = allProductsPdf;
   $('#btnListPrint').onclick = printProductList;
   $('#brUpload').onclick = ()=> brandLogo(INV_BRAND);
   const brm = $('#brRemove'); if (brm) brm.onclick = ()=> brandLogoRemove(INV_BRAND);
@@ -1883,7 +1882,7 @@ function printLabels(list, copies){
   // thermal printers cannot print to the very edge: keep a safe border inside every label
   const pad = roll ? 2.2 : Math.max(0.6, Math.min(W, H) * 0.035);
   const brandMM = Math.min(3.6, H * 0.105), numMM = Math.min(3.6, H * 0.105), detMM = Math.max(2.0, H * 0.082), priceMM = Math.min(6.5, H * 0.17);
-  const barH = Math.max(4.5, H * 0.18);
+  const barH = Math.max(4, H * 0.16), nameMM = Math.max(2.2, Math.min(3.2, H * 0.095));
   const cells = [];
   list.forEach(p => {
     const code = String(p.barcode || p.sku);
@@ -1892,6 +1891,7 @@ function printLabels(list, copies){
     const det = [p.cat, p.size ? 'Size: ' + p.size : '', p.colour ? 'Colour: ' + p.colour : ''].filter(Boolean);
     const cell = `<div class="lb">
         <div class="lbrand">${esc(brandOf(p))}</div>
+        <div class="lname">${esc(p.name)}</div>
         <div class="lbc">${bars}</div>
         <div class="lnum">${esc(code)}</div>
         <div class="lrow">
@@ -1906,6 +1906,7 @@ function printLabels(list, copies){
       .lb{width:${mm(W)};height:${mm(H)};box-sizing:border-box;padding:${mm(pad)};border:0;overflow:hidden;background:#fff;color:#000;
           display:flex;flex-direction:column;justify-content:space-between;${roll ? 'break-after:page;page-break-after:always;' : ''}}
       .lbrand{font-weight:800;text-align:center;font-size:${mm(brandMM)};line-height:1.15;white-space:nowrap;overflow:visible}
+      .lname{font-weight:700;text-align:center;font-size:${mm(nameMM)};line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .lbc{text-align:center}
       .lbc svg{width:${mm(W * 0.86)};height:${mm(barH)};display:block;margin:0 auto}
       .lnum{text-align:center;font-weight:700;letter-spacing:${mm(W * 0.003)};font-size:${mm(numMM)};line-height:1.1}
