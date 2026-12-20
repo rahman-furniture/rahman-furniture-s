@@ -1345,7 +1345,7 @@ const STAFF_PERMS = ['Dashboard','Daily report','Statements','New invoice'];
 const restricted = () => ROLE !== 'owner' && Array.isArray(MY_PERMS);
 function menuSet(){
   if (isStaff() && Array.isArray(MY_ACCESS)){
-    const m = OWNER.map(s => ({ ...s, groups: s.groups.map(g => ({ ...g, items: g.items.filter(it => MY_ACCESS.includes(s.key + '|' + it)) })).filter(g => g.items.length) })).filter(s => s.groups.length);
+    const m = [...STAFF_MENU, ...OWNER].map(s => ({ ...s, groups: s.groups.map(g => ({ ...g, items: g.items.filter(it => MY_ACCESS.includes(s.key + '|' + it)) })).filter(g => g.items.length) })).filter(s => s.groups.length);
     return m.length ? m : STAFF_MENU;
   }
   if (isStaff()){
@@ -1728,9 +1728,10 @@ function invProducts(){
       <tbody>${brandProducts().length ? brandProducts().map((p, n)=>{ const st=stockStatus(p); return `<tr>
         <td><input type="checkbox" data-sel="${p.id}"></td><td class="r num">${n + 1}</td><td><span data-pedit="${p.id}" style="cursor:pointer;font-weight:700;color:#1C2333;text-decoration:underline;text-decoration-color:#A87C3D;text-underline-offset:3px">${esc(p.name)}</span></td><td>${esc(p.sku)}<div class="hint">Barcode ${esc(p.barcode||'')}</div></td><td>${esc(p.cat||'')}${p.colour ? ' · ' + esc(p.colour) : ''}${p.size ? `<div class="hint">Size ${esc(p.size)}</div>` : ''}</td>
         <td class="r num">${totalOf(p)}</td><td class="r num">${p.reorder||0}</td><td class="r num">${fmt(p.cost||0)}</td><td class="r num">${fmt(p.price||0)}</td>
-        <td><span class="st ${st[1]}">${st[0]}</span></td><td style="white-space:nowrap"><button class="btn" data-pedit="${p.id}" style="padding:5px 10px">Edit</button></td></tr>`; }).join('') : '<tr><td colspan="10" class="empty" style="padding:22px">No products yet.</td></tr>'}</tbody></table></div>`;
+        <td><span class="st ${st[1]}">${st[0]}</span></td><td style="white-space:nowrap"><button class="btn ghost" data-plbl="${p.id}" style="padding:5px 10px">Print</button> <button class="btn" data-pedit="${p.id}" style="padding:5px 10px">Edit</button></td></tr>`; }).join('') : '<tr><td colspan="10" class="empty" style="padding:22px">No products yet.</td></tr>'}</tbody></table></div>`;
   $('#btnNewP').onclick = ()=>{ const f=$('#pForm'); f.style.display = f.style.display==='none' ? '' : 'none'; };
   $('#invBody').querySelectorAll('[data-pedit]').forEach(b=> b.onclick = ()=> productEditor(STATE.products.find(x => String(x.id) === b.dataset.pedit)));
+  $('#invBody').querySelectorAll('[data-plbl]').forEach(b=> b.onclick = ()=>{ const pr = STATE.products.find(x => String(x.id) === b.dataset.plbl); if (pr) printLabels([pr], Math.max(1, +($('#lblCopies') ? $('#lblCopies').value : 1) || 1)); });
   $('#pSave').onclick = ()=>{
     const name = $('#pName').value.trim(); if (!name){ toast('Product name is required'); return; }
     const sku = $('#pSku').value.trim() || nextSku();
@@ -3964,7 +3965,7 @@ function linesCard(st){
     <div style="margin-top:10px"><button class="btn" id="lnAdd">+ Add delivery line</button></div></div>`;
 }
 
-const EXP_KEYS = [['oil','Oil (multiple)'],['mileage','Mileage'],['toll','Toll'],['labour','Labour cost'],['meal','Driver meal'],['other','Other expenses']];
+const EXP_KEYS = [['oil','Oil (multiple)'],['toll','Toll'],['labour','Labour cost'],['meal','Driver meal'],['other','Other expenses']];
 function runFor(id){ return STATE.runs.find(r => String(r.id) === String(id)); }
 function settleFor(runId){
   STATE.settlements = STATE.settlements || [];
@@ -3999,18 +4000,19 @@ function settlementHtml(run, st, edit){
   const t = v => esc(v == null ? '' : v);
   const txt = (attr, val, w) => edit ? `<input ${attr} value="${t(val)}" class="ed" style="width:${w || '100%'}">` : t(val);
   const num = (attr, val) => edit ? `<input type="number" min="0" ${attr} value="${val ? val : ''}" class="ed r" style="width:100%">` : (val ? fmt(val) : '');
+  const numW = (attr, val, w) => edit ? `<input type="number" min="0" ${attr} value="${val ? val : ''}" class="ed r" style="width:${w}">` : (val ? fmt(val) : '');
   const money = v => v ? fmt(v) : '';
-  const driverName = run.id === 'manual' ? st.driver : run.driver;
-  const dropsVal = st.drops != null ? st.drops : c.drops.join(', ');
   const auto = c.invs.filter(o => !o.manual);
+  if (edit && !(st.lines || []).length) st.lines = [{ no:'', staff:'', amount:0 }];
   const manual = (st.lines || []);
-  const dueAmt = Math.max(0, c.expectTotal - c.gotTotal), owedDriver = c.expectTotal < 0 ? -c.expectTotal : 0;
+  const colTot = c.collected > 0 ? c.collected : (+st.collect || 0);
+  const dueAmt = Math.max(0, colTot - c.gotTotal), owedDriver = 0;
   const rowsInv = auto.map((o,i)=>`<tr><td class="c">${i+1}.</td><td>${t(o.s.invNo)}</td><td>${t(o.inv.staff)}</td><td class="r">${money(o.inv.total)}</td>${edit ? '<td></td>' : ''}</tr>`).join('')
     + manual.map((l,i)=>`<tr><td class="c">${auto.length + i + 1}.</td><td>${txt(`data-ln="${i}" data-lk="no"`, l.no)}</td><td>${txt(`data-ln="${i}" data-lk="staff"`, l.staff)}</td>
         <td>${num(`data-ln="${i}" data-lk="amount"`, l.amount)}</td>${edit ? `<td><button class="xb" data-lndel="${i}">×</button></td>` : ''}</tr>`).join('');
   const oil = Array.from({ length:6 }, (_, i) => (st.oilCells && st.oilCells[i]) || 0);
   const oilCells = `<td colspan="4"><div style="display:flex;gap:6px;flex-wrap:nowrap;align-items:center;overflow-x:auto">${oil.map((v,i)=> edit
-    ? `<input type="number" min="0" data-oil="${i}" value="${v || ''}" placeholder="0" style="width:96px;min-width:96px;height:42px;border:1px solid #CFC7B6;border-radius:8px;padding:6px 8px;background:#fff;text-align:right;font:inherit;font-size:14px">`
+    ? `<input type="number" min="0" data-oil="${i}" value="${v || ''}" placeholder="0" style="width:72px;min-width:72px;height:32px;border:1px solid #E5E0D6;border-radius:8px;padding:4px 6px;background:#FBFAF6;text-align:right;font:inherit">`
     : `<span style="display:inline-block;min-width:66px;height:24px;border:1px solid #E5E0D6;border-radius:6px;padding:3px 6px;text-align:right">${v ? fmt(v) : ''}</span>`).join('')}</div></td>`;
   return `<style>${SHEET_CSS}
     .sh .g2{ width:100%; border-collapse:collapse; } .sh .g2 th, .sh .g2 td{ border:1px solid #E5E0D6; padding:6px 8px; font-size:11px; color:#1C2333; }
@@ -4018,23 +4020,33 @@ function settlementHtml(run, st, edit){
     .sh .g2 .tot td, .sh .g2 .tot th{ background:#1C2333; color:#fff; font-weight:700; }
     .sh .g2 .grn{ color:#3F7355; font-weight:700; }
     .sh .g2 .c{ text-align:center; } .sh .g2 .r{ text-align:right; } .sh .g2 .red{ color:#B04A32; font-weight:700; }
-    .sh .ed{ border:0; background:transparent; font:inherit; padding:0; color:#1C2333; }
+    .sh .ed{ border:1px solid #D9D2C3; border-radius:8px; background:#FBFAF6; font:inherit; font-size:13px; padding:5px 8px; min-height:30px; color:#1C2333; box-sizing:border-box; }
     .sh .ed.r{ text-align:right; }
-    .sh.edit .g2 th, .sh.edit .g2 td{ font-size:13px; padding:8px 10px; }
-    .sh.edit .ed{ border:1px solid #CFC7B6 !important; background:#fff !important; padding:9px 11px !important; font-size:14px !important; min-height:42px; border-radius:8px !important; box-sizing:border-box; width:100%; }
-    .sh.edit textarea.ed{ min-height:70px; }
-    .sh.edit input[data-oil]{ background:#fff !important; border:1px solid #CFC7B6 !important; border-radius:8px !important; }
-    .sh .mt{ margin-top:10px; } .sh .sec{ text-align:center; color:#B04A32; font-weight:700; margin:14px 0 6px; }
+    .sh table.dep{ table-layout:fixed !important; width:100%; }
+    .sh table.dep input.ed{ width:100% !important; max-width:none !important; height:44px; font-size:18px; font-weight:700; padding:6px 10px; }
+    .sh table.dep input[type=number]::-webkit-inner-spin-button, .sh table.dep input[type=number]::-webkit-outer-spin-button{ -webkit-appearance:none; margin:0; }
+    .sh table.dep input[type=number]{ -moz-appearance:textfield; }
+    .sh table.dep tr:first-child th:nth-child(1){ width:13% !important; }
+    .sh table.dep tr:first-child th:nth-child(2), .sh table.dep tr:first-child th:nth-child(4), .sh table.dep tr:first-child th:nth-child(6){ width:7% !important; }
+    .sh table.dep tr:first-child td:nth-child(3), .sh table.dep tr:first-child td:nth-child(5), .sh table.dep tr:first-child td:nth-child(7){ width:22% !important; }
+    .sh table.dep td{ overflow:visible; }
+    .sh input.ed.r{ max-width:100%; }
+    .sh textarea.ed{ width:100%; }
+    .sh{ max-width:100%; overflow-x:auto; }
+    .sh .g2{ table-layout:fixed; }
+    .sh .mt{ margin-top:10px; }
+    .sh .tv th{ width:58%; font-size:14px; padding:9px 10px; }
+    .sh .tv td{ font-size:17px; font-weight:800; padding:9px 12px; text-align:right; min-width:200px; } .sh .sec{ text-align:center; color:#B04A32; font-weight:700; margin:14px 0 6px; }
     .sh .ttl2{ text-align:center; color:#A87C3D; font-weight:700; text-decoration:underline; font-size:16px; margin:12px 0 8px; font-family:"Playfair Display",Georgia,serif; }
     .sh .xb{ border:0; background:none; color:#B04A32; cursor:pointer; font-size:14px; }
     .sh .addrow{ width:100%; background:linear-gradient(135deg,#1C2333,#A87C3D); color:#fff; border:0; border-radius:10px; padding:8px; margin-top:8px; cursor:pointer; font-weight:700; }
-  </style><div class="sh${edit ? ' edit' : ''}">
+  </style><div class="sh">
     <div class="hd">${logoSrc() ? `<img src="${logoSrc()}" alt="">` : ''}
       <div class="co"><h1>RAHMAN FURNITURE</h1><div class="ad">Madaninagar Gol Chattar, Nurbag 2nd Goli</div><div class="ad">Siddhirganj, Narayanganj, Dhaka - 1430</div><div class="ad">Phone: +880 1794-526688</div></div>
       <div style="border:1px solid #1C2333;padding:6px 10px;font-size:11px;min-width:150px"><b>Date:</b> ${now.toLocaleDateString('en-GB')}<br><b>Time:</b> ${now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}</div></div>
     <div class="ttl2">Final Delivery Settlement</div>
-    <table class="g2"><tr><th style="width:17%">Route/Location:</th><td>${txt('data-k="route"', st.route)}</td><th style="width:14%">Drop Points:</th><td>${txt('data-k="drops"', dropsVal)}</td></tr>
-      <tr><th>Driver Name:</th><td>${txt('data-k="driver"', driverName)}</td><th>Labour Name(s):</th><td>${txt('data-k="labour"', st.labour)}</td></tr></table>
+    <table class="g2"><tr><th style="width:17%">Route/Location:</th><td>${txt('data-k="route"', st.route)}</td><th style="width:14%">Drop Points:</th><td>${txt('data-k="drops"', st.drops != null ? st.drops : c.drops.join(', '))}</td></tr>
+      <tr><th>Driver Name:</th><td>${txt('data-k="driverName"', st.driverName != null ? st.driverName : (run.driver || ''))}</td><th>Labour Name(s):</th><td>${txt('data-k="labour"', st.labour)}</td></tr></table>
     <table class="g2 mt"><thead><tr><th class="c" style="width:10%">SL No.</th><th>Invoice No.</th><th>Sales person</th><th class="r" style="width:20%">Amount</th>${edit ? '<th style="width:6%"></th>' : ''}</tr></thead>
       <tbody>${rowsInv || `<tr><td class="c">1.</td><td></td><td></td><td></td>${edit ? '<td></td>' : ''}</tr>`}</tbody>
       <tfoot><tr><td colspan="3" class="r red">Total</td><td class="r"><b>${money(c.amount)}</b></td>${edit ? '<td></td>' : ''}</tr></tfoot></table>
@@ -4042,38 +4054,38 @@ function settlementHtml(run, st, edit){
     <div class="sec">Total Delivery Expenses</div>
     <table class="g2">
       <tr><th rowspan="2" style="width:14%">Oil (Multiple)</th>${oilCells}<th style="width:14%">Mileage</th><td class="r" style="width:14%">${num('data-exp="mileage"', st.exp && st.exp.mileage)}</td></tr>
-      <tr><td colspan="4" class="c"><b>Total Oil Cost: ${money(c.exp.oil)}</b></td><th>Labour Cost</th><td class="r">${num('data-exp="labour"', st.exp && st.exp.labour)}</td></tr>
-      <tr><th>Toll</th><td colspan="4" class="r">${num('data-exp="toll"', st.exp && st.exp.toll)}</td><th></th><td></td></tr>
-      <tr><th>Driver Meal</th><td colspan="4" class="r">${num('data-exp="meal"', st.exp && st.exp.meal)}</td><th>Other Expenses</th><td class="r">${num('data-exp="other"', st.exp && st.exp.other)}</td></tr>
+      <tr><td colspan="4" class="c"><b>Total Oil Cost: <span id="sOil">${fmt(c.exp.oil)}</span></b></td><th>Labour Cost</th><td class="r">${num('data-exp="labour"', st.exp && st.exp.labour)}</td></tr>
+      <tr><th>Toll</th><td colspan="4" class="r">${numW('data-exp="toll"', st.exp && st.exp.toll, '220px')}</td><th></th><td></td></tr>
+      <tr><th>Driver Meal</th><td colspan="4" class="r">${numW('data-exp="meal"', st.exp && st.exp.meal, '220px')}</td><th>Other Expenses</th><td class="r">${num('data-exp="other"', st.exp && st.exp.other)}</td></tr>
       <tr><td colspan="4" style="vertical-align:top">${edit ? `<textarea data-k="otherNote" class="ed" rows="2" style="width:100%;border:1px solid #E5E0D6" placeholder="Note for other expenses">${t(st.otherNote)}</textarea>` : t(st.otherNote)}</td><td colspan="2"></td><td></td></tr>
-      <tr class="tot"><td colspan="6" class="r"><b>Total</b></td><td class="r"><b>${money(c.expTotal)}</b></td></tr>
+      <tr class="tot"><td colspan="6" class="r"><b>Total</b></td><td class="r"><b id="sExpTot">${fmt(c.expTotal)}</b></td></tr>
     </table>
-    <table class="g2 mt" style="width:62%">
-      <tr><th>Total Amount</th><td class="r">${money(c.amount)}</td></tr>
-      <tr><th class="red">Total Delivery Expenses</th><td class="r">${money(c.expTotal)}</td></tr>
-      <tr><th class="grn">Total Amount Collected</th><td class="r"><b>${money(c.collected)}</b></td></tr></table>
-    <table class="g2 mt">
-      <tr><th style="width:16%">Total Deposit</th><th class="c">Cash</th><td class="r">${num('data-dep="cash"', st.dep && st.dep.cash)}</td><th class="c">Bank</th><td class="r">${num('data-dep="bank"', st.dep && st.dep.bank)}</td><th class="c">BKash</th><td class="r">${num('data-dep="bkash"', st.dep && st.dep.bkash)}</td></tr>
-      <tr><th class="grn">Total Pays</th><td colspan="6" class="r"><b>${money(c.gotTotal)}</b></td></tr>
-      <tr><th class="red">Due</th><td colspan="6" class="r"><b>${fmt(dueAmt)}</b>${owedDriver ? ' <span class="muted">· company owes the driver ' + fmt(owedDriver) + '</span>' : ''}</td></tr>
+    <table class="g2 mt tv" style="width:72%">
+      <tr><th>Total Amount</th><td class="r" id="sAmt">${fmt(c.amount)}</td></tr>
+      <tr><th class="red">Total Delivery Expenses</th><td class="r" id="sExp2">${fmt(c.expTotal)}</td></tr>
+      <tr><th class="grn">Total Amount Collected</th><td class="r">${edit && !(c.collected > 0) ? `<input type="number" min="0" data-col="1" value="${st.collect || ''}" class="ed r" style="width:200px;font-size:16px">` : `<b id="sCol">${fmt(colTot)}</b>`}</td></tr></table>
+    <table class="g2 mt dep">
+      <tr><th style="width:16%">Total Deposit</th><th class="c">Cash</th><td class="r">${numW('data-dep="cash"', st.dep && st.dep.cash, '170px')}</td><th class="c">Bank</th><td class="r">${numW('data-dep="bank"', st.dep && st.dep.bank, '170px')}</td><th class="c">BKash</th><td class="r">${numW('data-dep="bkash"', st.dep && st.dep.bkash, '170px')}</td></tr>
+      <tr><th class="grn">Total Pays</th><td colspan="6" class="r"><b id="sPays">${fmt(c.gotTotal)}</b></td></tr>
+      <tr><th class="red">Due</th><td colspan="6" class="r"><b id="sDue">${fmt(dueAmt)}</b>${owedDriver ? ' <span class="muted">· company owes the driver ' + fmt(owedDriver) + '</span>' : ''}</td></tr>
       <tr><th>Credit (carry to next settlement)</th><td colspan="6">${txt('data-k="credit"', st.credit)}</td></tr>
     </table>
     <div style="margin-top:10px"><b>Note:</b>${edit ? `<textarea data-k="note" class="ed" rows="2" style="width:100%;border:1px solid #E5E0D6;margin-top:4px" placeholder="Important information here">${t(st.note)}</textarea>` : `<div style="border:1px solid #E5E0D6;min-height:36px;padding:6px;white-space:pre-wrap">${t(st.note)}</div>`}</div>
-    <div class="sig" style="margin-top:50px"><div style="width:38%">Owner's Signature</div><div style="width:38%">Account Manager</div></div>
+    <div class="sig" style="margin-top:50px;display:flex;justify-content:space-between;gap:12px"><div style="width:30%;border-top:1px solid #1C2333;padding-top:4px;text-align:center;font-size:12px">Driver's Signature</div><div style="width:30%;border-top:1px solid #1C2333;padding-top:4px;text-align:center;font-size:12px">Owner's Signature</div><div style="width:30%;border-top:1px solid #1C2333;padding-top:4px;text-align:center;font-size:12px">Account Manager</div></div>
   </div>`;
 }
-let SET_CUR = 'manual';
 function renderSettlement(){
   const body = $('#setBody');
-  if (SET_RUN_PREF && runFor(SET_RUN_PREF)) SET_CUR = String(SET_RUN_PREF);
+  const runs = [...STATE.runs].sort((a,b) => String(b.id).localeCompare(String(a.id)));
+  if (!runs.length) runs.push({ id:'standalone', no:'', driver:'', vehicle:'', date:'', stops:[] });
+  const runId = $('#setRun') ? $('#setRun').value : (SET_RUN_PREF && runs.some(r=>String(r.id)===String(SET_RUN_PREF)) ? String(SET_RUN_PREF) : String(runs[0].id));
   SET_RUN_PREF = null;
-  const fromRun = SET_CUR !== 'manual' && runFor(SET_CUR);
-  const run = fromRun ? runFor(SET_CUR) : { id:'manual', no:'', driver:'', stops:[] };
+  const run = runFor(runId) || runs[0];
   const st = settleFor(run.id);
-  if (!(run.stops || []).length && !(st.lines || []).length){ st.lines = [{ no:'', staff:'', amount:0 }]; }   // row 1 is ready to type in
+  const live = () => updateSettleTotals(run, st);
   body.innerHTML = `
-    <div class="card" style="margin-bottom:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-      ${fromRun ? `<div><b>Run ${esc(run.no || '')}</b> <span class="hint">· ${esc(run.driver || '')}</span></div><button class="btn" id="setBlank">Use a blank sheet</button>` : '<div class="hint">Fill in the sheet below. Everything can be typed.</div>'}
+    <div class="card" style="margin-bottom:14px;display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
+      
       <div style="flex:1"></div>
       <button class="btn" id="setClear">Clear</button>
       <button class="btn" id="setSave">Save</button>
@@ -4082,21 +4094,22 @@ function renderSettlement(){
     <div class="card" style="padding:18px" id="setSheet">${settlementHtml(run, st, true)}</div>`;
   const pick = ()=> renderSettlement();
   const save = ()=> saveState();
-  const blank = $('#setBlank'); if (blank) blank.onclick = ()=>{ SET_CUR = 'manual'; renderSettlement(); };
-  body.querySelectorAll('[data-k]').forEach(el=> el.onchange = ()=>{ st[el.dataset.k] = el.value; save(); pick(); });
-  body.querySelectorAll('[data-exp]').forEach(el=> el.onchange = ()=>{ st.exp = Object.assign({}, st.exp || {}, { [el.dataset.exp]: +el.value || 0 }); save(); pick(); });
-  body.querySelectorAll('[data-dep]').forEach(el=> el.onchange = ()=>{ st.dep = Object.assign({}, st.dep || {}, { [el.dataset.dep]: +el.value || 0 }); save(); pick(); });
-  body.querySelectorAll('[data-oil]').forEach(el=> el.onchange = ()=>{ st.oilCells = st.oilCells || [0,0,0,0]; st.oilCells[+el.dataset.oil] = +el.value || 0; save(); pick(); });
+  const sr = $('#setRun'); if (sr) sr.onchange = pick;
+  body.querySelectorAll('[data-k]').forEach(el=> el.onchange = ()=>{ st[el.dataset.k] = el.value; save(); live(); });
+  body.querySelectorAll('[data-exp]').forEach(el=> el.onchange = ()=>{ st.exp = Object.assign({}, st.exp || {}, { [el.dataset.exp]: +el.value || 0 }); save(); live(); });
+  body.querySelectorAll('[data-dep]').forEach(el=> el.onchange = ()=>{ st.dep = Object.assign({}, st.dep || {}, { [el.dataset.dep]: +el.value || 0 }); save(); live(); });
+  body.querySelectorAll('[data-col]').forEach(el=> el.onchange = ()=>{ st.collect = +el.value || 0; save(); live(); });
+  body.querySelectorAll('[data-oil]').forEach(el=> el.onchange = ()=>{ st.oilCells = st.oilCells || [0,0,0,0]; st.oilCells[+el.dataset.oil] = +el.value || 0; save(); live(); });
   body.querySelectorAll('[data-ln]').forEach(el=> el.onchange = ()=>{
     st.lines = st.lines || []; const ln = st.lines[+el.dataset.ln]; if (!ln) return;
     ln[el.dataset.lk] = el.type === 'number' ? (+el.value || 0) : el.value; save(); pick();
   });
-  body.querySelectorAll('[data-lndel]').forEach(b=> b.onclick = ()=>{ st.lines.splice(+b.dataset.lndel, 1); save(); pick(); });
+  body.querySelectorAll('[data-lndel]').forEach(b=> b.onclick = ()=>{ st.lines.splice(+b.dataset.lndel, 1); save(); live(); });
   const add = $('#addLn'); if (add) add.onclick = ()=>{ st.lines = st.lines || []; st.lines.push({ no:'', staff:'', amount:0 }); save(); pick(); };
   $('#setSave').onclick = ()=>{ st.status = 'settled'; st.savedAt = new Date().toISOString(); saveState(); toast('Settlement saved'); };
   $('#setClear').onclick = ()=>{
     if (!confirm('Clear everything typed in this settlement? This cannot be undone.')) return;
-    Object.assign(st, { route:'', labour:'', driver:'', exp:{}, oilCells:[], dep:{}, lines:[], otherNote:'', note:'', credit:'', status:'draft' }); delete st.drops;
+    Object.assign(st, { route:'', labour:'', exp:{}, oilCells:[], dep:{}, lines:[], otherNote:'', note:'', credit:'', status:'draft' });
     saveState(); renderSettlement(); toast('Settlement cleared');
   };
   $('#setPrint').onclick = ()=> settlementPrint(run, st);
@@ -5792,7 +5805,7 @@ async function allProductsPdf(){
 function editAccess(row){
   if (!row) return;
   const old = $('#accessPage'); if (old) old.remove();
-  let sel = new Set(Array.isArray(row.access) ? row.access : ['overview|Dashboard']);
+  let sel = new Set(Array.isArray(row.access) ? row.access : ['s-home|Dashboard']);
   const pg = document.createElement('div');
   pg.id = 'accessPage';
   pg.style.cssText = 'position:fixed;inset:0;z-index:580;background:#F6F3EC;overflow:auto;opacity:0;transition:opacity .3s';
@@ -5817,7 +5830,7 @@ function editAccess(row){
   requestAnimationFrame(() => pg.style.opacity = 1);
   const close = () => { pg.style.opacity = 0; setTimeout(() => pg.remove(), 260); };
   const draw = () => {
-    $('#accBody', pg).innerHTML = OWNER.map(s => {
+    $('#accBody', pg).innerHTML = [...STAFF_MENU, ...OWNER].map(s => {
       const items = s.groups.flatMap(g => g.items);
       const allOn = items.every(it => sel.has(s.key + '|' + it));
       return `<div class="card" style="margin-bottom:14px;padding:16px 18px">
@@ -5831,14 +5844,14 @@ function editAccess(row){
       const k = b.dataset.k; sel.has(k) ? sel.delete(k) : sel.add(k); draw();
     });
     $('#accBody', pg).querySelectorAll('[data-sec]').forEach(b => b.onclick = () => {
-      const s = OWNER.find(x => x.key === b.dataset.sec);
+      const s = [...STAFF_MENU, ...OWNER].find(x => x.key === b.dataset.sec);
       const keys = s.groups.flatMap(g => g.items.map(it => s.key + '|' + it));
       const allOn = keys.every(k => sel.has(k));
       keys.forEach(k => allOn ? sel.delete(k) : sel.add(k));
       draw();
     });
   };
-  $('#accAll', pg).onclick = () => { sel = new Set(OWNER.flatMap(s => s.groups.flatMap(g => g.items.map(it => s.key + '|' + it)))); draw(); };
+  $('#accAll', pg).onclick = () => { sel = new Set([...STAFF_MENU, ...OWNER].flatMap(s => s.groups.flatMap(g => g.items.map(it => s.key + '|' + it)))); draw(); };
   $('#accNone', pg).onclick = () => { sel = new Set(); draw(); };
   $('#accBack', pg).onclick = close;
   $('#accSave', pg).onclick = async () => {
@@ -5851,6 +5864,14 @@ function editAccess(row){
     } catch(e){ await uiAlert('Could not save', friendlyErr(e)); }
   };
   draw();
+}
+function updateSettleTotals(run, st){
+  const c = settleCalc(run, st);
+  const colTot = c.collected > 0 ? c.collected : (+st.collect || 0);
+  const due = Math.max(0, colTot - c.gotTotal);
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.innerHTML = v; };
+  set('sOil', fmt(c.exp.oil)); set('sExpTot', fmt(c.expTotal)); set('sExp2', fmt(c.expTotal));
+  set('sAmt', fmt(c.amount)); set('sCol', fmt(colTot)); set('sPays', fmt(c.gotTotal)); set('sDue', fmt(due));
 }
 let draft = null;   /* a landing page being created, not yet saved to the list */
 function selPage(){ return lpSel==='draft' ? draft : (STATE.pages.find(p=>p.id===lpSel) || null); }
