@@ -1881,22 +1881,21 @@ function printLabels(list, copies){
   const mm = x => (x).toFixed(2) + 'mm';
   // thermal printers cannot print to the very edge: keep a safe border inside every label
   const pad = roll ? 2.2 : Math.max(0.6, Math.min(W, H) * 0.035);
-  const brandMM = Math.min(3.6, H * 0.105), numMM = Math.min(3.6, H * 0.105), detMM = Math.max(2.0, H * 0.082), priceMM = Math.min(6.5, H * 0.17);
+  const brandMM = Math.min(3.6, H * 0.105), numMM = Math.min(3.6, H * 0.105), detMM = Math.max(2.0, H * 0.082), priceMM = Math.min(8, H * 0.25);
   const barH = Math.max(4, H * 0.16), nameMM = Math.max(2.2, Math.min(3.2, H * 0.095));
   const cells = [];
   list.forEach(p => {
     const code = String(p.barcode || p.sku);
     const bars = barcodeSvgHtml(code, barH);
     const off = p.oldPrice > p.price ? Math.round((1 - p.price / p.oldPrice) * 100) : 0;
-    const det = [p.cat, p.size ? 'Size: ' + p.size : '', p.colour ? 'Colour: ' + p.colour : ''].filter(Boolean);
+    const det = [p.name, p.size ? 'Size: ' + p.size : '', p.colour ? 'Colour: ' + p.colour : ''].filter(Boolean);
     const cell = `<div class="lb">
         <div class="lbrand">${esc(brandOf(p))}</div>
-        <div class="lname">${esc(p.name)}</div>
         <div class="lbc">${bars}</div>
         <div class="lnum">${esc(code)}</div>
         <div class="lrow">
           <div class="ldet">${det.map(x => `<div>${esc(x)}</div>`).join('')}</div>
-          <div class="lprice" style="font-size:${mm(Math.min(priceMM, (W * 0.36) / (fmt(p.price || 0).length * 0.62)))}">${off ? `<div class="lold"><s>${fmt(p.oldPrice)}</s></div>` : ''}${fmt(p.price || 0)}</div>
+          <div class="lprice" style="font-size:${mm(Math.min(priceMM, (W * 0.5) / (fmt(p.price || 0).length * 0.62)))}">${off ? `<div class="lold"><s>${fmt(p.oldPrice)}</s></div>` : ''}${fmt(p.price || 0)}</div>
         </div></div>`;
     for (let k = 0; k < copies; k++) cells.push(cell);
   });
@@ -1906,13 +1905,12 @@ function printLabels(list, copies){
       .lb{width:${mm(W)};height:${mm(H)};box-sizing:border-box;padding:${mm(pad)};border:0;overflow:hidden;background:#fff;color:#000;
           display:flex;flex-direction:column;justify-content:space-between;${roll ? 'break-after:page;page-break-after:always;' : ''}}
       .lbrand{font-weight:800;text-align:center;font-size:${mm(brandMM)};line-height:1.15;white-space:nowrap;overflow:visible}
-      .lname{font-weight:700;text-align:center;font-size:${mm(nameMM)};line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .lbc{text-align:center}
       .lbc svg{width:${mm(W * 0.86)};height:${mm(barH)};display:block;margin:0 auto}
       .lnum{text-align:center;font-weight:700;letter-spacing:${mm(W * 0.003)};font-size:${mm(numMM)};line-height:1.1}
       .lrow{display:flex;justify-content:space-between;align-items:flex-end;gap:${mm(W * 0.02)}}
       .ldet{font-size:${mm(detMM)};line-height:1.2;font-weight:600;max-width:60%;white-space:normal}
-      .lprice{font-weight:900;font-size:${mm(priceMM)};line-height:1;text-align:right;white-space:nowrap}
+      .lprice{font-weight:900;font-size:${mm(priceMM)};line-height:1;text-align:right;white-space:nowrap;margin-right:-${mm(pad * 0.6)}}
       .lold{font-size:${mm(detMM)};font-weight:400;color:#000}
     </style><div class="lg">${cells.join('')}</div>`;
   try { window.print(); } catch(e){ toast('Printing is not available in this preview'); }
