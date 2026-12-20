@@ -5906,11 +5906,11 @@ function showView(){
   document.querySelectorAll('.view').forEach(v=>v.classList.remove('on'));
   if (page && page.type==='invoice'){ renderInvoice(page.no); $('#v-invoice').classList.add('on'); $('#crumb').textContent = 'Sales / Invoice ' + page.no; return; }
   if (page && page.type==='form'){ renderForm(page.no); $('#v-form').classList.add('on'); $('#crumb').textContent = 'Sales / ' + (page.no ? 'Edit invoice' : 'New invoice'); return; }
-  if (isStaff()){
+  if (isStaff() && current.section === 's-home'){
     if (current.item==='Money requests'){ $('#v-money').classList.add('on'); }
-    else if (current.item==='Daily report'){ $('#v-dr').classList.add('on'); renderDailyForm(); }
-    else if (current.item==='Statements'){ $('#v-stmt').classList.add('on'); renderStatement(); }
-    else { $('#v-sdash').classList.add('on'); renderStaffDash(); }
+    else if (current.item==='Daily report'){ $('#v-dr').classList.add('on'); try { renderDailyForm(); } catch(e){ toast('Could not open: ' + (e.message || e)); } }
+    else if (current.item==='Statements'){ $('#v-stmt').classList.add('on'); try { renderStatement(); } catch(e){ toast('Could not open: ' + (e.message || e)); } }
+    else { $('#v-sdash').classList.add('on'); try { renderStaffDash(); } catch(e){ toast('Could not open the dashboard: ' + (e.message || e)); } }
     $('#crumb').textContent = 'My work / ' + current.item; return;
   }
   if (current.item==='Money requests'){ $('#v-money').classList.add('on'); $('#crumb').textContent = 'Overview / Money requests'; return; }
