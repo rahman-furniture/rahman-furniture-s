@@ -926,7 +926,7 @@ input.sw:focus-visible{outline:2px solid #A87C3D;outline-offset:2px}
   </main>
 </div>
 
-<div class="npanel" id="npanel" role="dialog" aria-label="Notifications"><div class="nhd">Notifications</div><div id="nlist"></div></div>
+<div class="npanel" id="npanel" role="dialog" aria-label="Notifications"><div class="nhd" style="display:flex;justify-content:space-between;align-items:center">Notifications <button class="btn" id="nSend" style="padding:5px 10px">Send a note</button></div><div id="nlist"></div></div>
 <div class="scrim" id="scrim"></div>
 <aside class="ndetail" id="ndetail" aria-label="Note">
   <div class="nhd"><span>Note</span><button class="btn" id="ndClose">Close</button></div>
@@ -2850,7 +2850,7 @@ function initFirebase(){
       if (!cloudReady){
         try { await cloudLoad(); }
         catch(e){ cloudBanner('Cloud data could not be read: ' + (e.code || e.message)); }
-        if (cloudReady) invWatch();
+        if (cloudReady) invWatch(); notifWatch();
         if (cloudReady && (ROLE === 'owner' || ROLE === 'admin')) FB.db.collection('appdata').doc('main').onSnapshot(snap=>{ if (!snap.metadata.hasPendingWrites) applyCloudSnap(snap).catch(()=>{}); },
           err=> cloudBanner('Live update stopped: ' + (err.code || err.message)));
       }
@@ -2858,7 +2858,7 @@ function initFirebase(){
       STATE.accounts = [{ id:user.uid, uid:user.uid, name:prof.name, role:prof.role, salary:prof.salary || 0, active:true, phone:prof.phone || '' }];
       applyMyMoney(user.uid, prof.money);
       myMoneyJson = JSON.stringify(prof.money || null);
-      if (!cloudReady){ try { await loadInvCloud(); } catch(e){} cloudReady = true; invWatch(); }
+      if (!cloudReady){ try { await loadInvCloud(); } catch(e){} cloudReady = true; invWatch(); notifWatch(); }
     }
     logLogin(user, prof);
     try { await loadInvoices(); }
@@ -6540,6 +6540,7 @@ async function saveInvoice(inv){
       toast('Invoice NOT saved: you are not connected. Check the internet, sign in and save again.'); return;
     }
     STATE.invoices.push(target);
+  if (!isTop()) cloudNote({ type:'invoice', text:'New invoice ' + target.no + ' · ' + target.customer + ' · ' + fmt(target.total || 0), invoice:{ no:target.no, customer:target.customer } });
     if (!isTop()) notify({ from:curName(), role:'Staff', type:'note', invoice:{ no:target.no, customer:target.customer }, text:'Invoice '+target.no+' sent for approval. Total '+fmt(target.total)+'.' });
   }
   page = { type:'invoice', no: target.no };
@@ -6707,8 +6708,8 @@ function ding(){
   try{ const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
     audioCtx = audioCtx || new A(); if (audioCtx.state==='suspended') audioCtx.resume(); }catch(e){}
 }, { passive:true }));
-function visibleNotifs(){ return isTop() ? STATE.notifications.filter(n=>!((n.type==='report' || n.type==='approval' || n.type==='remind') && n.read)) : STATE.notifications.filter(n=>n.mine ? !n.staffRead : n.from===curName()); }
-function isUnread(n){ return isTop() ? !n.read : !n.staffRead; }
+function visibleNotifs(){ const cl = CLOUD_NOTIFS.filter(n => !n.read); return cl.concat(isTop() ? STATE.notifications.filter(n=>!((n.type==='report' || n.type==='approval' || n.type==='remind') && n.read)) : STATE.notifications.filter(n=>n.mine ? !n.staffRead : n.from===curName())); }
+function isUnread(n){ if (n.cloud) return !n.read; return isTop() ? !n.read : !n.staffRead; }
 const unreadCount = () => visibleNotifs().filter(isUnread).length;
 function renderBadge(){
   saveState();
@@ -6746,7 +6747,66 @@ function togglePanel(force){
   $('#npanel').classList.toggle('open', open);
   if (open){ renderNotifs(); if (audioCtx && audioCtx.state==='suspended') audioCtx.resume(); }
 }
+/* ---------- Notifications through the cloud: any account sends, owner/admin (or the person) receives ---------- */
+let CLOUD_NOTIFS = [], cloudNotifSeeded = false, lastRemind = 0;
+function cloudNote(p){
+  if (!signedInUser()) return;
+  FB.db.collection('notifications').add({
+    to: p.to || 'top', fromUid: FB.auth.currentUser.uid, from: curName(), role: isTop() ? 'Owner / Admin' : (ROLE_LABEL[ROLE] || ROLE),
+    type: p.type || 'note', text: p.text || '', invoice: p.invoice || null, at: new Date().toISOString(), readBy: {}
+  }).catch(e => toast('Note not sent: ' + (e.code || e.message)));
+}
+function ringBell(){ const bell = $('#bellBtn'); bell.classList.remove('ring'); void bell.offsetWidth; bell.classList.add('ring'); }
+function notifWatch(){
+  if (!signedInUser()) return;
+  const uid = FB.auth.currentUser.uid;
+  const q = isTop()
+    ? FB.db.collection('notifications').where('to', 'in', ['top', uid])
+    : FB.db.collection('notifications').where('to', '==', uid);
+  q.onSnapshot(snap => {
+    const fresh = [];
+    snap.docChanges().forEach(ch => {
+      if (ch.type === 'added' && cloudNotifSeeded && ch.doc.data().fromUid !== uid) fresh.push(ch.doc.data());
+    });
+    CLOUD_NOTIFS = snap.docs.map(d => { const v = d.data(); return Object.assign({ id: d.id, cloud: true }, v, { at: new Date(v.at), read: !!(v.readBy && v.readBy[uid]) }); })
+      .sort((a, b) => b.at - a.at);
+    cloudNotifSeeded = true;
+    renderBadge();
+    if ($('#npanel').classList.contains('open')) renderNotifs();
+    if (fresh.length){ ding(); lastRemind = Date.now(); ringBell(); toast('New: ' + String(fresh[0].text).slice(0, 80)); }
+  }, err => toast('Notifications stopped: ' + (err.code || err.message)));
+  setInterval(() => {
+    const waiting = CLOUD_NOTIFS.filter(n => !n.read).length;
+    if (waiting > 0 && Date.now() - lastRemind > 5 * 60 * 1000){
+      lastRemind = Date.now(); ding(); ringBell();
+      toast(waiting + ' notification' + (waiting > 1 ? 's are' : ' is') + ' waiting for you');
+    }
+  }, 60 * 1000);
+}
+async function markCloudRead(id){
+  const uid = FB.auth.currentUser.uid;
+  try { await FB.db.collection('notifications').doc(id).update({ ['readBy.' + uid]: new Date().toISOString() }); }
+  catch(e){ toast('Could not mark as read: ' + (e.code || e.message)); }
+}
+function openSendNote(){
+  const recips = [{ v:'top', t:'Owner & Admin' }].concat(isTop() ? STATE.accounts.filter(a => a.uid && a.role !== 'owner').map(a => ({ v:a.uid, t:a.name + ' (' + (ROLE_LABEL[a.role] || a.role) + ')' })) : []);
+  uiModal({ title:'Send a note', text:'It appears on the bell of the chosen people, with a sound.', okText:'Send',
+    fields:[ { key:'to', label:'To', type:'select', value:'top', options:recips },
+             { key:'text', label:'Message', placeholder:'Write the note' } ],
+    validate: x => !x.text.trim() ? 'Write the message.' : '' }).then(v => {
+      if (!v) return;
+      cloudNote({ type:'note', to:v.to, text:v.text.trim() });
+      toast('Note sent');
+    });
+}
 function openNotif(id){
+  const c = CLOUD_NOTIFS.find(x => x.id === id);
+  if (c){
+    c.read = true; CLOUD_NOTIFS = CLOUD_NOTIFS.filter(x => x.id !== id);
+    markCloudRead(id); renderBadge(); togglePanel(false);
+    if (c.invoice && c.invoice.no){ try { page = null; openInvoice(c.invoice.no); } catch(e){} }
+    return;
+  }
   const n = STATE.notifications.find(x=>x.id===id); if (!n) return;
   if (isTop()) n.read = true; else n.staffRead = true;
   renderBadge(); togglePanel(false);
@@ -6782,7 +6842,8 @@ function sendReply(id){
 function closeAll(){
   $('#ndetail').classList.remove('open'); $('#scrim').classList.remove('open'); togglePanel(false);
 }
-$('#bellBtn').onclick = ()=>togglePanel();
+$('#nSend').onclick = openSendNote;
+  $('#bellBtn').onclick = ()=>togglePanel();
 $('#scrim').onclick = closeAll;
 $('#ndClose').onclick = closeAll;
 document.addEventListener('keydown', e=>{ if (e.key==='Escape') closeAll(); });
@@ -7444,6 +7505,7 @@ function mrForm(){
     box.querySelector('#mrGo').disabled = true;
     try {
       await FB.db.collection('moneyRequests').add({ uid:FB.auth.currentUser.uid, name:curName(), amount, reason, status:'pending', at:new Date().toISOString() });
+      cloudNote({ type:'money', text:'Money request from ' + curName() + ' · ' + fmt(amount) + (reason ? ' · ' + reason : '') });
       const url = 'https://wa.me/' + MONEY_WA + '?text=' + encodeURIComponent('Money request\nName: ' + curName() + '\nAmount: ' + fmt(amount) + (reason ? '\nReason: ' + reason : '') + '\nPlease check the admin panel.');
       if (wa) wa.location = url; else location.href = url;
       box.remove(); toast('Request saved. Press Send in WhatsApp.');
