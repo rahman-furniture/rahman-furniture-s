@@ -5665,8 +5665,8 @@ async function qsSave(print){
     STATE.sales.unshift(sale);
   }
   saveState();
-  if (print) salesMemo(sale);
   toast('Sale saved: ' + no);
+  if (print){ try { salesMemo(sale); } catch(e){ console.error(e); toast('Memo could not be made: ' + (e.message || e)); } }
   const keepBrand = QS.brand;
   QS.lines = []; QS.discount = 0; QS.pay = { cash:0, bkash:0, nagad:0, bank:0, card:0 }; QS.customer = ''; QS.phone = '';
   $('#qsCust').value = ''; $('#qsPhone').value = ''; $('#qsDisc').value = 0;
@@ -5779,8 +5779,9 @@ function memoHtml(s){
     </div>`;
 }
 function salesMemo(s){
-  $('#printArea').innerHTML = memoHtml(s);
-  try { window.print(); } catch(e){ toast('Printing is not available in this preview'); }
+  const html = memoHtml(s);
+  $('#printArea').innerHTML = html;
+  setTimeout(()=>{ try { window.print(); } catch(e){ toast('Printing is not available in this preview'); } }, 150);
 }
 function addLabelSize(){
   uiModal({ title:'New label size', text:'Give the size in millimetres. Use 1 label per row for a roll or a single label.',
