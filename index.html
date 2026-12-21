@@ -5579,8 +5579,12 @@ function openQuickSell(){
   $('#qsDisc').oninput = e => { QS.discount = +e.target.value || 0; qsDraw(); };
   document.querySelectorAll('#qsPanel [data-pay]').forEach(el => el.oninput = e => { QS.pay[el.dataset.pay] = +e.target.value || 0; qsDraw(); });
   $('#qsScan').onkeydown = e => { if (e.key === 'Enter'){ e.preventDefault(); qsAdd($('#qsScan').value); $('#qsScan').value = ''; } };
-  $('#qsSaveOnly').onclick = ()=> qsSave(false);
-  $('#qsSavePrint').onclick = ()=> qsSave(true);
+  ov.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('#qsSaveOnly, #qsSavePrint');
+    if (!b) return;
+    e.preventDefault();
+    qsSave(b.id === 'qsSavePrint');
+  });
   qsDraw();
   setTimeout(()=> $('#qsScan').focus(), 50);
 }
@@ -5640,6 +5644,7 @@ function qsDraw(){
   const cb = $('#qsCsv'); if (cb) cb.onclick = salesCsv;
 }
 async function qsSave(print){
+  toast('Saving the sale…');
   if (!QS.lines.length){ toast('Add a product first'); return; }
   for (const l of QS.lines){
     const p = STATE.products.find(x => String(x.id) === String(l.pid));
