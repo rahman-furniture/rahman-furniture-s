@@ -5455,7 +5455,7 @@ const LBL_SIZES_UNUSED = {
 };
 let LBL_SIZE = '3 x 8 sheet 63.5 x 38.1 mm';
 let LBL_PAPER = 'Label roll';
-let MEMO_PAPER = '78 x 51 mm roll';
+let MEMO_PAPER = '3.2 inch roll';
 function newBarcode(){
   const used = new Set(STATE.products.map(p => String(p.barcode || '')));
   let code;
@@ -5552,7 +5552,7 @@ function openQuickSell(){
       <div><div class="sub">Quick sell</div><h1 style="font-family:'Playfair Display',serif;font-size:28px;margin:2px 0 0">New sale</h1></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><span id="qsBrandLbl" style="padding:10px 14px;border-radius:12px;background:#1C2333;color:#fff;font-weight:700">${QS.lines.length ? esc(QS.brand) : 'Brand: scan a product'}</span>
         <select id="qsBranch">${LOCS.map(l => `<option${l === QS.branch ? ' selected' : ''}>${l}</option>`).join('')}</select>
-        <select id="qsPaper"><option${MEMO_PAPER==='78 x 51 mm roll'?' selected':''}>78 x 51 mm roll</option><option${MEMO_PAPER==='78 x 78 mm roll'?' selected':''}>78 x 78 mm roll</option><option${MEMO_PAPER==='80mm roll'?' selected':''}>80mm roll</option><option${MEMO_PAPER==='A4'?' selected':''}>A4</option></select><button class="btn" id="qsBrandInfo">Brand details</button><button class="btn" id="qsLogo">Brand logo</button><button class="btn" id="qsClose">Close</button></div></div>
+        <select id="qsPaper"><option${MEMO_PAPER==='3.2 inch roll'?' selected':''}>3.2 inch roll</option><option${MEMO_PAPER==='78 x 51 mm roll'?' selected':''}>78 x 51 mm roll</option><option${MEMO_PAPER==='78 x 78 mm roll'?' selected':''}>78 x 78 mm roll</option><option${MEMO_PAPER==='80mm roll'?' selected':''}>80mm roll</option><option${MEMO_PAPER==='A4'?' selected':''}>A4</option></select><button class="btn" id="qsBrandInfo">Brand details</button><button class="btn" id="qsLogo">Brand logo</button><button class="btn" id="qsClose">Close</button></div></div>
     <div class="card" style="margin-top:14px"><input id="qsScan" placeholder="Scan a barcode, or type a product name or number, then press Enter" style="width:100%;font-size:18px;padding:14px 16px;border:1px solid #E5E0D6;border-radius:14px;background:#FBFAF6"></div>
     <div class="card" style="margin-top:14px;overflow-x:auto"><table class="tbl" style="min-width:620px"><thead><tr><th>Product</th><th class="r">Qty</th><th class="r">Rate ৳</th><th class="r">Discount ৳</th><th class="r">Amount</th><th></th></tr></thead><tbody id="qsLines"></tbody></table></div>
     <div class="card" style="margin-top:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
@@ -5712,56 +5712,70 @@ function memoHtml(s){
   const d = new Date(s.at);
   const bi = brandInfo(s.brand);
   const logo = bi.logo || (s.brand === 'Rahman Furniture' ? logoSrc() : '');
-  const sub = s.subtotal || 0;
-  const pct = sub > 0 && s.discount ? Math.round(s.discount / sub * 10000) / 100 : 0;
+  const wide = MEMO_PAPER === 'A4';
+  const roll32 = MEMO_PAPER === '3.2 inch roll';
+  const small = roll32 || MEMO_PAPER === '78 x 51 mm roll' || MEMO_PAPER === '78 x 78 mm roll';
+  const hgt = MEMO_PAPER === '78 x 78 mm roll' ? '78mm' : '51mm';
+  const pageCss = wide ? '@page{size:A4;margin:12mm}'
+    : roll32 ? '@page{size:81.28mm auto;margin:2mm}'
+    : MEMO_PAPER === '80mm roll' ? '@page{size:80mm auto;margin:2mm}'
+    : `@page{size:78mm ${hgt};margin:1mm}`;
+  const mw = wide ? '150mm' : roll32 ? '77mm' : small ? '76mm' : '74mm';
+  const fs = wide ? '14px' : roll32 ? '11px' : '9px';
+  const sub = s.lines.reduce((a, l) => a + l.qty, 0);
   const rows = s.lines.map(l => {
     const det = [l.size ? 'Size ' + l.size : '', l.colour ? 'Colour ' + l.colour : ''].filter(Boolean).join(' · ');
-    return `<tr><td colspan="4" style="padding-top:5px"><b>${esc(l.name)}</b>${det ? `<div style="font-size:11px">${esc(det)}</div>` : ''}</td></tr>
-      <tr><td></td><td class="r">${fmt(l.rate)}</td><td class="r">${l.qty}</td><td class="r">${fmt(l.qty * l.rate - (+l.disc || 0))}</td></tr>`;
+    return `<tr><td>${esc(l.name)}${det ? `<div class="det">${esc(det)}</div>` : ''}</td><td class="r">${l.qty}</td><td class="r">${fmt(l.rate)}</td><td class="r">${fmt(l.qty * l.rate - (+l.disc || 0))}</td></tr>`;
   }).join('');
-  const qty = s.lines.reduce((a, l) => a + l.qty, 0);
-  const wide = MEMO_PAPER === 'A4';
-  const r78 = MEMO_PAPER === '78 x 51 mm roll' || MEMO_PAPER === '78 x 78 mm roll';
-  const hgt = MEMO_PAPER === '78 x 78 mm roll' ? '78mm' : '51mm';
-  const pageCss = wide ? '@page{size:A4;margin:12mm}' : r78 ? `@page{size:78mm ${hgt};margin:1mm}` : '@page{size:80mm auto;margin:2mm}';
-  const mw = wide ? '150mm' : r78 ? '76mm' : '74mm';
+  const pays = QS_PAY.filter(([k]) => (s.pay || {})[k] > 0).map(([k,t]) => `<tr><td colspan="3">Paid (${t})</td><td class="r">${fmt(s.pay[k])}</td></tr>`).join('');
+  const pct = s.subtotal > 0 && s.discount ? Math.round(s.discount / s.subtotal * 10000) / 100 : 0;
   return `<style>
       ${pageCss}
-      .m{width:${mw};margin:0 auto;font-family:Arial,sans-serif;font-size:${wide ? '14px' : r78 ? '9px' : '12px'};color:#000;line-height:1.2}
-      .c{text-align:center} .r{text-align:right}
-      .co{font-size:${wide ? '26px' : r78 ? '13px' : '20px'};font-weight:900;text-align:center;letter-spacing:.02em}
-      table{width:100%;border-collapse:collapse} td{padding:2px 0;vertical-align:top}
-      .dash{border-top:1px dashed #000;margin:6px 0}
-      .tot td{font-size:${wide ? '18px' : '15px'};font-weight:900;padding-top:4px}
+      .m{width:${mw};margin:0 auto;font-family:Arial,sans-serif;font-size:${fs};color:#000;line-height:1.25}
+      .c{text-align:center} .r{text-align:right} .b{font-weight:700}
+      .co{font-size:${wide ? '22px' : roll32 ? '15px' : '12px'};font-weight:900;text-align:center;text-transform:uppercase;margin:2px 0}
+      .ad{text-align:center;font-size:${wide ? '12px' : roll32 ? '10px' : '8px'}}
+      table{width:100%;border-collapse:collapse;table-layout:fixed}
+      td,th{padding:2px 1px;vertical-align:top;font-size:${fs}} th{font-weight:700;text-align:left}
+      .items col.n{width:44%} .items col.q{width:10%} .items col.p{width:21%} .items col.a{width:25%}
+      .det{font-size:${roll32 ? '9px' : '7px'};color:#333}
+      .dash{border-top:1px dashed #000;margin:4px 0}
+      .tot td{font-size:${roll32 ? '13px' : '11px'};font-weight:900;padding-top:3px}
       .bc svg{width:100%;height:auto;display:block}
     </style><div class="m">
-      ${logo ? `<div class="c" style="margin-bottom:4px"><img src="${logo}" style="max-width:${wide ? '60mm' : r78 ? '26mm' : '36mm'};max-height:${wide ? '28mm' : r78 ? '13mm' : '20mm'}"></div>` : ''}
+      ${logo ? `<div class="c" style="margin-bottom:2px"><img src="${logo}" style="max-width:${roll32 ? '28mm' : '22mm'};max-height:${roll32 ? '14mm' : '10mm'}"></div>` : ''}
       <div class="co">${esc(bi.name || s.brand)}</div>
-      ${bi.address ? `<div class="c" style="font-weight:700">${esc(bi.address)}</div>` : ''}
-      ${bi.phone ? `<div class="c" style="font-weight:700">${esc(bi.phone)}</div>` : ''}
-      ${bi.tax ? `<div class="c">Tax No.: ${esc(bi.tax)}</div>` : ''}
-      ${bi.email ? `<div class="c">${esc(bi.email)}</div>` : ''}
-      <div class="c" style="margin:8px 0 2px;font-size:${wide ? '20px' : '16px'};font-weight:800;text-decoration:underline">Sales Invoice</div>
-      <table><tr><td>Date: ${fmtDate(d)} ${fmtTime(d)}</td><td class="r">Receipt No.: <b>${esc(s.no)}</b></td></tr>
-        ${(s.customer || s.phone) ? `<tr><td colspan="2">Customer: ${esc(s.customer || '')} ${esc(s.phone || '')}</td></tr>` : ''}
-        <tr><td colspan="2">Sold by: ${esc(s.by || '')}</td></tr></table>
+      ${bi.address ? `<div class="ad">${esc(bi.address)}</div>` : ''}
+      ${bi.phone ? `<div class="ad">PHONE : ${esc(bi.phone)}</div>` : ''}
+      ${bi.tax ? `<div class="ad">GSTIN : ${esc(bi.tax)}</div>` : ''}
+      ${bi.email ? `<div class="ad">${esc(bi.email)}</div>` : ''}
       <div class="dash"></div>
-      <table><thead><tr style="font-weight:700"><td>Item</td><td class="r">Price</td><td class="r">Qty</td><td class="r">Total</td></tr></thead><tbody>${rows}</tbody></table>
+      <table><tr><td class="b">Bill No : ${esc(s.no)}</td><td class="r">Date : ${fmtDate(d)} ${fmtTime(d)}</td></tr>
+        ${(s.customer || s.phone) ? `<tr><td colspan="2">Customer : ${esc(s.customer || '')} ${esc(s.phone || '')}</td></tr>` : ''}
+        <tr><td colspan="2">Sold by : ${esc(s.by || '')}</td></tr></table>
       <div class="dash"></div>
-      <table>
-        <tr><td>Sub-Total</td><td class="r">${fmt(sub)}</td></tr>
-        ${s.discount ? `<tr><td>Discount (${pct}%)</td><td class="r">${fmt(s.discount)}</td></tr>` : ''}
-        <tr class="tot"><td>Grand Total</td><td class="r">${fmt(s.total)}</td></tr>
-        <tr><td>Paid Amount</td><td class="r">${fmt(s.paid)}</td></tr>
-        <tr><td>Change</td><td class="r">${fmt(s.change || 0)}</td></tr>
-        ${s.due > 0 ? `<tr style="font-weight:700"><td>Due</td><td class="r">${fmt(s.due)}</td></tr>` : ''}
+      <table class="items">
+        <colgroup><col class="n"><col class="q"><col class="p"><col class="a"></colgroup>
+        <thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Price</th><th class="r">Amt</th></tr></thead>
+        <tbody>${rows}</tbody>
       </table>
       <div class="dash"></div>
-      <div style="font-size:${wide ? '13px' : '11px'}">Amount in Words: ${esc('Taka ' + numWords(s.total) + ' Only')}</div>
-      <div class="c" style="margin-top:8px;font-style:italic">Discounted items are non-refundable.</div>
-      <div class="bc" style="margin-top:8px">${barcodeSvgHtml(s.no, 14)}</div>
-      <div class="c" style="font-size:11px">${esc(s.no)}</div>
-      <div class="c" style="margin-top:6px;font-style:italic">Thank you for your business.</div>
+      <table>
+        <tr class="b"><td>SubTotal</td><td class="r">${sub}</td><td></td><td class="r">${fmt(s.subtotal)}</td></tr>
+        ${s.discount ? `<tr><td colspan="3">Discount (${pct}%)</td><td class="r">−${fmt(s.discount)}</td></tr>` : ''}
+      </table>
+      <div class="dash"></div>
+      <table class="tot"><tr><td>TOTAL</td><td class="r">Rs. ${fmt(s.total).replace('৳', '')}</td></tr></table>
+      <table>${pays}
+        ${(s.change || 0) > 0 ? `<tr><td colspan="3">Change</td><td class="r">${fmt(s.change)}</td></tr>` : ''}
+        ${(s.due || 0) > 0 ? `<tr class="b"><td colspan="3">Due</td><td class="r">${fmt(s.due)}</td></tr>` : ''}
+      </table>
+      <div class="dash"></div>
+      <div style="font-size:${roll32 ? '9px' : '8px'}">Amount in Words: ${esc('Taka ' + numWords(s.total) + ' Only')}</div>
+      <div class="bc" style="margin-top:4px">${barcodeSvgHtml(s.no, roll32 ? 10 : 8)}</div>
+      <div class="c" style="font-size:${roll32 ? '10px' : '8px'}">${esc(s.no)}</div>
+      <div class="c b" style="margin-top:3px;font-size:${roll32 ? '10px' : '8px'}">E &amp; O.E</div>
+      <div class="c" style="margin-top:4px;font-size:${roll32 ? '11px' : '9px'}">Thank You</div>
     </div>`;
 }
 function salesMemo(s){
