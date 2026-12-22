@@ -2807,6 +2807,8 @@ function applyMyMoney(uid, money){
   if (ACCOUNT) ACCOUNT.salary = money.salary;
 }
 function cloudBanner(msg){
+  // Staff: access removed by owner/admin should not show a popup
+  if (!isTopRole() && /permission-denied/.test(msg) && /live update stopped|could not be read/i.test(msg)) return;
   let b = $('#cloudBanner');
   if (!b){
     b = document.createElement('div');
@@ -4136,7 +4138,7 @@ function attachLeadInbox(){
     saveState();
     if ($('#v-lpo') && $('#v-lpo').classList.contains('on')) renderLPOrders();
     renderBadge();
-  }, err=> toast('Orders could not load: ' + (err.code || err.message)));
+  }, err=> { if (!isTopRole() && err.code === 'permission-denied') return; toast('Orders could not load: ' + (err.code || err.message)); });
 }
 
 /* ---------- final delivery settlement: automatic totals, +/- check, print and PDF ---------- */
@@ -4453,7 +4455,7 @@ function renderLandingDash(){
       <td>${l.cn ? '<b>' + esc(l.cn) + '</b>' : '<span class="muted">Not sent</span>'}</td>
       <td style="white-space:nowrap">${l.cn
         ? `<button class="btn ghost" data-lbl="${esc(l.id)}" style="padding:5px 9px">Print label</button>`
-        : `<button class="btn primary" data-sf="${esc(l.id)}" style="padding:5px 9px">Send to Steadfast</button>`}</td></tr>`).join('');
+        : isTopRole() ? `<button class="btn primary" data-sf="${esc(l.id)}" style="padding:5px 9px">Send to Steadfast</button>` : ''}</td></tr>`).join('');
   body.innerHTML = `<div class="head"><div><h1>Landing dashboard</h1><div class="sub">Confirmed landing-page customers. Send them to Steadfast from here.</div></div></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px">${cards}</div>
     <div class="card"><div class="tablewrap"><table><thead><tr><th>Order</th><th>Customer</th><th>Page</th><th>Address</th><th class="r">Total</th><th class="r">Due</th><th>CN</th><th></th></tr></thead>
@@ -7647,6 +7649,25 @@ $('#lpOv').addEventListener('click', e=>{ if (e.target.id==='lpOv') $('#lpOv').c
 
 
 const LSTAT = { waiting:['Waiting','pend'], submitted:['Submitted','out'], confirmed:['Confirmed','ok'], cancelled:['Cancelled','cx'] };
+let lpoEditId = null;
+function lpoEditHtml(l){
+  if (!isTopRole() || (l.status !== 'confirmed' && l.status !== 'cancelled')) return '';
+  const b = (attr, text) => `<button class="btn" ${attr} style="padding:3px 8px;margin-left:6px">${text}</button>`;
+  if (String(lpoEditId) !== String(l.id)) return b(`data-edit="${esc(l.id)}"`, 'Edit');
+  const to = l.status === 'confirmed' ? 'cancelled' : 'confirmed';
+  return b(`data-set="${to}" data-id="${esc(l.id)}"`, to === 'confirmed' ? 'Confirm order' : 'Cancel order') + b(`data-edit="${esc(l.id)}"`, 'Close');
+}
+async function setLeadStatus(l, status){
+  if (!l || !isTopRole()) return;
+  lpoEditId = null;
+  // never confirmed before: run the normal confirm so it gets an order number
+  if (status === 'confirmed' && !l.invoice){ await confirmLead(l); renderLPOrders(); return; }
+  try { if (l.fid) await FB.db.collection('leadInbox').doc(l.fid).update({ status }); }
+  catch(e){ toast('Status not changed: ' + (e.code || e.message)); return; }
+  l.status = status;
+  renderLPOrders(); renderLandingDash();
+  toast(status === 'cancelled' && l.cn ? 'Cancelled. Also cancel CN ' + l.cn + ' in Steadfast' : 'Status changed to ' + LSTAT[status][0]);
+}
 function renderLPOrders(){
   saveState();
   const sel = $('#lpoPage');
@@ -7670,11 +7691,13 @@ function renderLPOrders(){
     if (l.status==='waiting' || l.status==='submitted')
       act = `<button class="btn" data-c="${l.id}" style="padding:5px 9px">Confirm</button> <button class="btn" data-x="${l.id}" style="padding:5px 9px">Cancel</button>`;
     if (l.status==='confirmed'){
-      act = `<span class="lnk">${esc(l.invoice)}</span> ${l.cn ? `<b>CN ${esc(l.cn)}</b>` : `<button class="btn primary" data-sf="${esc(l.id)}" style="padding:5px 9px">Send to Steadfast</button>`}`;
+      act = `<span class="lnk">${esc(l.invoice)}</span> ${l.cn ? `<b>CN ${esc(l.cn)}</b>` : ''}`;
     }
-    return `<tr><td>${fmtDate(l.at)} ${fmtTime(l.at)}</td><td>${esc(l.pageTitle)}</td><td>${esc(l.name||'—')}${l.total ? `<div class="hint">Qty ${l.qty} ${l.variation ? '· '+esc(l.variation) : ''} · ${fmt(l.total)}</div>` : ''}</td><td>${esc(l.phone||'—')}</td><td>${esc(l.district||'—')}</td><td><span class="st ${LSTAT[l.status][1]}">${LSTAT[l.status][0]}</span></td><td>${act}</td></tr>`;
+    return `<tr><td>${fmtDate(l.at)} ${fmtTime(l.at)}</td><td>${esc(l.pageTitle)}</td><td>${esc(l.name||'—')}${l.total ? `<div class="hint">Qty ${l.qty} ${l.variation ? '· '+esc(l.variation) : ''} · ${fmt(l.total)}</div>` : ''}</td><td>${esc(l.phone||'—')}</td><td>${esc(l.district||'—')}</td><td><span class="st ${LSTAT[l.status][1]}">${LSTAT[l.status][0]}</span>${lpoEditHtml(l)}</td><td>${act}</td></tr>`;
   }).join('') : '<tr><td colspan="7" class="empty" style="padding:22px">No orders from landing pages yet.</td></tr>';
   const find = id => STATE.leads.find(x=>String(x.id)===String(id));
+  $('#lpoBody').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{ lpoEditId = lpoEditId === b.dataset.edit ? null : b.dataset.edit; renderLPOrders(); });
+  $('#lpoBody').querySelectorAll('[data-set]').forEach(b=>b.onclick=()=>setLeadStatus(find(b.dataset.id), b.dataset.set));
   $('#lpoBody').querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>confirmLead(find(b.dataset.c)));
   $('#lpoBody').querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{ const l=find(b.dataset.x); l.status='cancelled'; if (l.fid) FB.db.collection('leadInbox').doc(l.fid).update({ status:'cancelled' }).catch(()=>{}); renderLPOrders(); toast('Order cancelled'); });
   $('#lpoBody').querySelectorAll('[data-send]').forEach(b=>b.onclick=()=>{
