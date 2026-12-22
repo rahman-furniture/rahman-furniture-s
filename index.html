@@ -1136,7 +1136,7 @@ document.addEventListener('keydown', e=>{ if (e.key==='Escape') closeAsk(); });
 let ROLE = 'owner';
 const ROLE_NAME = { owner:'Admin', admin:'Owner', manager:'Manager', staff:'Staff', customer:'Customer' };
 const curName = () => (ACCOUNT && ACCOUNT.name) || (ROLE === 'owner' ? 'Masum Billah' : ROLE_NAME[ROLE]);
-function mainInvoices(){ return mainInvoices().filter(i => i.src !== 'landing'); }
+function mainInvoices(){ return STATE.invoices.filter(i => i.src !== 'landing'); }
 function visibleInvoices(){
   if (ROLE==='customer') return [];
   if (isStaff()) return mainInvoices().filter(i=>i.staff===curName());
@@ -2899,6 +2899,7 @@ function initFirebase(){
     if (!listenersOn){
       listenersOn = true;
       attachInvoiceListener();
+      if (!isTopRole() && Array.isArray(MY_ACCESS) && MY_ACCESS.includes('landing|Orders from pages')) attachLeadInbox();
       if (isTopRole()){ attachBackupStatus(); mirrorBackup(); attachRunsListener(); syncRunsSoon(); attachLeadInbox(); syncLandingSoon(); attachReportInbox(); }
     }
   });
@@ -4119,21 +4120,23 @@ async function syncLandingNow(){
   landingSlugs = now;
 }
 function attachLeadInbox(){
+  let seeded = false;
   FB.db.collection('leadInbox').onSnapshot(snap=>{
-    let added = false;
-    snap.docChanges().forEach(ch=>{
-      if (ch.type !== 'added' || ch.doc.metadata.hasPendingWrites) return;
-      const d = ch.doc.data();
-      STATE.leads.unshift({ id: Date.now() + Math.random(), pageId:d.pageId, pageTitle:d.pageTitle || '', status:'submitted', at:new Date(d.at || Date.now()),
-        name:d.name || '', phone:d.phone || '', division:d.division || '', district:d.district || '', address:d.address || '',
-        qty:+d.qty || 1, variation:d.variation || '', total:+d.total || 0, zone:d.zone || '', delivery:+d.delivery || 0, courier:null, invoice:null });
+    const fresh = [];
+    snap.docChanges().forEach(ch=>{ if (ch.type === 'added' && seeded && !ch.doc.metadata.hasPendingWrites) fresh.push(ch.doc.data()); });
+    STATE.leads = snap.docs.map(doc=>{ const d = doc.data(); return { id: doc.id, fid: doc.id, pageId:d.pageId, pageTitle:d.pageTitle || '', status:d.status || 'submitted', at:new Date(d.at || Date.now()),
+      name:d.name || '', phone:d.phone || '', division:d.division || '', district:d.district || '', address:d.address || '',
+      qty:+d.qty || 1, variation:d.variation || '', total:+d.total || 0, zone:d.zone || '', delivery:+d.delivery || 0,
+      courier:d.courier || null, invoice:d.invoice || null, confirmedBy:d.confirmedBy || '' }; }).sort((a,b)=> b.at - a.at);
+    seeded = true;
+    fresh.forEach(d=>{
       notify({ from:d.name || 'Customer', role:'Landing page · ' + (d.pageTitle || ''), type:'note', invoice:{ no:'New order', customer:d.name || '' },
         text:'Order: ' + (d.qty || 1) + ' × ' + (d.pageTitle || '') + (d.variation ? ' (' + d.variation + ')' : '') + ', total ' + fmt(d.total || 0) + '. Phone: ' + (d.phone || '') + '.' });
-      ch.doc.ref.delete().catch(()=>{});
-      added = true;
     });
-    if (added){ saveState(); if ($('#v-lpo') && $('#v-lpo').classList.contains('on')) renderLPOrders(); renderBadge(); }
-  });
+    saveState();
+    if ($('#v-lpo') && $('#v-lpo').classList.contains('on')) renderLPOrders();
+    renderBadge();
+  }, err=> toast('Orders could not load: ' + (err.code || err.message)));
 }
 
 /* ---------- final delivery settlement: automatic totals, +/- check, print and PDF ---------- */
@@ -7638,9 +7641,9 @@ function renderLPOrders(){
              ${l.invoice ? `<span class="lnk" data-inv="${l.invoice}">${l.invoice}</span>` : ''}`;
     return `<tr><td>${fmtDate(l.at)} ${fmtTime(l.at)}</td><td>${esc(l.pageTitle)}</td><td>${esc(l.name||'—')}${l.total ? `<div class="hint">Qty ${l.qty} ${l.variation ? '· '+esc(l.variation) : ''} · ${fmt(l.total)}</div>` : ''}</td><td>${esc(l.phone||'—')}</td><td>${esc(l.district||'—')}</td><td><span class="st ${LSTAT[l.status][1]}">${LSTAT[l.status][0]}</span></td><td>${act}</td></tr>`;
   }).join('') : '<tr><td colspan="7" class="empty" style="padding:22px">No orders from landing pages yet.</td></tr>';
-  const find = id => STATE.leads.find(x=>x.id===+id);
+  const find = id => STATE.leads.find(x=>String(x.id)===String(id));
   $('#lpoBody').querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>confirmLead(find(b.dataset.c)));
-  $('#lpoBody').querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{ const l=find(b.dataset.x); l.status='cancelled'; renderLPOrders(); toast('Order cancelled'); });
+  $('#lpoBody').querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{ const l=find(b.dataset.x); l.status='cancelled'; if (l.fid) FB.db.collection('leadInbox').doc(l.fid).update({ status:'cancelled' }).catch(()=>{}); renderLPOrders(); toast('Order cancelled'); });
   $('#lpoBody').querySelectorAll('[data-send]').forEach(b=>b.onclick=()=>{
     const l=find(b.dataset.send), c=$('#lpoBody').querySelector(`[data-cour="${l.id}"]`).value;
     l.courier = { name:c, status:'Queued · API not connected yet' };
@@ -7650,20 +7653,22 @@ function renderLPOrders(){
 }
 async function confirmLead(l){
   if (!l || !l.name){ toast('No customer details yet'); return; }
+  if (l.status === 'confirmed'){ toast('Already confirmed · invoice ' + l.invoice); return; }
   const p = STATE.pages.find(x=>x.id===l.pageId);
   const unit = p ? (p.price||0) : 0;
   const pname = (p ? (p.product||p.title) : 'Product') + (l.variation ? ' · ' + l.variation : '');
   const items = [{ name:pname, qty:l.qty||1, rate:unit }];
   if (l.delivery>0) items.push({ name:'Delivery charge', qty:1, rate:l.delivery });
   const total = l.total || items.reduce((a,x)=>a+x.qty*x.rate,0);
-  const inv = { no: await nextInvoiceNo(), date:new Date(), staff:'Landing page', src:'landing', status:'approved',
+  const inv = { no: await nextInvoiceNo(), date:new Date(), staff: curName(), staffUid: (FB.auth.currentUser && FB.auth.currentUser.uid) || '', fromLanding: true, status:'approved',
     customer:l.name, phone:l.phone, alt:'', dist:l.district,
     addr:[l.division,l.district,l.address].filter(Boolean).join(', '), time:'',
     items, total, paid:0, due:total, history:[] };
   addHist(inv, 'Created from landing page ' + l.pageTitle);
   STATE.invoices.push(inv);
   saveInvoiceDoc(inv);
-  l.status = 'confirmed'; l.invoice = inv.no;
+  l.status = 'confirmed'; l.invoice = inv.no; l.confirmedBy = curName();
+  if (l.fid) FB.db.collection('leadInbox').doc(l.fid).update({ status:'confirmed', invoice:inv.no, confirmedBy:curName(), confirmedAt:new Date().toISOString() }).catch(e=> toast('Order status not saved: ' + (e.code || e.message)));
   renderLPOrders(); renderDashboard(); toast('Confirmed · invoice ' + inv.no);
 }
 
