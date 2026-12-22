@@ -840,7 +840,8 @@ input.sw:focus-visible{outline:2px solid #A87C3D;outline-offset:2px}
       </div>
 
       <div class="view" id="v-lpo">
-        <div class="head"><div><h1>Orders from pages</h1><div class="sub" id="lpoSub"></div></div></div>
+        <div class="head"><div><h1>Orders from pages</h1><div class="sub" id="lpoSub"></div></div><div><select id="lpoPage" style="min-width:220px"></select></div></div>
+        <div id="lpoSum" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px"></div>
         <div class="card">
           <table class="tbl">
             <thead><tr><th>Time</th><th>Page</th><th>Name</th><th>Phone</th><th>District</th><th>Status</th><th>Action</th></tr></thead>
@@ -1040,6 +1041,7 @@ const OWNER = [
   { key:'settings', icon:'gear', title:'Settings', crumb:'Settings', groups:[
     { name:'Company', items:['Company profile','Invoice design','Branches'] },
     { name:'SMS Hub', items:['Provider & balance','Where SMS is used','Templates','Bulk SMS','Logs'] },
+    { name:'Courier', items:['Steadfast'] },
     { name:'Security', items:['Security'] } ]}
 ];
 
@@ -1134,10 +1136,11 @@ document.addEventListener('keydown', e=>{ if (e.key==='Escape') closeAsk(); });
 let ROLE = 'owner';
 const ROLE_NAME = { owner:'Admin', admin:'Owner', manager:'Manager', staff:'Staff', customer:'Customer' };
 const curName = () => (ACCOUNT && ACCOUNT.name) || (ROLE === 'owner' ? 'Masum Billah' : ROLE_NAME[ROLE]);
+function mainInvoices(){ return mainInvoices().filter(i => i.src !== 'landing'); }
 function visibleInvoices(){
   if (ROLE==='customer') return [];
-  if (isStaff()) return STATE.invoices.filter(i=>i.staff===curName());
-  return STATE.invoices.filter(i=>i.status!=='pending' && i.status!=='rejected');
+  if (isStaff()) return mainInvoices().filter(i=>i.staff===curName());
+  return mainInvoices().filter(i=>i.status!=='pending' && i.status!=='rejected');
 }
 function isTop(){ return ROLE==='owner' || ROLE==='admin'; }
 function canEditInv(inv){
@@ -1477,7 +1480,7 @@ $('#backAdmin').onclick = ()=>{
 function monthStart(){ const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), 1); }
 function inThisMonth(d){ return new Date(d) >= monthStart(); }
 function myMonthInvoices(){
-  return STATE.invoices.filter(i => i.staff===curName() && inThisMonth(i.date) && i.status!=='rejected' && i.status!=='cancelled');
+  return mainInvoices().filter(i => i.staff===curName() && inThisMonth(i.date) && i.status!=='rejected' && i.status!=='cancelled');
 }
 function myPayoutsThisMonth(){
   return STATE.payouts.filter(x => ACCOUNT && x.accId===ACCOUNT.id && inThisMonth(x.at));
@@ -1500,7 +1503,7 @@ function renderStaffDash(){
   $('#sCommPend').textContent = commPend ? 'Pending commission: ' + fmt(commPend) + ' (after delivery)' : '';
   $('#sCommPend').className = commPend ? 'blink' : '';
   $('#sSalary').textContent = fmt(salary); $('#sEarned').textContent = fmt(earned); $('#sPaid').textContent = fmt(paid);
-  const rej = STATE.invoices.filter(i => i.staff===curName() && i.status==='rejected' && !list.includes(i));
+  const rej = mainInvoices().filter(i => i.staff===curName() && i.status==='rejected' && !list.includes(i));
   const rows = [...list, ...rej].sort((a,b)=>new Date(b.date)-new Date(a.date));
   $('#sRecent').innerHTML = rows.length ? rows.map(i=>{
     const c = i.status==='delivered' ? Math.round(i.total*COMMISSION) : null;
@@ -1514,7 +1517,7 @@ function renderStaffDash(){
 $('#sNew').onclick = ()=>openForm(null);
 
 function statementData(){
-  const list = STATE.invoices.filter(i => i.staff===curName() && inThisMonth(i.date) && i.status!=='rejected' && i.status!=='cancelled')
+  const list = mainInvoices().filter(i => i.staff===curName() && inThisMonth(i.date) && i.status!=='rejected' && i.status!=='cancelled')
                              .sort((a,b)=>new Date(a.date)-new Date(b.date));
   const rows = list.map(i=>{
     const delivered = i.status==='delivered';
@@ -1671,7 +1674,7 @@ function renderAccounts(){
 
 /* ---------- Sales lists: Approved, Rejected, Customers ---------- */
 function renderQueue(title, filterFn){
-  const rows = STATE.invoices.filter(filterFn).sort((a,b)=>parseInt(b.no,10)-parseInt(a.no,10));
+  const rows = mainInvoices().filter(filterFn).sort((a,b)=>parseInt(b.no,10)-parseInt(a.no,10));
   $('#listTitle').textContent = title;
   $('#listSub').textContent = rows.length + ' invoice' + (rows.length===1 ? '' : 's');
   $('#listBody').innerHTML = rows.length
@@ -1681,15 +1684,15 @@ function renderQueue(title, filterFn){
 }
 function renderCustomers(){
   const map = {};
-  STATE.invoices.filter(i=>i.status!=='cancelled').forEach(i=>{
+  mainInvoices().filter(i=>i.status!=='cancelled').forEach(i=>{
     const key = (i.phone || i.customer || '').replace(/\D/g,'') || i.customer;
     const c = map[key] || (map[key] = { name:i.customer, phone:i.phone||'', dist:i.dist||'', count:0, total:0, due:0, last:i.date });
-    c.count++; c.total += i.total; c.due += i.due;
+    c.count++; c.total += i.total; c.due += i.due; c.delivered = (c.delivered || 0) + (i.status === 'delivered' ? 1 : 0);
     if (new Date(i.date) > new Date(c.last)) c.last = i.date;
   });
   const rows = Object.values(map).sort((a,b)=>b.total-a.total);
   $('#custBody').innerHTML = rows.length
-    ? rows.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.phone)}</td><td>${esc(c.dist)}</td><td class="r num">${c.count}</td><td class="r num">${fmt(c.total)}</td><td class="r num" style="color:${c.due>0?'var(--rust)':'inherit'}">${fmt(c.due)}</td><td>${fmtDate(c.last)}</td></tr>`).join('')
+    ? rows.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.phone)}</td><td>${esc(c.dist)}</td><td class="r num">${c.count}</td><td class="r num">${fmt(c.total)}</td><td class="r num" style="color:${c.due>0?'var(--rust)':'inherit'}">${fmt(c.due)}</td><td>${fmtDate(c.last)} · delivered ${c.delivered || 0} <button class="btn ghost" data-sfphone="${esc(c.phone)}" style="padding:4px 8px">Steadfast check</button></td></tr>`).join('')
     : '<tr><td colspan="7" class="empty" style="padding:22px">No customers yet.</td></tr>';
 }
 
@@ -2329,7 +2332,7 @@ function delSettle(){
 const RPT_TABS = { 'Reports':'summary', 'Staff & branch':'staff', 'Sales':'sales', 'Collection & due':'collect', 'Expenses':'exp', 'Profit & loss':'pl' };
 let rptTab = 'summary', rptFrom = null, rptTo = null;
 const inRpt = d => { const x = new Date(d); return x >= new Date(rptFrom+'T00:00:00') && x <= new Date(rptTo+'T23:59:59'); };
-function rptInvoices(){ return STATE.invoices.filter(i => inRpt(i.date) && i.status!=='cancelled' && i.status!=='rejected'); }
+function rptInvoices(){ return mainInvoices().filter(i => inRpt(i.date) && i.status!=='cancelled' && i.status!=='rejected'); }
 function rptRuns(){ return STATE.runs.filter(r => inRpt(r.date)); }
 function rptPurchases(){ return STATE.pos.filter(po => po.status==='Received' && po.receivedAt && inRpt(po.receivedAt)).reduce((a,po)=>a+po.items.reduce((x,it)=>x+it.qty*it.cost,0),0); }
 function rptPayouts(){ return STATE.payouts.filter(x => inRpt(x.at)).reduce((a,x)=>a+x.amount,0); }
@@ -2468,6 +2471,10 @@ function sealHtml(inv){
   return `<div class="seal ${s.kind}"><div>${s.word}<small>${s.date.toLocaleDateString('en-GB')}</small></div></div>`;
 }
 function invoiceHTML(inv){
+  const base = invoiceHTMLBase(inv);
+  return base + (inv.cn ? `<div style="text-align:center;font-weight:800;margin:6px 0;font-size:14px">Steadfast CN: ${esc(inv.cn)}</div>` : '');
+}
+function invoiceHTMLBase(inv){
   const P = '#printArea .iv2';
   const logo = document.querySelector('.brand img') ? document.querySelector('.brand img').src : '';
   const qrImg = qrUri('https://www.facebook.com/rahman.furniture123/');
@@ -3888,7 +3895,7 @@ function salaryRows(mk){
     const worked = (s.days == null || s.days === '') ? days : Math.min(days, +s.days || 0);
     const salary = +a.salary || 0;
     const basic = worked < days ? Math.round(salary / days * worked) : salary;
-    const sales = STATE.invoices.filter(i => i.staff === a.name && i.status === 'delivered' && monthKey(new Date(i.date)) === mk)
+    const sales = mainInvoices().filter(i => i.staff === a.name && i.status === 'delivered' && monthKey(new Date(i.date)) === mk)
       .reduce((x,i) => x + (+i.total || 0), 0);
     const commission = Math.round(sales * COMMISSION);
     const advance = ledgerAdvanceIn(a.id, mk) + (+s.deduct || 0);
@@ -4353,6 +4360,108 @@ async function renderDriverLinks(){
     if (!confirm('Revoke this link? The driver will no longer see the invoices.')) return;
     try { await FB.db.collection('driverLinks').doc(b.dataset.dlrevoke).delete(); toast('Link revoked'); renderDriverLinks(); } catch(e){ toast('Could not revoke: ' + (e.code || e.message)); }
   });
+}
+
+/* ---------- Steadfast courier: via the Worker (keys stay there) ---------- */
+async function sfCall(op, extra){
+  const r = await adminCall('courier-steadfast', Object.assign({ op }, extra || {}));
+  if (!r || !r.ok) throw new Error((r && (r.error || (r.data && (r.data.message || JSON.stringify(r.data))))) || 'Steadfast did not answer');
+  return r;
+}
+async function sendToSteadfast(inv){
+  if (inv.cn){ toast('Already sent. CN: ' + inv.cn); return; }
+  const btn = document.getElementById('sfSend'); if (btn) btn.disabled = true;
+  try {
+    const r = await sfCall('create', { order: { invoice: inv.no, name: inv.customer || '', phone: inv.phone || '', address: inv.addr || '', cod: Math.max(0, +inv.due || 0), note: '' } });
+    inv.cn = r.cn; inv.courier = 'Steadfast'; inv.cnAt = new Date().toISOString();
+    addHist(inv, 'Sent to Steadfast · CN ' + r.cn);
+    saveInvoiceDoc(inv); renderInvoice(inv.no);
+    toast('Sent to Steadfast · CN ' + r.cn);
+  } catch(e){ toast('Steadfast: ' + (e.message || e)); if (btn) btn.disabled = false; }
+}
+function printCourierLabel(inv){
+  const bc = inv.cn ? barcodeSvgHtml(inv.cn, 14) : '';
+  $('#printArea').innerHTML = `<style>@page{size:100mm 150mm;margin:4mm}
+      .cl{font-family:Arial,sans-serif;color:#000;width:92mm;border:1px solid #000;padding:3mm;box-sizing:border-box}
+      .cl .cn{font-size:20px;font-weight:900;text-align:center;margin-top:2mm}
+      .cl .big{font-size:16px;font-weight:800}
+      .cl .row{display:flex;justify-content:space-between;font-size:12px;margin-top:2mm}
+      .cl .addr{font-size:12px;margin-top:2mm}
+    </style><div class="cl">
+      <div style="font-size:12px;font-weight:700">RAHMAN FURNITURE · +880 1794-526688</div>
+      <div class="bc" style="margin-top:2mm">${bc}</div>
+      <div class="cn">${esc(inv.cn || 'NO CN YET')}</div>
+      <div class="big" style="margin-top:3mm">${esc(inv.customer || '')}</div>
+      <div class="row"><span>${esc(inv.phone || '')}</span><span>Invoice ${esc(inv.no)}</span></div>
+      <div class="addr">${esc(inv.addr || '')}</div>
+      <div class="row big"><span>COD</span><span>${fmt(Math.max(0, +inv.due || 0))}</span></div>
+    </div>`;
+  setTimeout(()=>{ try { window.print(); } catch(e){ toast('Printing is not available in this preview'); } }, 120);
+}
+function sfBar(inv){
+  let bar = document.getElementById('sfBar');
+  if (!bar){ bar = document.createElement('div'); bar.id = 'sfBar'; bar.style.margin = '10px 0'; const s = $('#iSub'); if (s) s.insertAdjacentElement('afterend', bar); }
+  if (!bar) return;
+  if (inv.status === 'cancelled'){ bar.innerHTML = ''; return; }
+  bar.innerHTML = inv.cn
+    ? `<div class="card" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 14px"><span class="lbl">Steadfast CN</span><b style="font-size:16px">${esc(inv.cn)}</b><span style="flex:1"></span><button class="btn ghost" id="sfLabel">Print courier label</button></div>`
+    : `<div class="card" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 14px"><span class="muted">Not sent to Steadfast yet</span><span style="flex:1"></span><button class="btn primary" id="sfSend">Send to Steadfast</button></div>`;
+  const s1 = document.getElementById('sfSend'); if (s1) s1.onclick = ()=> sendToSteadfast(inv);
+  const s2 = document.getElementById('sfLabel'); if (s2) s2.onclick = ()=> printCourierLabel(inv);
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest && e.target.closest('[data-sfphone]');
+  if (!b) return;
+  const phone = b.dataset.sfphone;
+  if (!phone){ toast('This customer has no phone number'); return; }
+  b.disabled = true;
+  try {
+    const r = await sfCall('fraud', { phone });
+    const d = r.data || {};
+    await uiAlert('Steadfast check · ' + phone, 'Delivered: ' + (d.total_delivered ?? d.delivered ?? '—') + '   Cancelled: ' + (d.total_cancelled ?? d.cancelled ?? '—') + '   (raw: ' + JSON.stringify(d).slice(0, 180) + ')');
+  } catch(err){ toast('Steadfast: ' + (err.message || err)); }
+  finally { b.disabled = false; }
+});
+function renderSteadfast(){
+  const body = $('#setBody');
+  body.innerHTML = `<div class="card" style="margin-bottom:14px">
+    <div class="hd"><h3>Steadfast courier</h3><span class="hint">Only the owner and admin can see or change these keys</span></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-bottom:12px">
+      <label class="field"><span>API Key</span><input id="sfKey" type="password" autocomplete="off" placeholder="Paste the API Key"></label>
+      <label class="field"><span>Secret Key</span><input id="sfSecret" type="password" autocomplete="off" placeholder="Paste the Secret Key"></label>
+    </div>
+    <div id="sfStatus" class="muted" style="margin-bottom:12px">Checking…</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <button class="btn primary" id="sfSave">Save keys</button>
+      <button class="btn ghost" id="sfTest">Test connection</button>
+      <button class="btn ghost" id="sfClear">Remove keys</button>
+    </div></div>`;
+  const status = async () => {
+    try {
+      const s = await FB.db.collection('private').doc('steadfast').get();
+      const d = s.exists ? s.data() : null;
+      $('#sfStatus').textContent = d && d.apiKey ? 'Keys saved (API Key ends with …' + String(d.apiKey).slice(-4) + ')' : 'No keys saved yet.';
+    } catch(e){ $('#sfStatus').textContent = 'Could not read the saved keys: ' + (e.code || e.message); }
+  };
+  status();
+  $('#sfSave').onclick = async ()=>{
+    const apiKey = $('#sfKey').value.trim(), secretKey = $('#sfSecret').value.trim();
+    if (!apiKey || !secretKey){ toast('Paste both the API Key and the Secret Key'); return; }
+    try {
+      await FB.db.collection('private').doc('steadfast').set({ apiKey, secretKey, updated: new Date().toISOString() });
+      $('#sfKey').value = ''; $('#sfSecret').value = '';
+      toast('Keys saved'); status();
+    } catch(e){ toast('Keys not saved: ' + (e.code || e.message)); }
+  };
+  $('#sfClear').onclick = async ()=>{
+    if (!confirm('Remove the saved Steadfast keys?')) return;
+    try { await FB.db.collection('private').doc('steadfast').delete(); toast('Keys removed'); status(); }
+    catch(e){ toast('Could not remove: ' + (e.code || e.message)); }
+  };
+  $('#sfTest').onclick = async ()=>{
+    try { const r = await sfCall('balance'); const b = r.data && (r.data.current_balance ?? r.data.balance); toast('Connected' + (b != null ? ' · balance ' + fmt(b) : '')); }
+    catch(e){ toast('Steadfast: ' + (e.message || e)); }
+  };
 }
 function renderSettleDash(){
   const body = $('#setBody');
@@ -5381,7 +5490,7 @@ function assistantContext(){
   const drop = ['photos','photo','src','hist','history','logs'];
   const slim = o => { const c = {}; for (const k in o){ if (drop.includes(k)) continue; const v = o[k];
     if (typeof v === 'string') c[k] = v.slice(0, 200); else if (Array.isArray(v)) c[k] = v.slice(0, 25); else c[k] = v; } return c; };
-  const invs = (isTop() ? STATE.invoices : visibleInvoices()).map(slim).sort((x,y)=> parseInt(y.no,10) - parseInt(x.no,10)).slice(0, 400);
+  const invs = (isTop() ? mainInvoices() : visibleInvoices()).map(slim).sort((x,y)=> parseInt(y.no,10) - parseInt(x.no,10)).slice(0, 400);
   const runs = (STATE.runs || []).slice(0, 80).map(slim);
   const prods = (STATE.products || []).slice(0, 300).map(p => ({ name:p.name, price: p.price ?? p.sell ?? p.mrp ?? 0 }));
   let txt = JSON.stringify({ invoices: invs, deliveryRuns: runs, products: prods });
@@ -6339,7 +6448,7 @@ function showView(){
   else if (['Stock report','Products','Movements','Stock count','Transfers','Purchase orders','Suppliers', ...BRANDS].includes(current.item)){ $('#v-inv').classList.add('on'); renderInv(current.item); }
   else if (['Today\'s runs','Confirmations','Cash custody','Drivers','Vehicles','Settlements'].includes(current.item)){ $('#v-del').classList.add('on'); renderDel(current.item); }
   else if (RPT_TABS[current.item]){ $('#v-rpt').classList.add('on'); rptTab = RPT_TABS[current.item]; renderReports(); }
-  else if (current.item==='Settlements'){ $('#v-settle').classList.add('on'); renderSettlement(); } else if (current.item==='Settlement dashboard'){ $('#v-settle').classList.add('on'); renderSettleDash(); } else if (current.item==='Driver invoice links'){ $('#v-settle').classList.add('on'); renderDriverLinks(); }
+  else if (current.item==='Settlements'){ $('#v-settle').classList.add('on'); renderSettlement(); } else if (current.item==='Settlement dashboard'){ $('#v-settle').classList.add('on'); renderSettleDash(); } else if (current.item==='Driver invoice links'){ $('#v-settle').classList.add('on'); renderDriverLinks(); } else if (current.item==='Steadfast'){ $('#v-settle').classList.add('on'); renderSteadfast(); }
   else if (current.item==='Advance ledger'){ $('#v-ledger').classList.add('on'); renderLedger(); }
   else if (current.item==='Expense sheets'){ $('#v-exp').classList.add('on'); renderExpSheet(); }
   else if (current.item==='Letter pad'){ $('#v-letter').classList.add('on'); renderLetter(); }
@@ -6383,7 +6492,7 @@ function runSearch(){
   const digits = /^[\d\s+\-]+$/.test(q) ? q.replace(/\D/g, '').replace(/^880/, '0') : '';
   const has = (...vals) => vals.some(v => sNorm(v).includes(q) || (digits.length >= 3 && sNorm(v).replace(/\D/g, '').replace(/^880/, '0').includes(digits)));
   const go = (section, item) => () => { page = null; current = { section, item }; refresh(); };
-  searchHits = STATE.invoices.filter(i => has(i.no, i.customer, i.phone, i.alt, i.altPhone, i.phone2, i.staff))
+  searchHits = mainInvoices().filter(i => has(i.no, i.customer, i.phone, i.alt, i.altPhone, i.phone2, i.staff))
     .sort((a,b) => new Date(b.date) - new Date(a.date))
     .map(i => ({ title:'#' + i.no + ' · ' + (i.customer || ''), sub:[i.phone, i.staff, fmt(i.total), ST[i.status] ? ST[i.status][0] : ''].filter(Boolean).join(' · '), run:() => openInvoice(i.no) }));
   if (isTopRole() || !isStaff()){
@@ -6439,6 +6548,7 @@ function renderInvoice(no){
   const idx = FLOW.findIndex(f=>f[0]===inv.status);
   $('#iTitle').textContent = inv.no;
   $('#iSub').textContent = fmtDate(inv.date) + ' · ' + fmtTime(inv.date) + ' · Sold by ' + inv.staff;
+  sfBar(inv);
   $('#iKv').innerHTML = [
     ['Customer', inv.customer], ['Phone', inv.phone], ['Alt phone', inv.alt || '—'],
     ['District', inv.dist || '—'], ['Address', inv.addr || '—'], ['Delivery time', inv.time || '—'],
@@ -6815,7 +6925,7 @@ function renderDashboard(){
   $('#hCollected').textContent = sales ? Math.round(collected/sales*100) + '% of sales' : 'Amount received';
   $('#hDue').textContent = dueCount ? dueCount + ' invoices' : 'Outstanding balance';
 
-  const recent = [...(isTop() ? STATE.invoices : visibleInvoices())].sort((a,b)=>parseInt(b.no,10)-parseInt(a.no,10));
+  const recent = [...(isTop() ? mainInvoices() : visibleInvoices())].sort((a,b)=>parseInt(b.no,10)-parseInt(a.no,10));
   $('#recentBody').innerHTML = recent.length
     ? recent.map(i=>`<tr><td><span class="lnk" data-no="${esc(i.no)}">${esc(i.no)}</span></td><td>${esc(i.customer)}</td><td>${esc(i.staff || i.auth || '')}</td><td class="r num">${fmt(i.total)}</td><td class="r num" style="color:${i.due>0?'var(--rust)':'inherit'}">${fmt(i.due)}</td><td><span class="st ${ST[i.status][1]}">${ST[i.status][0]}</span></td><td><button class="btn" data-no="${esc(i.no)}" style="padding:5px 10px">Track</button></td></tr>`).join('')
     : '<tr><td colspan="7" class="empty" style="padding:22px">No invoices yet. New invoices will show here.</td></tr>';
@@ -6835,7 +6945,7 @@ let lastRows = [], lastSum = null;
 function renderReport(){
   if (!$('#rFrom').value || !$('#rTo').value) return;
   const f = new Date($('#rFrom').value+'T00:00:00'), t = new Date($('#rTo').value+'T23:59:59');
-  const all = (isStaff() ? STATE.invoices.filter(i=>i.staff===curName()) : STATE.invoices).filter(i=>{ const d=new Date(i.date); return d>=f && d<=t; })
+  const all = (isStaff() ? mainInvoices().filter(i=>i.staff===curName()) : STATE.invoices).filter(i=>{ const d=new Date(i.date); return d>=f && d<=t; })
                             .sort((a,b)=>new Date(b.date)-new Date(a.date));
   const groups = {
     delivered: all.filter(i=>i.status==='delivered'),
@@ -7166,6 +7276,16 @@ const slugify = t => (t||'page').toLowerCase().replace(/[^a-z0-9]+/g,'-').replac
 const LP_BASE = location.hostname.endsWith('github.io') ? location.href.replace(/[?#].*$/,'').replace(/[^/]*$/,'') : 'https://rahman-furniture.github.io/rahman-furniture-s/';
 const pageLink = p => LP_BASE + 'lp.html?s=' + encodeURIComponent(p.slug);
 const leadsFor = p => STATE.leads.filter(l=>l.pageId===p.id);
+function pageAccounts(p){
+  const leads = leadsFor(p);
+  const confirmed = leads.filter(l => l.invoice);
+  const invs = confirmed.map(l => (STATE.invoices || []).find(i => String(i.no) === String(l.invoice))).filter(Boolean);
+  const sales = invs.reduce((a, i) => a + (+i.total || 0), 0);
+  const collected = invs.reduce((a, i) => a + (+i.paid || 0), 0);
+  const due = invs.reduce((a, i) => a + (+i.due || 0), 0);
+  return { orders: confirmed.length, submitted: leads.filter(l => l.status === 'submitted').length, sales, collected, due, leads: leads.length };
+}
+
 function newPage(){
   const id = Date.now();
   const serial = Math.max(0, ...STATE.pages.map(x=>x.serial||0)) + 1;
@@ -7297,7 +7417,8 @@ function renderLPList(){
           <div class="lp-bhead"><span>#${p.serial}</span><span class="lp-st">${on?'Active':'Inactive'}</span></div>
           <div class="lp-btitle">${esc(p.title)}</div>
           <div class="hint">${pageLink(p)}</div>
-          <div class="hint">${leadsFor(p).length} leads</div>
+          <div class="hint">${leadsFor(p).length} leads · ${pageAccounts(p).orders} confirmed</div>
+           <div class="lp-acct" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:8px 0;font-size:12px"><div><div class="muted">Sales</div><b>${fmt(pageAccounts(p).sales)}</b></div><div><div class="muted">Collected</div><b>${fmt(pageAccounts(p).collected)}</b></div><div><div class="muted">Due</div><b style="color:var(--rust)">${fmt(pageAccounts(p).due)}</b></div></div>
           <div class="lp-bact">
             <button class="btn" data-tog="${p.id}">${on?'Turn off':'Turn on'}</button>
             <button class="btn" data-edit="${p.id}">Edit</button>
@@ -7491,7 +7612,21 @@ $('#lpOv').addEventListener('click', e=>{ if (e.target.id==='lpOv') $('#lpOv').c
 const LSTAT = { waiting:['Waiting','pend'], submitted:['Submitted','out'], confirmed:['Confirmed','ok'], cancelled:['Cancelled','cx'] };
 function renderLPOrders(){
   saveState();
-  const leads = STATE.leads;
+  const sel = $('#lpoPage');
+  if (sel){
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">All pages</option>' + STATE.pages.map(p => `<option value="${esc(p.id)}">${esc(p.title)}</option>`).join('');
+    sel.value = cur;
+    sel.onchange = renderLPOrders;
+  }
+  const pid = sel ? sel.value : '';
+  const allLeads = STATE.leads;
+  const leads = pid ? allLeads.filter(l => String(l.pageId) === String(pid)) : allLeads;
+  const pagesForSum = pid ? STATE.pages.filter(p => String(p.id) === String(pid)) : STATE.pages;
+  const sum = pagesForSum.reduce((a, p) => { const x = pageAccounts(p); a.orders += x.orders; a.sales += x.sales; a.collected += x.collected; a.due += x.due; a.leads += x.leads; return a; }, { orders:0, sales:0, collected:0, due:0, leads:0 });
+  const sumEl = $('#lpoSum');
+  if (sumEl) sumEl.innerHTML = [['Leads', sum.leads], ['Confirmed orders', sum.orders], ['Sales', fmt(sum.sales)], ['Collected', fmt(sum.collected)], ['Due', fmt(sum.due)]]
+    .map(([k, v]) => `<div class="card" style="padding:14px"><div class="muted" style="font-size:12px">${k}</div><div style="font-size:20px;font-weight:800;margin-top:4px">${v}</div></div>`).join('');
   $('#lpoSub').textContent = leads.length + ' leads · ' + leads.filter(l=>l.status==='submitted').length + ' submitted';
   $('#lpoBody').innerHTML = leads.length ? leads.map(l=>{
     let act = '';
@@ -7521,7 +7656,7 @@ async function confirmLead(l){
   const items = [{ name:pname, qty:l.qty||1, rate:unit }];
   if (l.delivery>0) items.push({ name:'Delivery charge', qty:1, rate:l.delivery });
   const total = l.total || items.reduce((a,x)=>a+x.qty*x.rate,0);
-  const inv = { no: await nextInvoiceNo(), date:new Date(), staff:'Landing page', status:'approved',
+  const inv = { no: await nextInvoiceNo(), date:new Date(), staff:'Landing page', src:'landing', status:'approved',
     customer:l.name, phone:l.phone, alt:'', dist:l.district,
     addr:[l.division,l.district,l.address].filter(Boolean).join(', '), time:'',
     items, total, paid:0, due:total, history:[] };
