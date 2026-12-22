@@ -844,7 +844,7 @@ input.sw:focus-visible{outline:2px solid #A87C3D;outline-offset:2px}
         <div id="lpoSum" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px"></div>
         <div class="card">
           <table class="tbl">
-            <thead><tr><th>Time</th><th>Page</th><th>Name</th><th>Phone</th><th>District</th><th>Status</th><th>Action</th></tr></thead>
+            <thead><tr><th>Time</th><th>Page</th><th>Name</th><th>Colour / Size</th><th>Phone</th><th>District</th><th>Status</th><th>Action</th></tr></thead>
             <tbody id="lpoBody"></tbody>
           </table>
         </div>
@@ -3188,6 +3188,22 @@ function syncTrack(inv){
 let LEGACY_INVOICES = null, lastSnapshotAt = 0;
 function signedInUser(){ return !!(FB && FB.auth && FB.auth.currentUser); }
 function isTopRole(){ return ROLE === 'owner' || ROLE === 'admin'; }
+/* Landing page orders have their own 5-digit series, starting at 10001 */
+async function nextLandingNo(){
+  const localMax = Math.max(10000, ...(STATE.leads || []).map(l=>String(l.invoice || '')).filter(n=>/^\d{5}$/.test(n)).map(Number));
+  if (!signedInUser()){
+    toast('Not connected to the cloud: number taken on this device only');
+    return String(localMax + 1);
+  }
+  const ref = FB.db.collection('counters').doc('landing');
+  const n = await FB.db.runTransaction(async tx=>{
+    const s = await tx.get(ref);
+    const next = Math.max(s.exists ? s.data().last : 10000, localMax) + 1;
+    tx.set(ref, { last: next });
+    return next;
+  });
+  return String(n);
+}
 async function nextInvoiceNo(){
   const localMax = Math.max(5244, ...STATE.invoices.map(i=>parseInt(i.no,10)).filter(n=>!isNaN(n)));
   if (!signedInUser()){
@@ -7649,6 +7665,7 @@ $('#lpOv').addEventListener('click', e=>{ if (e.target.id==='lpOv') $('#lpOv').c
 
 
 const LSTAT = { waiting:['Waiting','pend'], submitted:['Submitted','out'], confirmed:['Confirmed','ok'], cancelled:['Cancelled','cx'] };
+async function askCancelOrder(l){ return !!(await uiModal({ title:'Cancel this order?', text:(l.name || 'Customer') + ' · ' + (l.phone || '') + ' · ' + fmt(l.total || 0), okText:'Yes, cancel', cancelText:'No, keep it', danger:true })); }
 let lpoEditId = null;
 function lpoEditHtml(l){
   if (!isTopRole() || (l.status !== 'confirmed' && l.status !== 'cancelled')) return '';
@@ -7659,6 +7676,7 @@ function lpoEditHtml(l){
 }
 async function setLeadStatus(l, status){
   if (!l || !isTopRole()) return;
+  if (status === 'cancelled'){ const id = l.id; if (!(await askCancelOrder(l))) return; l = STATE.leads.find(x=>String(x.id)===String(id)); if (!l) return; }
   lpoEditId = null;
   // never confirmed before: run the normal confirm so it gets an order number
   if (status === 'confirmed' && !l.invoice){ await confirmLead(l); renderLPOrders(); return; }
@@ -7693,13 +7711,13 @@ function renderLPOrders(){
     if (l.status==='confirmed'){
       act = `<span class="lnk">${esc(l.invoice)}</span> ${l.cn ? `<b>CN ${esc(l.cn)}</b>` : ''}`;
     }
-    return `<tr><td>${fmtDate(l.at)} ${fmtTime(l.at)}</td><td>${esc(l.pageTitle)}</td><td>${esc(l.name||'—')}${l.total ? `<div class="hint">Qty ${l.qty} ${l.variation ? '· '+esc(l.variation) : ''} · ${fmt(l.total)}</div>` : ''}</td><td>${esc(l.phone||'—')}</td><td>${esc(l.district||'—')}</td><td><span class="st ${LSTAT[l.status][1]}">${LSTAT[l.status][0]}</span>${lpoEditHtml(l)}</td><td>${act}</td></tr>`;
-  }).join('') : '<tr><td colspan="7" class="empty" style="padding:22px">No orders from landing pages yet.</td></tr>';
+    return `<tr><td>${fmtDate(l.at)} ${fmtTime(l.at)}</td><td>${esc(l.pageTitle)}</td><td>${esc(l.name||'—')}${l.total ? `<div class="hint">Qty ${l.qty} · ${fmt(l.total)}</div>` : ''}</td><td>${esc(l.variation||'—')}</td><td>${esc(l.phone||'—')}</td><td>${esc(l.district||'—')}</td><td><span class="st ${LSTAT[l.status][1]}">${LSTAT[l.status][0]}</span>${lpoEditHtml(l)}</td><td>${act}</td></tr>`;
+  }).join('') : '<tr><td colspan="8" class="empty" style="padding:22px">No orders from landing pages yet.</td></tr>';
   const find = id => STATE.leads.find(x=>String(x.id)===String(id));
   $('#lpoBody').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{ lpoEditId = lpoEditId === b.dataset.edit ? null : b.dataset.edit; renderLPOrders(); });
   $('#lpoBody').querySelectorAll('[data-set]').forEach(b=>b.onclick=()=>setLeadStatus(find(b.dataset.id), b.dataset.set));
   $('#lpoBody').querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>confirmLead(find(b.dataset.c)));
-  $('#lpoBody').querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{ const l=find(b.dataset.x); l.status='cancelled'; if (l.fid) FB.db.collection('leadInbox').doc(l.fid).update({ status:'cancelled' }).catch(()=>{}); renderLPOrders(); toast('Order cancelled'); });
+  $('#lpoBody').querySelectorAll('[data-x]').forEach(b=>b.onclick=async()=>{ let l=find(b.dataset.x); if (!l || !(await askCancelOrder(l))) return; l=find(b.dataset.x); if (!l) return; l.status='cancelled'; if (l.fid) FB.db.collection('leadInbox').doc(l.fid).update({ status:'cancelled' }).catch(()=>{}); renderLPOrders(); toast('Order cancelled'); });
   $('#lpoBody').querySelectorAll('[data-send]').forEach(b=>b.onclick=()=>{
     const l=find(b.dataset.send), c=$('#lpoBody').querySelector(`[data-cour="${l.id}"]`).value;
     l.courier = { name:c, status:'Queued · API not connected yet' };
@@ -7719,7 +7737,9 @@ async function confirmLead(l){
   const items = [{ name:pname, qty:l.qty||1, rate:unit }];
   if (l.delivery>0) items.push({ name:'Delivery charge', qty:1, rate:l.delivery });
   const total = l.total || items.reduce((a,x)=>a+x.qty*x.rate,0);
-  const no = await nextInvoiceNo();
+  let no;
+  try { no = await nextLandingNo(); }
+  catch(e){ toast('Order not confirmed: ' + (e.code || e.message)); return; }
   const addr = [l.division,l.district,l.address].filter(Boolean).join(', ');
   const rec = { status:'confirmed', invoice:no, confirmedBy:curName(), confirmedAt:new Date().toISOString(), total, due:total, paid:0, cn:'', items, addr, customer:l.name, phone:l.phone||'' };
   try { await FB.db.collection('leadInbox').doc(l.fid).update(rec); }
