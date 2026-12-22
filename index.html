@@ -584,6 +584,27 @@ input:hover, select:hover, textarea:hover{ border-color:#D9CFBE !important; }
 @keyframes rfPage{ from{ opacity:0; transform:translateY(10px); } to{ opacity:1; transform:none; } }
 /* keep motion gentle for people who ask for less */
 @media (prefers-reduced-motion: reduce){ *,*::before,*::after{ animation:none !important; transition:none !important; } }
+
+    /* ---- website colour themes (20) ---- */
+    html.wt-anim *{transition:background-color .6s var(--ease),color .6s var(--ease),border-color .6s var(--ease),box-shadow .6s var(--ease),fill .6s var(--ease)!important}
+    #themePanel{position:fixed;inset:0;z-index:300;background:rgba(10,14,22,.46);backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding:18px;opacity:0;transition:opacity .35s var(--ease)}
+    #themePanel.on{opacity:1}
+    #themePanel .tp{background:var(--surface);color:var(--text);border-radius:20px;padding:20px;width:min(880px,100%);max-height:88vh;overflow:auto;box-shadow:0 30px 80px rgba(0,0,0,.35);transform:translateY(14px) scale(.98);transition:transform .45s var(--ease)}
+    #themePanel.on .tp{transform:none}
+    #themePanel h3{margin:0 0 4px;font-family:"Playfair Display",Georgia,serif;font-size:22px}
+    #themePanel .sub{color:var(--muted);font-size:13px;margin-bottom:14px}
+    #themePanel .tg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+    #themePanel .tc{border:2px solid transparent;border-radius:16px;padding:8px;background:var(--bg);cursor:pointer;text-align:left;opacity:0;transform:translateY(10px);animation:wtIn .5s var(--ease) forwards;transition:transform .25s var(--ease),box-shadow .25s var(--ease),border-color .25s}
+    #themePanel .tc:hover{transform:translateY(-3px);box-shadow:0 12px 26px rgba(0,0,0,.14)}
+    #themePanel .tc.sel{border-color:var(--walnut);box-shadow:0 0 0 3px color-mix(in srgb,var(--walnut) 25%,transparent)}
+    #themePanel .sw{height:58px;border-radius:11px;position:relative;overflow:hidden}
+    #themePanel .sw:before{content:"";position:absolute;inset:0;background:linear-gradient(120deg,var(--a) 0%,var(--a) 42%,var(--i) 42%,var(--i) 74%,var(--b) 74%)}
+    #themePanel .sw:after{content:"";position:absolute;right:8px;top:8px;width:14px;height:14px;border-radius:50%;background:var(--a);box-shadow:0 0 0 3px rgba(255,255,255,.7)}
+    #themePanel .tn{margin-top:7px;font-size:13px;font-weight:700;color:var(--text)}
+    #themePanel .tm{font-size:11px;color:var(--muted)}
+    @keyframes wtIn{to{opacity:1;transform:none}}
+    #palBtn:hover{transform:rotate(18deg)}
+    #palBtn{transition:transform .4s var(--ease)}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
@@ -1599,13 +1620,13 @@ function renderAccounts(){
       <label class="field">Branch<select id="acBranch"><option>Store</option><option>Mirpur</option><option>Keraniganj</option><option>Savar</option><option>Uttara</option></select></label>
       <label class="field">Designation<input id="acDesig"></label>
       <label class="field">Temporary password (min 6)<input id="acPass" type="password"></label>
-      <label class="field">Role<select id="acRole"><option value="staff">Staff</option><option value="manager">Manager</option><option value="driver">Driver</option><option value="admin">Admin</option></select></label>
+      <label class="field">Role (type: staff, manager, driver)<input id="acRole" list="roleList" value="staff" placeholder="staff" autocomplete="off"><datalist id="roleList"><option value="staff"></option><option value="manager"></option><option value="driver"></option></datalist></label>
       <label class="field">Monthly salary (৳)<input id="acSalary" type="number" min="0" value="0"></label>
     </div>
     <div style="margin-top:14px"><button class="btn primary" id="acCreate">Create account</button></div>`;
   $('#acCreate').onclick = async ()=>{
     const name = $('#acName').value.trim(), phone = phoneKey($('#acPhone').value), email = $('#acEmail').value.trim().toLowerCase();
-    const pw = $('#acPass').value, role = $('#acRole').value, salary = +$('#acSalary').value || 0;
+    const pw = $('#acPass').value, role = roleFromText($('#acRole').value), salary = +$('#acSalary').value || 0;
     if (!name || (!phone && !email) || pw.length < 6){ toast('Name, phone or email, and a password of 6+ characters are required'); return; }
     if (!signedInUser()){ toast('Cloud is not connected'); return; }
     try {
@@ -4628,9 +4649,15 @@ async function syncGmailLogins(rows){
     } catch(e){ toast('Gmail sign-in not linked: ' + (e.code || e.message)); }
   }
 }
+function roleFromText(t){
+  const v = String(t || '').trim().toLowerCase();
+  if (v === 'owner' || v === 'admin') return ROLE === 'owner' ? v : 'staff';
+  if (v === 'manager' || v === 'driver' || v === 'staff') return v;
+  return 'staff';
+}
 async function createStaffAccount(){
   const name = $('#acName').value.trim(), phone = phoneKey($('#acPhone').value), pw = $('#acPw').value;
-  const email = $('#acEmail').value.trim().toLowerCase(), role = $('#acRole').value, salary = +$('#acSalary').value || 0;
+  const email = $('#acEmail').value.trim().toLowerCase(), role = roleFromText($('#acRole').value), salary = +$('#acSalary').value || 0;
   if (!signedInUser()){ toast('Cloud is not connected'); return; }
   if (!name || !phone){ toast('Enter the name and phone number'); return; }
   if (pw.length < 6){ toast('Temporary password must be at least 6 characters'); return; }
@@ -4664,7 +4691,7 @@ async function renderLoginAccounts(){
       <label class="field">Phone number<input id="acPhone" inputmode="tel"></label>
       <label class="field">Gmail (optional)<input id="acEmail" type="email"></label>
       <label class="field">Temporary password<input id="acPw" type="text" autocomplete="off" placeholder="at least 6 characters"></label>
-      <label class="field">Role<select id="acRole"><option value="staff">Staff</option><option value="manager">Manager</option><option value="driver">Driver</option>${ROLE === 'owner' ? '<option value="admin">Owner</option>' : ''}</select></label>
+      <label class="field">Role (type: staff, manager, driver)<input id="acRole" list="roleList" value="staff" placeholder="staff" autocomplete="off"><datalist id="roleList"><option value="staff"></option><option value="manager"></option><option value="driver"></option></datalist></label>
       <label class="field">Monthly salary (৳)<input id="acSalary" type="number" min="0" value="0"></label></div>
     <div id="acPerms" style="margin-top:12px">${permBoxes('staff')}</div>
     <div style="margin-top:12px"><button class="btn primary" id="acAdd">Create account</button></div>`;
@@ -6515,7 +6542,7 @@ async function loadTopUsers(){
 const sellerKey = x => String(x || '').toLowerCase().replace(/[^a-z\u0980-\u09ff0-9]/g, '');
 function sellerFor(name){
   const n = String(name || '').trim(), mine = (ACCOUNT && ACCOUNT.uid) || '';
-  if (!n) return { name:'Owner / Admin', uid:mine };
+  if (!n) return { name: (typeof curName === 'function' && curName()) || 'Owner / Admin', uid:mine };
   const k = sellerKey(n);
   const pool = STATE.accounts.filter(a => a.uid).map(a => ({ name:a.name, uid:a.uid })).concat((TOP_USERS || []).filter(a => a.name));
   const hit = pool.find(a => sellerKey(a.name) === k);
@@ -6664,9 +6691,9 @@ function renderDashboard(){
   $('#hCollected').textContent = sales ? Math.round(collected/sales*100) + '% of sales' : 'Amount received';
   $('#hDue').textContent = dueCount ? dueCount + ' invoices' : 'Outstanding balance';
 
-  const recent = [...(isTop() ? STATE.invoices : visibleInvoices())].sort((a,b)=>parseInt(b.no,10)-parseInt(a.no,10)).slice(0,8);
+  const recent = [...(isTop() ? STATE.invoices : visibleInvoices())].sort((a,b)=>parseInt(b.no,10)-parseInt(a.no,10));
   $('#recentBody').innerHTML = recent.length
-    ? recent.map(i=>`<tr><td><span class="lnk" data-no="${esc(i.no)}">${esc(i.no)}</span></td><td>${esc(i.customer)}</td><td>${esc(i.staff)}</td><td class="r num">${fmt(i.total)}</td><td class="r num" style="color:${i.due>0?'var(--rust)':'inherit'}">${fmt(i.due)}</td><td><span class="st ${ST[i.status][1]}">${ST[i.status][0]}</span></td><td><button class="btn" data-no="${esc(i.no)}" style="padding:5px 10px">Track</button></td></tr>`).join('')
+    ? recent.map(i=>`<tr><td><span class="lnk" data-no="${esc(i.no)}">${esc(i.no)}</span></td><td>${esc(i.customer)}</td><td>${esc(i.staff || i.auth || '')}</td><td class="r num">${fmt(i.total)}</td><td class="r num" style="color:${i.due>0?'var(--rust)':'inherit'}">${fmt(i.due)}</td><td><span class="st ${ST[i.status][1]}">${ST[i.status][0]}</span></td><td><button class="btn" data-no="${esc(i.no)}" style="padding:5px 10px">Track</button></td></tr>`).join('')
     : '<tr><td colspan="7" class="empty" style="padding:22px">No invoices yet. New invoices will show here.</td></tr>';
   $('#recentBody').querySelectorAll('[data-no]').forEach(el=>el.onclick=()=>openInvoice(el.dataset.no));
   renderReport();
@@ -7597,6 +7624,58 @@ function mrDecide(id, status){
 const mrShowView = showView;
 showView = function(){ mrShowView.apply(this, arguments); mrWatch(); mrDraw(); };
 setInterval(()=>{ const k = mrUser; mrWatch(); if (k !== mrUser || !document.querySelector('.view.on .mrCard')) mrDraw(); }, 2000);
+
+/* ---------- Website colour theme: 20 themes, chosen from the top bar ---------- */
+function applyWebTheme(i){
+  const p = PALS[((+i) % PALS.length + PALS.length) % PALS.length];
+  const r = document.documentElement;
+  r.classList.add('wt-anim');
+  r.style.setProperty('--walnut', p[1]);
+  r.style.setProperty('--charcoal', p[2]);
+  r.style.setProperty('--paper', p[3]);
+  r.style.setProperty('--side', p[2]);
+  r.style.setProperty('--ink-accent', p[1]);
+  localStorage.setItem('rf_web_theme', String(i));
+  clearTimeout(applyWebTheme.t);
+  applyWebTheme.t = setTimeout(()=> r.classList.remove('wt-anim'), 700);
+}
+function clearWebTheme(){
+  const r = document.documentElement;
+  ['--walnut','--charcoal','--paper','--side','--ink-accent'].forEach(v => r.style.removeProperty(v));
+  localStorage.removeItem('rf_web_theme');
+}
+function openThemePicker(){
+  let ov = document.getElementById('themePanel');
+  if (!ov){
+    ov = document.createElement('div'); ov.id = 'themePanel';
+    ov.addEventListener('click', e => { if (e.target === ov) closeThemePicker(); });
+    document.body.appendChild(ov);
+  }
+  const cur = +(localStorage.getItem('rf_web_theme') || -1);
+  ov.innerHTML = `<div class="tp" role="dialog" aria-label="Website theme">
+      <h3>Website theme</h3>
+      <div class="sub">Pick one of 20 colour themes. It changes the buttons, headings and sidebar, and is remembered on this device.</div>
+      <div class="tg">${PALS.map((p,i)=>`<button class="tc ${i===cur?'sel':''}" data-i="${i}" style="animation-delay:${i*22}ms;--a:${p[1]};--i:${p[2]};--b:${p[3]}">
+          <div class="sw"></div><div class="tn">${esc(p[0])}</div><div class="tm">${p[1]}</div></button>`).join('')}</div>
+      <div style="display:flex;justify-content:space-between;margin-top:14px;gap:8px;flex-wrap:wrap">
+        <button class="btn ghost" id="tpDefault">Default colours</button>
+        <button class="btn primary" id="tpClose">Done</button></div></div>`;
+  ov.querySelectorAll('.tc').forEach(b => b.onclick = ()=>{
+    const i = +b.dataset.i;
+    ov.querySelectorAll('.tc').forEach(x => x.classList.toggle('sel', x === b));
+    applyWebTheme(i);
+  });
+  $('#tpDefault').onclick = ()=>{ clearWebTheme(); ov.querySelectorAll('.tc').forEach(x=>x.classList.remove('sel')); };
+  $('#tpClose').onclick = closeThemePicker;
+  requestAnimationFrame(()=> ov.classList.add('on'));
+}
+function closeThemePicker(){
+  const ov = document.getElementById('themePanel'); if (!ov) return;
+  ov.classList.remove('on'); setTimeout(()=> ov.remove(), 350);
+}
+
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeThemePicker(); });
+(function(){ const s = localStorage.getItem('rf_web_theme'); if (s !== null && s !== '') applyWebTheme(+s); })();
 </script>
 </body>
 </html>
