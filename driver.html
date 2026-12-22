@@ -81,6 +81,22 @@ let runs = {}, uid = null;
 firebase.initializeApp(FB_CONFIG);
 const auth = firebase.auth(), db = firebase.firestore();
 
+function renderInvoiceList(list){
+  if (!list.length){ $('#runs').innerHTML = '<div class="card empty">No invoice for you right now.</div>'; return; }
+  $('#runs').innerHTML = list.map(i => {
+    const mapQ = encodeURIComponent(i.address || i.customer || '');
+    return `<div class="card">
+      <div class="run-h"><h2>Invoice ${esc(i.no)}</h2><span class="chip c-unlocked">${esc(i.status || '')}</span></div>
+      <div style="margin-top:8px"><b>${esc(i.customer || 'Customer')}</b></div>
+      ${i.address ? `<div class="muted" style="margin-top:4px">${esc(i.address)}</div>` : ''}
+      <div class="row" style="justify-content:space-between;margin-top:10px"><div><div class="muted">Total</div><div class="num">${fmt(i.total)}</div></div>
+        <div style="text-align:right"><div class="muted">To collect</div><div class="due">${fmt(i.due)}</div></div></div>
+      <div class="row">
+        ${i.phone ? `<a class="btn ghost" href="tel:${esc(i.phone)}">Call</a>` : ''}
+        <a class="btn ghost" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${mapQ}">Map</a>
+      </div></div>`;
+  }).join('');
+}
 function message(title, text){
   $('#head').innerHTML = '';
   $('#runs').innerHTML = `<div class="card empty"><b>${esc(title)}</b><div class="muted" style="margin-top:6px">${esc(text)}</div></div>`;
@@ -97,6 +113,11 @@ async function start(){
     if (link.claimedBy && link.claimedBy !== uid){ message('Link already in use', 'This link was opened on another device. Ask the office for a new link.'); return; }
     if (!link.claimedBy) await ref.update({ claimedBy: uid, claimedAt: new Date().toISOString() });
     $('#head').innerHTML = `<div class="card"><b>${esc(link.driverName || 'Driver')}</b><div class="muted">Your deliveries</div></div>`;
+    if (Array.isArray(link.invoices)){
+      $('#head').innerHTML = `<div class="card"><b>${esc(link.driverName || 'Driver')}</b><div class="muted">Your invoices</div></div>`;
+      renderInvoiceList(link.invoices);
+      return;
+    }
     (link.runIds || []).forEach(id => listenRun(id));
     if (!(link.runIds || []).length) render();
   } catch(e){

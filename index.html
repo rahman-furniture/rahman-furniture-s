@@ -1020,8 +1020,8 @@ const OWNER = [
     { name:'Stock', items:['Stock report','Products','Movements','Stock count','Transfers'] },
     { name:'Purchase', items:['Purchase orders','Suppliers'] } ]},
   { key:'delivery', icon:'truck', title:'Delivery', crumb:'Delivery', groups:[
-    { name:'Runs', items:["Today's runs",'Confirmations','Cash custody'] },
-    { name:'Fleet', items:['Drivers','Vehicles','Settlements'] } ]},
+    { name:'Driver', items:['Driver invoice links'] },
+    { name:'Settlements', items:['Settlement dashboard','Settlements'] } ]},
   { key:'accounts', icon:'wallet', title:'Accounts', crumb:'Accounts', groups:[
     { name:'Money', items:['Cashbook','Accounts','Transfers'] },
     { name:'Books', items:['Ledger','Receivables','Payables','Expenses','Expense sheets','P&L / Balance sheet'] },
@@ -1133,7 +1133,7 @@ document.addEventListener('keydown', e=>{ if (e.key==='Escape') closeAsk(); });
 /* ---------- roles (preview), visibility and invoice PDF ---------- */
 let ROLE = 'owner';
 const ROLE_NAME = { owner:'Admin', admin:'Owner', manager:'Manager', staff:'Staff', customer:'Customer' };
-const curName = () => ROLE === 'owner' ? 'Masum Billah' : (ACCOUNT ? ACCOUNT.name : ROLE_NAME[ROLE]);
+const curName = () => (ACCOUNT && ACCOUNT.name) || (ROLE === 'owner' ? 'Masum Billah' : ROLE_NAME[ROLE]);
 function visibleInvoices(){
   if (ROLE==='customer') return [];
   if (isStaff()) return STATE.invoices.filter(i=>i.staff===curName());
@@ -4191,7 +4191,7 @@ function settlementHtml(run, st, edit){
   const oil = Array.from({ length:6 }, (_, i) => (st.oilCells && st.oilCells[i]) || 0);
   const oilCells = `<td colspan="4"><div style="display:flex;gap:6px;flex-wrap:nowrap;align-items:center;overflow-x:auto">${oil.map((v,i)=> edit
     ? `<input type="number" min="0" data-oil="${i}" value="${v || ''}" placeholder="0" style="width:72px;min-width:72px;height:32px;border:1px solid #E5E0D6;border-radius:8px;padding:4px 6px;background:#FBFAF6;text-align:right;font:inherit">`
-    : `<span style="display:inline-block;min-width:66px;height:24px;border:1px solid #E5E0D6;border-radius:6px;padding:3px 6px;text-align:right">${v ? fmt(v) : ''}</span>`).join('')}</div></td>`;
+    : (v ? `<span style="display:inline-block;min-width:66px;height:24px;border:1px solid #E5E0D6;border-radius:6px;padding:3px 6px;text-align:right">${fmt(v)}</span>` : '')).join('')}</div></td>`;
   return `<style>${SHEET_CSS}
     .sh .g2{ width:100%; border-collapse:collapse; } .sh .g2 th, .sh .g2 td{ border:1px solid #E5E0D6; padding:6px 8px; font-size:11px; color:#1C2333; }
     .sh .g2 th{ background:#F6F3EC; color:#1C2333; text-align:left; font-weight:700; }
@@ -4252,44 +4252,168 @@ function settlementHtml(run, st, edit){
     <div class="sig" style="margin-top:50px;display:flex;justify-content:space-between;gap:12px"><div style="width:30%;border-top:1px solid #1C2333;padding-top:4px;text-align:center;font-size:12px">Driver's Signature</div><div style="width:30%;border-top:1px solid #1C2333;padding-top:4px;text-align:center;font-size:12px">Owner's Signature</div><div style="width:30%;border-top:1px solid #1C2333;padding-top:4px;text-align:center;font-size:12px">Account Manager</div></div>
   </div>`;
 }
+let SET_MODE = 'form';
+function settleFormHtml(st){
+  const v = x => esc(x == null ? '' : x);
+  const e = st.exp || {}, d = st.dep || {}, oil = st.oilCells || [];
+  const G = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px';
+  const F = (lbl, inner, span) => `<label class="field" style="${span ? 'grid-column:1/-1' : ''}"><span>${lbl}</span>${inner}</label>`;
+  const T = (k, val, ph) => `<input data-fk="${k}" value="${v(val)}" placeholder="${ph}">`;
+  const N = (attr, val) => `<input type="number" min="0" inputmode="decimal" ${attr} value="${val ? val : ''}" placeholder="0">`;
+  const lines = (st.lines || []).map((l, i) => `<div style="${G};grid-template-columns:minmax(0,1.2fr) minmax(0,1.6fr) minmax(0,1fr) auto;align-items:end;margin-bottom:8px">
+      <label class="field"><span>Invoice no.</span><input data-fln="${i}" data-flk="no" value="${v(l.no)}" placeholder="5328"></label>
+      <label class="field"><span>Sales person</span><input data-fln="${i}" data-flk="staff" value="${v(l.staff)}" placeholder="Name"></label>
+      <label class="field"><span>Amount (৳)</span><input type="number" min="0" data-fln="${i}" data-flk="amount" value="${l.amount ? l.amount : ''}" placeholder="0"></label>
+      <button class="btn ghost" data-fldel="${i}" style="margin-bottom:2px">Remove</button></div>`).join('') || '<div class="muted" style="margin-bottom:8px">No invoice yet. Press + Add invoice.</div>';
+  return `
+   <div style="${G}">
+     ${F('Route / location', T('route', st.route, 'e.g. Narayanganj'))}
+     ${F('Driver name', T('driverName', st.driverName, 'Driver name'))}
+     ${F('Drop points', T('drops', st.drops, 'Drop points'), true)}
+     ${F('Labour name(s)', T('labour', st.labour, 'Labour names'))}
+     ${F('Note for other expenses', T('otherNote', st.otherNote, 'Note'))}
+   </div>
+   <div class="lbl" style="margin:18px 0 8px">Invoices delivered</div>
+   ${lines}
+   <button class="btn" id="fldAdd" style="margin-bottom:16px">+ Add invoice</button>
+   <div class="lbl" style="margin:8px 0 8px">Oil (six boxes)</div>
+   <div style="${G};grid-template-columns:repeat(3,minmax(0,1fr))">${[0,1,2,3,4,5].map(i => `<label class="field"><span>Box ${i+1}</span><input type="number" min="0" data-foil="${i}" value="${oil[i] ? oil[i] : ''}" placeholder="0"></label>`).join('')}</div>
+   <div class="lbl" style="margin:18px 0 8px">Expenses</div>
+   <div style="${G}">
+     ${F('Mileage (info only, not added)', N('data-fe="mileage"', e.mileage))}
+     ${F('Toll (৳)', N('data-fe="toll"', e.toll))}
+     ${F('Driver meal (৳)', N('data-fe="meal"', e.meal))}
+     ${F('Labour cost (৳)', N('data-fe="labour"', e.labour))}
+     ${F('Other expenses (৳)', N('data-fe="other"', e.other))}
+   </div>
+   <div class="lbl" style="margin:18px 0 8px">Deposit</div>
+   <div style="${G}">
+     ${F('Cash deposited (৳)', N('data-fd="cash"', d.cash))}
+     ${F('Bank deposited (৳)', N('data-fd="bank"', d.bank))}
+     ${F('bKash deposited (৳)', N('data-fd="bkash"', d.bkash))}
+     ${F('Total amount collected (৳)', N('data-fcol="1"', st.collect))}
+   </div>
+   <div style="margin-top:12px;${G}">${F('Credit (carry to next settlement)', T('credit', st.credit, 'Credit'), true)}</div>`;
+}
+function bindSettleForm(st){
+  const root = $('#setForm'); const save = () => saveState();
+  root.querySelectorAll('[data-fk]').forEach(el => el.oninput = ()=>{ st[el.dataset.fk] = el.value; save(); });
+  root.querySelectorAll('[data-fe]').forEach(el => el.oninput = ()=>{ st.exp = Object.assign({}, st.exp || {}, { [el.dataset.fe]: +el.value || 0 }); save(); });
+  root.querySelectorAll('[data-fd]').forEach(el => el.oninput = ()=>{ st.dep = Object.assign({}, st.dep || {}, { [el.dataset.fd]: +el.value || 0 }); save(); });
+  root.querySelectorAll('[data-fcol]').forEach(el => el.oninput = ()=>{ st.collect = +el.value || 0; save(); });
+  root.querySelectorAll('[data-foil]').forEach(el => el.oninput = ()=>{ st.oilCells = st.oilCells || [0,0,0,0,0,0]; st.oilCells[+el.dataset.foil] = +el.value || 0; save(); });
+  root.querySelectorAll('[data-fln]').forEach(el => el.oninput = ()=>{ const l = (st.lines || [])[+el.dataset.fln]; if (!l) return; l[el.dataset.flk] = el.dataset.flk === 'amount' ? (+el.value || 0) : el.value; save(); });
+  root.querySelectorAll('[data-fldel]').forEach(b => b.onclick = ()=>{ st.lines.splice(+b.dataset.fldel, 1); save(); renderSettlement(); });
+  const add = $('#fldAdd'); if (add) add.onclick = ()=>{ st.lines = st.lines || []; st.lines.push({ no:'', staff:'', amount:0 }); save(); renderSettlement(); };
+}
+/* ---------- Driver invoice links: no run needed. Only the invoices the office ticks are sent to the driver ---------- */
+async function renderDriverLinks(){
+  const body = $('#setBody');
+  const invs = (STATE.invoices || []).filter(i => i.status !== 'cancelled').sort((a,b) => parseInt(b.no,10) - parseInt(a.no,10));
+  let links = [];
+  try { const snap = await FB.db.collection('driverLinks').where('kind', '==', 'invoices').get(); links = snap.docs.map(d => Object.assign({ token:d.id }, d.data())); } catch(e){ toast('Links could not load: ' + (e.code || e.message)); }
+  const base = new URL('driver.html', location.href).href;
+  const linkRows = links.map(l => `<tr><td>${esc(l.driverName || '')}</td><td>${esc(l.driverPhone || '')}</td>
+      <td>${(l.invoices || []).map(i => esc(i.no)).join(', ')}</td><td>${esc((l.created || '').slice(0, 10))}</td>
+      <td style="white-space:nowrap"><button class="btn ghost" data-dlcopy="${esc(l.token)}">Copy link</button> <button class="btn ghost" data-dlrevoke="${esc(l.token)}">Revoke</button></td></tr>`).join('');
+  body.innerHTML = `
+    <div class="card" style="margin-bottom:14px">
+      <div class="hd"><h3>Give a driver the invoice list</h3><span class="hint">Only the invoices you tick are sent. Others stay hidden.</span></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:12px">
+        <label class="field"><span>Driver name</span><input id="dlName" placeholder="Driver name"></label>
+        <label class="field"><span>Driver phone</span><input id="dlPhone" placeholder="01XXXXXXXXX"></label>
+      </div>
+      <div class="lbl" style="margin-bottom:6px">Invoices to send (tick)</div>
+      <div style="max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:6px 10px;margin-bottom:12px">
+        ${invs.length ? invs.map(i => `<label style="display:flex;gap:10px;align-items:center;padding:6px 2px;border-bottom:1px solid var(--line)">
+            <input type="checkbox" data-dl-no="${esc(i.no)}" style="width:auto">
+            <b>${esc(i.no)}</b><span style="flex:1">${esc(i.customer || '')}</span>
+            <span class="muted">${esc(i.status || '')}</span><span class="num">${fmt(i.due || 0)} due</span></label>`).join('') : '<div class="muted">No invoice yet.</div>'}
+      </div>
+      <button class="btn primary" id="dlCreate">Create driver link</button>
+    </div>
+    <div class="card"><div class="hd"><h3>Links given</h3><span class="hint">${links.length} link(s)</span></div>
+      <div class="tablewrap"><table><thead><tr><th>Driver</th><th>Phone</th><th>Invoices</th><th>Date</th><th></th></tr></thead>
+      <tbody>${linkRows || '<tr><td colspan="5" class="empty" style="padding:16px">No links yet.</td></tr>'}</tbody></table></div></div>`;
+  $('#dlCreate').onclick = async ()=>{
+    const name = $('#dlName').value.trim(), phone = $('#dlPhone').value.trim();
+    const picked = [...body.querySelectorAll('[data-dl-no]:checked')].map(c => c.dataset.dlNo);
+    if (!name || !picked.length){ toast('Write the driver name and tick at least one invoice'); return; }
+    const list = picked.map(no => { const i = STATE.invoices.find(x => String(x.no) === String(no)) || {};
+      return { no:String(i.no), customer:i.customer || '', phone:i.phone || '', address:i.address || '', total:i.total || 0, due:i.due || 0, status:i.status || '' }; });
+    const token = newToken();
+    try {
+      await FB.db.collection('driverLinks').doc(token).set({ kind:'invoices', driverName:name, driverPhone:phone, invoices:list, created:new Date().toISOString(), updated:new Date().toISOString() });
+      try { await navigator.clipboard.writeText(base + '?t=' + token); toast('Link created and copied'); } catch(e){ toast('Link created'); }
+      renderDriverLinks();
+    } catch(e){ toast('Link not created: ' + (e.code || e.message)); }
+  };
+  body.querySelectorAll('[data-dlcopy]').forEach(b => b.onclick = async ()=>{ try { await navigator.clipboard.writeText(base + '?t=' + b.dataset.dlcopy); toast('Link copied'); } catch(e){ toast(base + '?t=' + b.dataset.dlcopy); } });
+  body.querySelectorAll('[data-dlrevoke]').forEach(b => b.onclick = async ()=>{
+    if (!confirm('Revoke this link? The driver will no longer see the invoices.')) return;
+    try { await FB.db.collection('driverLinks').doc(b.dataset.dlrevoke).delete(); toast('Link revoked'); renderDriverLinks(); } catch(e){ toast('Could not revoke: ' + (e.code || e.message)); }
+  });
+}
+function renderSettleDash(){
+  const body = $('#setBody');
+  const list = (STATE.settlements || []).slice();
+  const rows = list.map((st, i) => {
+    const run = runFor(st.runId) || { id: st.runId, no:'', driver:'', stops:[] };
+    const c = settleCalc(run, st);
+    const colTot = c.collected > 0 ? c.collected : (+st.collect || 0);
+    const due = Math.max(0, colTot - c.gotTotal);
+    const driver = st.driverName || run.driver || '—';
+    const settled = st.status === 'settled';
+    return `<tr>
+      <td class="c">${i + 1}</td><td>${esc(st.route || '')}</td><td>${esc(driver)}</td><td>${esc(st.drops || '')}</td>
+      <td class="r num">${fmt(c.amount)}</td><td class="r num">${fmt(c.expTotal)}</td>
+      <td class="r num">${fmt(colTot)}</td><td class="r num">${fmt(c.gotTotal)}</td>
+      <td class="r num" style="color:${due > 0 ? 'var(--rust)' : 'inherit'}">${fmt(due)}</td>
+      <td><span class="st ${settled ? 'ok' : ''}">${settled ? 'Settled' : 'Draft'}</span></td>
+      <td style="white-space:nowrap"><button class="btn ghost" data-sdedit="${esc(st.id)}">Edit</button> <button class="btn ghost" data-sdprint="${esc(st.id)}">Print</button></td></tr>`;
+  }).join('');
+  body.innerHTML = `<div class="card"><div class="hd"><h3>Settlements</h3><span class="hint">${list.length} record(s)</span></div>
+    <div class="tablewrap"><table><thead><tr><th class="c">SL</th><th>Route</th><th>Driver</th><th>Drop points</th>
+      <th class="r">Total amount</th><th class="r">Expenses</th><th class="r">Collected</th><th class="r">Deposited</th><th class="r">Due</th><th>Status</th><th></th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="11" class="empty" style="padding:18px">No settlements yet. Open Settlements to make one.</td></tr>'}</tbody></table></div></div>`;
+  const open = (id, mode) => {
+    const st = (STATE.settlements || []).find(x => String(x.id) === String(id)); if (!st) return;
+    SET_MODE = mode; SET_RUN_PREF = st.runId; current.item = 'Settlements'; refresh();
+  };
+  body.querySelectorAll('[data-sdedit]').forEach(b => b.onclick = ()=> open(b.dataset.sdedit, 'form'));
+  body.querySelectorAll('[data-sdprint]').forEach(b => b.onclick = ()=> open(b.dataset.sdprint, 'sheet'));
+}
 function renderSettlement(){
   const body = $('#setBody');
   const runs = [...STATE.runs].sort((a,b) => String(b.id).localeCompare(String(a.id)));
   if (!runs.length) runs.push({ id:'standalone', no:'', driver:'', vehicle:'', date:'', stops:[] });
-  const runId = $('#setRun') ? $('#setRun').value : (SET_RUN_PREF && runs.some(r=>String(r.id)===String(SET_RUN_PREF)) ? String(SET_RUN_PREF) : String(runs[0].id));
+  const runId = SET_RUN_PREF ? String(SET_RUN_PREF) : String(runs[0].id);
   SET_RUN_PREF = null;
-  const run = runFor(runId) || runs[0];
+  const run = runFor(runId) || { id: runId, no:'', driver:'', vehicle:'', date:'', stops:[] };
   const st = settleFor(run.id);
-  const live = () => updateSettleTotals(run, st);
-  body.innerHTML = `
-    <div class="card" style="margin-bottom:14px;display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
-      
-      <div style="flex:1"></div>
-      <button class="btn" id="setClear">Clear</button>
-      <button class="btn" id="setSave">Save</button>
-      <button class="btn" id="setPrint">Print</button>
-      <button class="btn primary" id="setPdf">Download PDF</button></div>
-    <div class="card" style="padding:18px" id="setSheet">${settlementHtml(run, st, true)}</div>`;
-  const pick = ()=> renderSettlement();
-  const save = ()=> saveState();
-  const sr = $('#setRun'); if (sr) sr.onchange = pick;
-  body.querySelectorAll('[data-k]').forEach(el=> el.onchange = ()=>{ st[el.dataset.k] = el.value; save(); live(); });
-  body.querySelectorAll('[data-exp]').forEach(el=> el.onchange = ()=>{ st.exp = Object.assign({}, st.exp || {}, { [el.dataset.exp]: +el.value || 0 }); save(); live(); });
-  body.querySelectorAll('[data-dep]').forEach(el=> el.onchange = ()=>{ st.dep = Object.assign({}, st.dep || {}, { [el.dataset.dep]: +el.value || 0 }); save(); live(); });
-  body.querySelectorAll('[data-col]').forEach(el=> el.onchange = ()=>{ st.collect = +el.value || 0; save(); live(); });
-  body.querySelectorAll('[data-oil]').forEach(el=> el.onchange = ()=>{ st.oilCells = st.oilCells || [0,0,0,0]; st.oilCells[+el.dataset.oil] = +el.value || 0; save(); live(); });
-  body.querySelectorAll('[data-ln]').forEach(el=> el.onchange = ()=>{
-    st.lines = st.lines || []; const ln = st.lines[+el.dataset.ln]; if (!ln) return;
-    ln[el.dataset.lk] = el.type === 'number' ? (+el.value || 0) : el.value; save(); pick();
-  });
-  body.querySelectorAll('[data-lndel]').forEach(b=> b.onclick = ()=>{ st.lines.splice(+b.dataset.lndel, 1); save(); live(); });
-  const add = $('#addLn'); if (add) add.onclick = ()=>{ st.lines = st.lines || []; st.lines.push({ no:'', staff:'', amount:0 }); save(); pick(); };
-  $('#setSave').onclick = ()=>{ st.status = 'settled'; st.savedAt = new Date().toISOString(); saveState(); toast('Settlement saved'); };
-  $('#setClear').onclick = ()=>{
-    if (!confirm('Clear everything typed in this settlement? This cannot be undone.')) return;
-    Object.assign(st, { route:'', labour:'', exp:{}, oilCells:[], dep:{}, lines:[], otherNote:'', note:'', credit:'', status:'draft' });
-    saveState(); renderSettlement(); toast('Settlement cleared');
-  };
+  const bar = inner => `<div class="card" style="margin-bottom:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">${inner}</div>`;
+  if (SET_MODE === 'form'){
+    body.innerHTML = bar(`<div style="flex:1"><div class="lbl">Settlement</div><b>Fill the form, then Save &amp; print</b></div>
+        <button class="btn" id="setClear">Clear</button><button class="btn" id="setSave">Save</button><button class="btn primary" id="setPrint">Save &amp; print</button>`)
+      + `<div class="card" id="setForm">${settleFormHtml(st)}</div>`;
+    bindSettleForm(st);
+    $('#setSave').onclick = ()=>{ saveState(); toast('Settlement saved'); };
+    $('#setPrint').onclick = ()=>{
+      st.status = 'settled'; st.savedAt = new Date().toISOString(); saveState();
+      SET_MODE = 'sheet'; renderSettlement();
+      setTimeout(()=> settlementPrint(run, st), 60);
+    };
+    $('#setClear').onclick = ()=>{
+      if (!confirm('Clear the whole form? This cannot be undone.')) return;
+      Object.assign(st, { route:'', drops:'', driverName:'', labour:'', exp:{}, oilCells:[], dep:{}, lines:[], otherNote:'', note:'', credit:'', collect:0, status:'draft' });
+      saveState(); renderSettlement(); toast('Form cleared');
+    };
+    return;
+  }
+  body.innerHTML = bar(`<div style="flex:1"><div class="lbl">Settlement</div><b>${esc(run.no || 'Settlement')}</b></div>
+      <button class="btn" id="setEdit">Edit form</button><button class="btn" id="setPrint">Print</button><button class="btn primary" id="setPdf">Download PDF</button>`)
+    + `<div class="card" style="padding:18px" id="setSheet">${settlementHtml(run, st, false)}</div>`;
+  $('#setEdit').onclick = ()=>{ SET_MODE = 'form'; renderSettlement(); };
   $('#setPrint').onclick = ()=> settlementPrint(run, st);
   $('#setPdf').onclick = ()=> settlementPdf(run, st);
 }
@@ -6215,7 +6339,7 @@ function showView(){
   else if (['Stock report','Products','Movements','Stock count','Transfers','Purchase orders','Suppliers', ...BRANDS].includes(current.item)){ $('#v-inv').classList.add('on'); renderInv(current.item); }
   else if (['Today\'s runs','Confirmations','Cash custody','Drivers','Vehicles','Settlements'].includes(current.item)){ $('#v-del').classList.add('on'); renderDel(current.item); }
   else if (RPT_TABS[current.item]){ $('#v-rpt').classList.add('on'); rptTab = RPT_TABS[current.item]; renderReports(); }
-  else if (current.item==='Settlements'){ $('#v-settle').classList.add('on'); renderSettlement(); }
+  else if (current.item==='Settlements'){ $('#v-settle').classList.add('on'); renderSettlement(); } else if (current.item==='Settlement dashboard'){ $('#v-settle').classList.add('on'); renderSettleDash(); } else if (current.item==='Driver invoice links'){ $('#v-settle').classList.add('on'); renderDriverLinks(); }
   else if (current.item==='Advance ledger'){ $('#v-ledger').classList.add('on'); renderLedger(); }
   else if (current.item==='Expense sheets'){ $('#v-exp').classList.add('on'); renderExpSheet(); }
   else if (current.item==='Letter pad'){ $('#v-letter').classList.add('on'); renderLetter(); }
