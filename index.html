@@ -6923,7 +6923,7 @@ function ding(){
   try{ const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
     audioCtx = audioCtx || new A(); if (audioCtx.state==='suspended') audioCtx.resume(); }catch(e){}
 }, { passive:true }));
-function visibleNotifs(){ const cl = CLOUD_NOTIFS.filter(n => !n.read); return cl.concat(isTop() ? STATE.notifications.filter(n=>!((n.type==='report' || n.type==='approval' || n.type==='remind') && n.read)) : STATE.notifications.filter(n=>n.mine ? !n.staffRead : n.from===curName())); }
+function visibleNotifs(){ const cl = CLOUD_NOTIFS.filter(n => !n.read); return cl.concat(isTop() ? STATE.notifications.filter(n=>!n.read) : STATE.notifications.filter(n=>n.mine ? !n.staffRead : n.from===curName())); }
 function isUnread(n){ if (n.cloud) return !n.read; return isTop() ? !n.read : !n.staffRead; }
 const unreadCount = () => visibleNotifs().filter(isUnread).length;
 function renderBadge(){
@@ -7163,7 +7163,8 @@ const PALS = [
 ];
 const DESIGNS = PALS.map((p,i)=>({ id:i, name:p[0], accent:p[1], ink:p[2], bg:p[3], layout:['split','center','banner'][i%3] }));
 const slugify = t => (t||'page').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,30) || 'page';
-const pageLink = p => location.href.replace(/[?#].*$/,'').replace(/[^/]*$/,'') + 'lp.html?s=' + encodeURIComponent(p.slug);
+const LP_BASE = location.hostname.endsWith('github.io') ? location.href.replace(/[?#].*$/,'').replace(/[^/]*$/,'') : 'https://rahman-furniture.github.io/rahman-furniture-s/';
+const pageLink = p => LP_BASE + 'lp.html?s=' + encodeURIComponent(p.slug);
 const leadsFor = p => STATE.leads.filter(l=>l.pageId===p.id);
 function newPage(){
   const id = Date.now();
