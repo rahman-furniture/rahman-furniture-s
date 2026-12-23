@@ -1883,8 +1883,8 @@ function invProducts(){
     if (open>0) moveStock(p, LOCS[0], open, 'opening', 'Opening stock');
     renderInv('Products'); toast('Product saved');
   };
-  $('#lblSize').onchange = e=>{ LBL_SIZE = e.target.value; };
-  $('#lblPaper').onchange = e=>{ LBL_PAPER = e.target.value; };
+  $('#lblSize').onchange = e=>{ LBL_SIZE = e.target.value; try { localStorage.setItem('rf_lbl_size', LBL_SIZE); } catch(x){} };
+  $('#lblPaper').onchange = e=>{ LBL_PAPER = e.target.value; try { localStorage.setItem('rf_lbl_paper', LBL_PAPER); } catch(x){} };
   $('#btnAddSize').onclick = addLabelSize;
   const ds = $('#btnDelSize'); if (ds) ds.onclick = ()=>{ delete STATE.labelSizes[LBL_SIZE]; LBL_SIZE = '3 x 8 sheet 63.5 x 38.1 mm'; saveState(); renderInv('Products'); toast('Size removed'); };
   $('#btnManual').onclick = manualMove;
@@ -1908,9 +1908,10 @@ function printLabels(list, copies){
   const W = sz.w, H = sz.h, roll = LBL_PAPER === 'Label roll';
   const mm = x => (x).toFixed(2) + 'mm';
   // thermal printers cannot print to the very edge: keep a safe border inside every label
-  const padX = roll ? 3.2 : Math.max(0.6, Math.min(W, H) * 0.035), padY = roll ? 1.8 : Math.max(0.6, Math.min(W, H) * 0.035);
-  const brandMM = Math.min(3.6, H * 0.105), numMM = Math.min(3.6, H * 0.105), detMM = Math.max(2.0, H * 0.082), priceMM = Math.min(8, H * 0.25);
-  const barH = Math.max(4, H * 0.16), nameMM = Math.max(2.2, Math.min(3.2, H * 0.095));
+  const padX = roll ? 3.2 : Math.max(0.6, Math.min(W, H) * 0.035), padTop = roll ? 3 : Math.max(0.6, Math.min(W, H) * 0.035), padY = roll ? 1.4 : Math.max(0.6, Math.min(W, H) * 0.035);
+  const small = roll && H <= 32;
+  const brandMM = Math.min(3.6, H * (small ? 0.1 : 0.105)), numMM = Math.min(3.6, H * (small ? 0.09 : 0.105)), detMM = Math.max(2.0, H * 0.082), priceMM = Math.min(8, H * (small ? 0.2 : 0.25));
+  const barH = Math.max(3.4, H * (small ? 0.13 : 0.16)), nameMM = Math.max(2.2, Math.min(3.2, H * 0.095));
   const cells = [];
   list.forEach(p => {
     const code = String(p.barcode || p.sku);
@@ -1933,7 +1934,7 @@ function printLabels(list, copies){
   $('#printArea').innerHTML = `<style>
       ${roll ? `@page{size:${mm(W)} ${mm(H)};margin:0}` : '@page{size:auto;margin:6mm}'}
       .lg{display:grid;grid-template-columns:repeat(${roll ? 1 : sz.cols},${mm(W)});grid-auto-rows:${mm(H)};justify-content:start;font-family:Arial,sans-serif}
-      .lb{width:${mm(W)};height:${mm(H)};box-sizing:border-box;padding:${mm(padY)} ${mm(padX)};border:0;overflow:hidden;background:#fff;color:#000;
+      .lb{width:${mm(W)};height:${mm(H)};box-sizing:border-box;padding:${mm(padTop)} ${mm(padX)} ${mm(padY)};border:0;overflow:hidden;background:#fff;color:#000;
           display:flex;flex-direction:column;justify-content:space-between;${roll ? 'break-after:page;page-break-after:always;' : ''}}
       .lbrand{font-weight:800;text-align:center;font-size:${mm(brandMM)};line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%}
       .lb>div{flex-shrink:0}
@@ -5770,6 +5771,7 @@ async function drvAct(runId, i, act){
 const LBL_PRESETS = {
   '3 x 8 sheet 63.5 x 38.1 mm': { w:63.5, h:38.1, cols:3, bh:14 },
   '50 x 25 mm': { w:50, h:25, cols:4, bh:9 },
+  '50 x 30 mm': { w:50, h:30, cols:4, bh:10 },
   '40 x 30 mm': { w:40, h:30, cols:5, bh:11 },
   '100 x 50 mm': { w:100, h:50, cols:2, bh:20 },
   'Price level 38 x 25 mm': { w:38, h:25, cols:5, bh:9 },
@@ -5786,6 +5788,7 @@ const LBL_SIZES_UNUSED = {
 };
 let LBL_SIZE = '3 x 8 sheet 63.5 x 38.1 mm';
 let LBL_PAPER = 'Label roll';
+try { LBL_SIZE = localStorage.getItem('rf_lbl_size') || LBL_SIZE; LBL_PAPER = localStorage.getItem('rf_lbl_paper') || LBL_PAPER; } catch(e){}
 let MEMO_PAPER = 'A4';
 function newBarcode(){
   const used = new Set(STATE.products.map(p => String(p.barcode || '')));
