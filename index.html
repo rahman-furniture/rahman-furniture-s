@@ -5876,7 +5876,7 @@ function openQuickSell(){
   ov.innerHTML = `<div style="max-width:880px;margin:0 auto;padding:16px 16px 60px">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
       <div><div class="sub">Quick sell</div><h1 style="font-family:'Playfair Display',serif;font-size:28px;margin:2px 0 0">New sale</h1></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><span id="qsBrandLbl" style="padding:10px 14px;border-radius:12px;background:#1C2333;color:#fff;font-weight:700">${QS.lines.length ? esc(QS.brand) : 'Brand: scan a product'}</span>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><span id="qsBrandLbl" style="padding:10px 14px;border-radius:12px;background:#1C2333;color:#fff;font-weight:700">${QS.lines.length ? esc(QS.brand) : 'Brand'}</span><select id="qsBrandSel">${['Rahman Furniture','Rahman Decor','Noor'].map(b => `<option${b === QS.brand ? ' selected' : ''}>${b}</option>`).join('')}</select>
         <select id="qsBranch">${LOCS.map(l => `<option${l === QS.branch ? ' selected' : ''}>${l}</option>`).join('')}</select>
         <select id="qsPaper"><option${MEMO_PAPER==='Printer setting'?' selected':''}>Printer setting</option><option${MEMO_PAPER==='3.2 inch roll'?' selected':''}>3.2 inch roll</option><option${MEMO_PAPER==='78 x 51 mm roll'?' selected':''}>78 x 51 mm roll</option><option${MEMO_PAPER==='78 x 78 mm roll'?' selected':''}>78 x 78 mm roll</option><option${MEMO_PAPER==='80mm roll'?' selected':''}>80mm roll</option><option${MEMO_PAPER==='A4'?' selected':''}>A4</option></select><button class="btn" id="qsBrandInfo">Brand details</button><button class="btn" id="qsLogo">Brand logo</button><button class="btn" id="qsClose">Close</button></div></div>
     <div class="card" style="margin-top:14px"><input id="qsScan" placeholder="Scan a barcode, or type a product name or number, then press Enter" style="width:100%;font-size:18px;padding:14px 16px;border:1px solid #E5E0D6;border-radius:14px;background:#FBFAF6"></div>
@@ -5904,6 +5904,7 @@ function openQuickSell(){
   $('#qsPhone').oninput = e => QS.phone = e.target.value;
   $('#qsDisc').oninput = e => { QS.discount = +e.target.value || 0; qsDraw(); };
   document.querySelectorAll('#qsPanel [data-pay]').forEach(el => el.oninput = e => { QS.pay[el.dataset.pay] = +e.target.value || 0; qsDraw(); });
+  const qbs = $('#qsBrandSel'); if (qbs) qbs.onchange = ()=>{ if (qsBrandSet(qbs.value)) qsDraw(); else qbs.value = QS.brand; };
   $('#qsScan').onkeydown = e => { if (e.key === 'Enter'){ e.preventDefault(); qsAdd($('#qsScan').value); $('#qsScan').value = ''; } };
   ov.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('#qsSaveOnly, #qsSavePrint');
@@ -5915,12 +5916,28 @@ function openQuickSell(){
   setTimeout(()=> $('#qsScan').focus(), 50);
 }
 function qsBrandList(){ return STATE.products.filter(p => brandOf(p) === QS.brand); }
+function openManualLine(q){
+  if (QS.lines.length === 0 && !QS.brand) QS.brand = INV_BRAND;
+  uiModal({ title:'Add an item manually', text:'Product not in the list. Type it here. Stock is not changed for manual items.', okText:'Add',
+    fields:[ { key:'name', label:'Item name', value: q || '', placeholder:'Item name' },
+             { key:'qty', label:'Quantity', type:'number', value:'1', placeholder:'1' },
+             { key:'rate', label:'Rate (৳)', type:'number', value:'', placeholder:'0' } ],
+    validate: x => !String(x.name || '').trim() ? 'Write the item name.' : (+x.rate > 0 ? '' : 'Write the rate.') }).then(v => {
+      if (!v) return;
+      QS.lines.push({ pid:null, manual:true, name:String(v.name).trim(), size:'', colour:'', qty:Math.max(1, +v.qty || 1), rate:+v.rate || 0, disc:0 });
+      qsDraw();
+    });
+}
+function qsBrandSet(b){
+  if (QS.lines.length){ toast('Clear or save the current sale before changing the brand.'); return false; }
+  QS.brand = b; return true;
+}
 function qsAdd(raw){
   const q = String(raw || '').trim();
   if (!q) return;
   const p = STATE.products.find(x => String(x.barcode || '') === q || x.sku === q)
          || STATE.products.find(x => x.name.toLowerCase().includes(q.toLowerCase()));
-  if (!p){ toast('No product found for "' + q + '"'); return; }
+  if (!p){ openManualLine(q); return; }
   const b = brandOf(p);
   if (QS.lines.length && b !== QS.brand){
     toast(b + ' product. One memo has one brand: save or clear the current sale first.');
@@ -5988,8 +6005,9 @@ async function qsSaveInner(print){
     lines: QS.lines.map(l => ({ pid:l.pid, name:l.name, size:l.size || '', colour:l.colour || '', qty:l.qty, rate:l.rate, disc:+l.disc || 0 })),
     subtotal:t.sub, discount:t.disc, total:t.total, paid:t.paid, due:t.due, by: curName() };
   for (const l of QS.lines){
+    if (l.pid == null) continue;
     const p = STATE.products.find(x => String(x.id) === String(l.pid));
-    moveStock(p, QS.branch, -l.qty, 'sale', 'Sale ' + no);
+    if (p) moveStock(p, QS.branch, -l.qty, 'sale', 'Sale ' + no);
   }
   if (!navigator.onLine){
     const q = (()=>{ try { return JSON.parse(localStorage.getItem(QS_QUEUE_KEY) || '[]'); } catch(e){ return []; } })();
@@ -6044,7 +6062,87 @@ function numWords(n){
   if (rest) out.push(three(rest));
   return out.join(' ');
 }
+function a4InvoiceHtml(s){
+  const d = new Date(s.at);
+  const bi = brandInfo(s.brand);
+  const logo = bi.logo || (s.brand === 'Rahman Furniture' ? logoSrc() : '');
+  const accent = s.brand === 'Noor' ? '#1C2333' : s.brand === 'Rahman Decor' ? '#3F7355' : '#A87C3D';
+  const rows = (s.lines || []).map((l, i) => {
+    const det = [l.size ? 'Size: ' + l.size : '', l.colour ? 'Colour: ' + l.colour : ''].filter(Boolean).join(' · ');
+    const amt = Math.max(0, (+l.qty || 0) * (+l.rate || 0) - (+l.disc || 0));
+    return `<tr><td class="c">${i + 1}</td><td><b>${esc(l.name)}</b>${det ? `<div class="det">${esc(det)}</div>` : ''}</td>
+      <td class="c">${l.qty}</td><td class="r">${fmt(l.rate)}</td><td class="r">${fmt(amt)}</td></tr>`;
+  }).join('');
+  const pays = QS_PAY.filter(([k]) => (s.pay || {})[k] > 0).map(([k,t]) => `<div class="kv"><span>Paid (${t})</span><b>${fmt(s.pay[k])}</b></div>`).join('');
+  return `<style>
+      @page{size:A4;margin:12mm}
+      .a4{font-family:"Plus Jakarta Sans",Arial,sans-serif;color:#1C2333;font-size:12.5px;line-height:1.4}
+      .a4 .top{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid ${accent};padding-bottom:12px}
+      .a4 .brand{display:flex;gap:14px;align-items:center}
+      .a4 .brand img{max-height:70px;max-width:140px;object-fit:contain}
+      .a4 .name{font-family:"Playfair Display",Georgia,serif;font-size:24px;font-weight:700;color:${accent};letter-spacing:.02em}
+      .a4 .addr{color:#4B5563;font-size:11.5px;margin-top:2px}
+      .a4 .title{text-align:right}
+      .a4 .title h2{margin:0;font-family:"Playfair Display",Georgia,serif;font-size:26px;letter-spacing:.14em;color:${accent}}
+      .a4 .meta{margin-top:6px;font-size:12px}
+      .a4 .meta div{display:flex;justify-content:flex-end;gap:12px}
+      .a4 .meta span{color:#6B7280}
+      .a4 .bill{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0}
+      .a4 .box{border:1px solid #E5E0D6;border-radius:10px;padding:10px 12px;background:#FBFAF6}
+      .a4 .box h4{margin:0 0 6px;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:${accent}}
+      .a4 .kv2{display:flex;justify-content:space-between;gap:10px;margin-top:3px}
+      .a4 table{width:100%;border-collapse:collapse;margin-top:6px}
+      .a4 th{background:${accent};color:#fff;text-align:left;padding:9px 8px;font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+      .a4 td{border-bottom:1px solid #E5E0D6;padding:9px 8px;vertical-align:top}
+      .a4 .r{text-align:right} .a4 .c{text-align:center}
+      .a4 .det{font-size:11px;color:#6B7280;margin-top:2px}
+      .a4 .sum{display:flex;justify-content:flex-end;margin-top:14px}
+      .a4 .sumbox{width:300px;border:1px solid #E5E0D6;border-radius:10px;overflow:hidden}
+      .a4 .kv{display:flex;justify-content:space-between;padding:7px 12px;border-bottom:1px solid #E5E0D6}
+      .a4 .kv.tot{background:${accent};color:#fff;font-weight:800;font-size:14px;border:0}
+      .a4 .kv.due{color:#B04A32;font-weight:700}
+      .a4 .words{margin-top:12px;font-size:11.5px;color:#374151}
+      .a4 .sig{display:flex;justify-content:space-between;margin-top:56px;gap:20px}
+      .a4 .sig div{width:30%;border-top:1px solid #1C2333;padding-top:5px;text-align:center;font-size:11px}
+      .a4 .foot{margin-top:22px;text-align:center;color:#6B7280;font-size:10.5px;border-top:1px dashed #E5E0D6;padding-top:8px}
+    </style><div class="a4">
+      <div class="top">
+        <div class="brand">${logo ? `<img src="${logo}" alt="">` : ''}
+          <div><div class="name">${esc(bi.name || s.brand)}</div>
+            ${bi.address ? `<div class="addr">${esc(bi.address)}</div>` : ''}
+            ${bi.phone ? `<div class="addr">Phone: ${esc(bi.phone)}</div>` : ''}
+            ${bi.tax ? `<div class="addr">Tax No: ${esc(bi.tax)}</div>` : ''}
+            ${bi.email ? `<div class="addr">${esc(bi.email)}</div>` : ''}</div></div>
+        <div class="title"><h2>INVOICE</h2>
+          <div class="meta"><div><span>Invoice No.</span><b>${esc(s.no)}</b></div>
+            <div><span>Date</span><b>${fmtDate(d)}</b></div><div><span>Time</span><b>${fmtTime(d)}</b></div></div></div>
+      </div>
+      <div class="bill">
+        <div class="box"><h4>Bill to</h4>
+          <div class="kv2"><span>Name</span><b>${esc(s.customer || '—')}</b></div>
+          <div class="kv2"><span>Phone</span><b>${esc(s.phone || '—')}</b></div></div>
+        <div class="box"><h4>Sold by</h4>
+          <div class="kv2"><span>Staff</span><b>${esc(s.by || '')}</b></div>
+          <div class="kv2"><span>Branch</span><b>${esc(s.branch || '')}</b></div>
+          <div class="kv2"><span>Brand</span><b>${esc(s.brand || '')}</b></div></div>
+      </div>
+      <table><thead><tr><th class="c" style="width:7%">SL</th><th>Item</th><th class="c" style="width:10%">Qty</th><th class="r" style="width:17%">Rate</th><th class="r" style="width:18%">Amount</th></tr></thead>
+        <tbody>${rows}</tbody></table>
+      <div class="sum"><div class="sumbox">
+        <div class="kv"><span>Sub total</span><b>${fmt(s.subtotal)}</b></div>
+        ${s.discount ? `<div class="kv"><span>Discount</span><b>− ${fmt(s.discount)}</b></div>` : ''}
+        <div class="kv tot"><span>Total</span><span>${fmt(s.total)}</span></div>
+        ${pays}
+        ${(s.change || 0) > 0 ? `<div class="kv"><span>Change</span><b>${fmt(s.change)}</b></div>` : ''}
+        ${(s.due || 0) > 0 ? `<div class="kv due"><span>Due</span><b>${fmt(s.due)}</b></div>` : ''}
+      </div></div>
+      <div class="words"><b>In words:</b> ${esc(numWords(s.total))} taka only</div>
+      <div class="sig"><div>Customer signature</div><div>Sold by</div><div>Authorized signature</div></div>
+      <div class="foot">Thank you for shopping with ${esc(bi.name || s.brand)}${bi.phone ? ' · ' + esc(bi.phone) : ''}</div>
+    </div>`;
+}
 function memoHtml(s){
+  if (MEMO_PAPER === 'A4') return a4InvoiceHtml(s);
   const d = new Date(s.at);
   const bi = brandInfo(s.brand);
   const logo = bi.logo || (s.brand === 'Rahman Furniture' ? logoSrc() : '');
