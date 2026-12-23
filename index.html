@@ -1697,7 +1697,7 @@ function renderCustomers(){
 }
 
 /* ---------- Inventory: products, stock movements, counts, transfers, purchase orders, suppliers, labels ---------- */
-const LOCS = ['Store','Mirpur','Keraniganj','Savar','Uttara'];
+const LOCS = ['Mirpur','Keraniganj','Savar','Uttara'];
 const locOf = p => (p.loc = p.loc || { Store: 0 });
 const totalOf = p => Object.values(locOf(p)).reduce((a,b)=>a+b,0);
 const stockStatus = p => { const t = totalOf(p); return t===0 ? ['Out','cx'] : t<=(p.reorder||0) ? ['Low','pend'] : ['OK','ok']; };
@@ -1880,7 +1880,7 @@ function invProducts(){
     if (INV_BRAND === 'Noor'){ p.colour = ($('#pNColour') ? $('#pNColour').value.trim() : ''); p.size = ($('#pNSize') ? $('#pNSize').value : ''); }
     p.brand = INV_BRAND; STATE.products.push(p);
     const open = +$('#pOpen').value || 0;
-    if (open>0) moveStock(p, 'Store', open, 'opening', 'Opening stock');
+    if (open>0) moveStock(p, LOCS[0], open, 'opening', 'Opening stock');
     renderInv('Products'); toast('Product saved');
   };
   $('#lblSize').onchange = e=>{ LBL_SIZE = e.target.value; };
@@ -1950,7 +1950,7 @@ function invMoves(){
     <div class="card" style="margin-bottom:14px"><h3>Record a movement</h3>
       <div class="formgrid" style="margin-top:12px">
         <label class="field">Product${prodSelect('mProd')}</label>
-        <label class="field">Location${locSelect('mLoc','Store')}</label>
+        <label class="field">Location${locSelect('mLoc',LOCS[0])}</label>
         <label class="field">Type<select id="mType"><option value="in">In (received)</option><option value="out">Out (used or sold)</option><option value="damage">Damage</option></select></label>
         <label class="field">Quantity<input id="mQty" type="number" min="1" value="1"></label>
         <label class="field" style="grid-column:1/-1">Note<input id="mNote"></label>
@@ -1967,7 +1967,7 @@ function invMoves(){
 }
 
 function invCount(){
-  $('#invActions').innerHTML = `<label class="field" style="flex-direction:row;align-items:center;gap:6px">Location ${locSelect('cLoc','Store')}</label><button class="btn primary" id="cApply">Apply count</button>`;
+  $('#invActions').innerHTML = `<label class="field" style="flex-direction:row;align-items:center;gap:6px">Location ${locSelect('cLoc',LOCS[0])}</label><button class="btn primary" id="cApply">Apply count</button>`;
   const draw = ()=>{
     const loc = $('#cLoc').value;
     $('#invBody').innerHTML = `<div class="card"><table class="tbl"><thead><tr><th>Product</th><th>SKU</th><th class="r">System</th><th class="r">Counted</th><th class="r">Difference</th></tr></thead>
@@ -5781,7 +5781,7 @@ const LBL_SIZES_UNUSED = {
 };
 let LBL_SIZE = '3 x 8 sheet 63.5 x 38.1 mm';
 let LBL_PAPER = 'Label roll';
-let MEMO_PAPER = 'Printer setting';
+let MEMO_PAPER = 'A4';
 function newBarcode(){
   const used = new Set(STATE.products.map(p => String(p.barcode || '')));
   let code;
@@ -5868,7 +5868,7 @@ function qsTotals(){
 }
 function payMethods(pay){ return QS_PAY.filter(([k]) => pay[k] > 0).map(([k,t]) => t).join(' + ') || 'Due'; }
 function openQuickSell(){
-  QS = { brand: INV_BRAND, branch:'Store', lines:[], discount:0, pay:{ cash:0, bkash:0, nagad:0, bank:0, card:0 }, customer:'', phone:'' };
+  QS = { brand: INV_BRAND, branch: LOCS[0], lines:[], discount:0, pay:{ cash:0, bkash:0, nagad:0, bank:0, card:0 }, customer:'', phone:'' };
   const old = $('#qsPanel'); if (old) old.remove();
   const ov = document.createElement('div');
   ov.id = 'qsPanel';
@@ -5878,7 +5878,7 @@ function openQuickSell(){
       <div><div class="sub">Quick sell</div><h1 style="font-family:'Playfair Display',serif;font-size:28px;margin:2px 0 0">New sale</h1></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><span id="qsBrandLbl" style="padding:10px 14px;border-radius:12px;background:#1C2333;color:#fff;font-weight:700">${QS.lines.length ? esc(QS.brand) : 'Brand'}</span><select id="qsBrandSel">${['Rahman Furniture','Rahman Decor','Noor'].map(b => `<option${b === QS.brand ? ' selected' : ''}>${b}</option>`).join('')}</select>
         <select id="qsBranch">${LOCS.map(l => `<option${l === QS.branch ? ' selected' : ''}>${l}</option>`).join('')}</select>
-        <select id="qsPaper"><option${MEMO_PAPER==='Printer setting'?' selected':''}>Printer setting</option><option${MEMO_PAPER==='3.2 inch roll'?' selected':''}>3.2 inch roll</option><option${MEMO_PAPER==='78 x 51 mm roll'?' selected':''}>78 x 51 mm roll</option><option${MEMO_PAPER==='78 x 78 mm roll'?' selected':''}>78 x 78 mm roll</option><option${MEMO_PAPER==='80mm roll'?' selected':''}>80mm roll</option><option${MEMO_PAPER==='A4'?' selected':''}>A4</option></select><button class="btn" id="qsBrandInfo">Brand details</button><button class="btn" id="qsLogo">Brand logo</button><button class="btn" id="qsClose">Close</button></div></div>
+        <select id="qsPaper"><option${MEMO_PAPER==='Printer setting'?' selected':''}>Printer setting</option><option${MEMO_PAPER==='3.2 inch roll'?' selected':''}>3.2 inch roll</option><option${MEMO_PAPER==='78 x 51 mm roll'?' selected':''}>78 x 51 mm roll</option><option${MEMO_PAPER==='78 x 78 mm roll'?' selected':''}>78 x 78 mm roll</option><option${MEMO_PAPER==='80mm roll'?' selected':''}>80mm roll</option><option${MEMO_PAPER==='A4'?' selected':''}>A4</option></select><button class="btn" id="qsManualBtn">+ Manual item</button><button class="btn" id="qsBrandInfo">Brand details</button><button class="btn" id="qsLogo">Brand logo</button><button class="btn" id="qsClose">Close</button></div></div>
     <div class="card" style="margin-top:14px"><input id="qsScan" placeholder="Scan a barcode, or type a product name or number, then press Enter" style="width:100%;font-size:18px;padding:14px 16px;border:1px solid #E5E0D6;border-radius:14px;background:#FBFAF6"></div>
     <div class="card" style="margin-top:14px;overflow-x:auto"><table class="tbl" style="min-width:620px"><thead><tr><th>Product</th><th class="r">Qty</th><th class="r">Rate ৳</th><th class="r">Discount ৳</th><th class="r">Amount</th><th></th></tr></thead><tbody id="qsLines"></tbody></table></div>
     <div class="card" style="margin-top:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
@@ -5904,6 +5904,7 @@ function openQuickSell(){
   $('#qsPhone').oninput = e => QS.phone = e.target.value;
   $('#qsDisc').oninput = e => { QS.discount = +e.target.value || 0; qsDraw(); };
   document.querySelectorAll('#qsPanel [data-pay]').forEach(el => el.oninput = e => { QS.pay[el.dataset.pay] = +e.target.value || 0; qsDraw(); });
+  const qmb = $('#qsManualBtn'); if (qmb) qmb.onclick = ()=> openManualLine('');
   const qbs = $('#qsBrandSel'); if (qbs) qbs.onchange = ()=>{ if (qsBrandSet(qbs.value)) qsDraw(); else qbs.value = QS.brand; };
   $('#qsScan').onkeydown = e => { if (e.key === 'Enter'){ e.preventDefault(); qsAdd($('#qsScan').value); $('#qsScan').value = ''; } };
   ov.addEventListener('click', e => {
