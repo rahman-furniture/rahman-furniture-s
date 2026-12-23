@@ -7073,7 +7073,7 @@ $('#rMode').querySelectorAll('button').forEach(b=>b.onclick=()=>{
 
 
 /* ---------- notifications ---------- */
-const TYPE = { remind:['Delivery reminder','tag em'], note:['Note','tag'], emergency:['Emergency','tag em'], delivery:['Delivery issue','tag'], report:['Daily report','tag'], approval:['Approval','tag em'], rejected:['Rejected','tag em'], approved:['Approved','tag'] };
+const TYPE = { invoice:['Invoice','tag'], money:['Money request','tag em'], remind:['Delivery reminder','tag em'], note:['Note','tag'], emergency:['Emergency','tag em'], delivery:['Delivery issue','tag'], report:['Daily report','tag'], approval:['Approval','tag em'], rejected:['Rejected','tag em'], approved:['Approved','tag'] };
 const fmtDate = d => new Date(d).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'});
 const fmtTime = d => new Date(d).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
 let audioCtx = null;
@@ -7115,7 +7115,7 @@ function renderNotifs(){
   list.innerHTML = vis.length
     ? vis.map(n=>`
         <div class="nitem${isUnread(n)?' unread':''}" data-id="${n.id}">
-          <div class="top"><span class="who">${esc(n.from)}</span><span class="${TYPE[n.type][1]}">${TYPE[n.type][0]}</span></div>
+          <div class="top"><span class="who">${esc(n.from)}</span><span class="${(TYPE[n.type]||TYPE.note)[1]}">${(TYPE[n.type]||TYPE.note)[0]}</span></div>
           <div class="meta">${esc(n.role)} · ${fmtDate(n.at)} · ${fmtTime(n.at)}</div>
           ${n.invoice ? `<div class="meta">Invoice ${esc(n.invoice.no)} · ${esc(n.invoice.customer)}</div>` : ''}
           <div class="txt">${esc(n.text)}</div>
@@ -7211,7 +7211,7 @@ function openNotif(id){
     drOpen = { id:n.rid, date:n.date }; page = null; current = { section:'overview', item:'Daily reports' }; refresh(); return;
   }
   $('#ndBody').innerHTML = `
-    <div style="font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px">${TYPE[n.type][0]}</div>
+    <div style="font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px">${(TYPE[n.type]||TYPE.note)[0]}</div>
     <h2 style="font-size:22px;margin-top:4px">${esc(n.from)}</h2>
     <div class="hint" style="margin-top:4px">${esc(n.role)} · ${fmtDate(n.at)} · ${fmtTime(n.at)}</div>
     <div class="hint" style="margin-top:12px">Invoice ${esc(n.invoice.no)} · ${esc(n.invoice.customer)}</div>
