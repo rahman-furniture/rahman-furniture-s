@@ -1944,7 +1944,7 @@ function printLabels(list, copies){
       .lbc svg{width:${mm((W - 2 * padX) * 0.96)};max-width:100%;height:${mm(barH)};display:block;margin:0 auto}
       .lnum{text-align:center;font-weight:700;letter-spacing:${mm(W * 0.003)};font-size:${mm(numMM)};line-height:1.1}
       .lrow{display:flex;justify-content:space-between;align-items:flex-end;gap:${mm(W * 0.02)};width:100%}
-      .ldet{font-size:${mm(detMM)};line-height:1.2;font-weight:600;max-width:58%;min-width:0;white-space:normal;overflow-wrap:anywhere;overflow:hidden}
+      .ldet{padding-left:${mm(roll ? Math.min(3, W * 0.05) : 0)};font-size:${mm(detMM)};line-height:1.2;font-weight:600;max-width:58%;min-width:0;white-space:normal;overflow-wrap:anywhere;overflow:hidden}
       .lprice{font-weight:900;font-size:${mm(priceMM)};line-height:1;text-align:right;white-space:nowrap}
       .lold{font-size:${mm(Math.min(detMM * 1.3, Math.max(detMM, priceMM * 0.6)))};font-weight:600;color:#000;line-height:1.15}
     </style><div class="lg">${cells.join('')}</div>`;
