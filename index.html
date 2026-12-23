@@ -4525,7 +4525,7 @@ function attachSalesListener(){
   const q = isTop() ? FB.db.collection('sales') : FB.db.collection('sales').where('staffUid', '==', uid);
   q.onSnapshot(snap => {
     STATE.sales = snap.docs.map(d => d.data()).sort((a,b) => String(b.at).localeCompare(String(a.at)));
-    if ($('#qsPanel')) { try { qsRenderLog && qsRenderLog(); } catch(e){} }
+    if ($('#qsPanel')) { try { qsDraw(); } catch(e){} }
     renderBadge && renderBadge();
   }, err => toast('Sales could not load: ' + (err.code || err.message)));
 }
@@ -5995,6 +5995,7 @@ async function qsSaveInner(print){
   toast('Saving the sale…');
   if (!QS.lines.length){ toast('Add a product first'); return; }
   for (const l of QS.lines){
+    if (l.pid == null) continue;
     const p = STATE.products.find(x => String(x.id) === String(l.pid));
     const have = p ? (locOf(p)[QS.branch] || 0) : 0;
     if (!p || have < l.qty){ toast('Not enough stock of ' + (p ? p.name : l.name) + ' at ' + QS.branch + ' (' + have + ' left)'); return; }
