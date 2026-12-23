@@ -5922,10 +5922,10 @@ function openManualLine(q){
     fields:[ { key:'name', label:'Item name', value: q || '', placeholder:'Item name' },
              { key:'qty', label:'Quantity', type:'number', value:'1', placeholder:'1' },
              { key:'rate', label:'Rate (৳)', type:'number', value:'', placeholder:'0' } ],
-    validate: x => !String(x.name || '').trim() ? 'Write the item name.' : (+x.rate > 0 ? '' : 'Write the rate.') }).then(v => {
+    validate: x => !String(x.name || '').trim() ? 'Write the item name.' : (+x.rate >= 0 ? '' : 'Write a valid rate.') }).then(v => {
       if (!v) return;
       QS.lines.push({ pid:null, manual:true, name:String(v.name).trim(), size:'', colour:'', qty:Math.max(1, +v.qty || 1), rate:+v.rate || 0, disc:0 });
-      qsDraw();
+      qsDraw(); const sc = $('#qsScan'); if (sc) sc.focus();
     });
 }
 function qsBrandSet(b){
@@ -5937,7 +5937,7 @@ function qsAdd(raw){
   if (!q) return;
   const p = STATE.products.find(x => String(x.barcode || '') === q || x.sku === q)
          || STATE.products.find(x => x.name.toLowerCase().includes(q.toLowerCase()));
-  if (!p){ openManualLine(q); return; }
+  if (!p){ setTimeout(()=> openManualLine(q), 80); return; }
   const b = brandOf(p);
   if (QS.lines.length && b !== QS.brand){
     toast(b + ' product. One memo has one brand: save or clear the current sale first.');
