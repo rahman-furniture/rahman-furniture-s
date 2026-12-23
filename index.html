@@ -1620,7 +1620,7 @@ function renderAccounts(){
       <label class="field">Full name<input id="acName"></label>
       <label class="field">Phone number (login)<input id="acPhone" inputmode="tel"></label>
       <label class="field">Gmail / email (optional)<input id="acEmail" type="email"></label>
-      <label class="field">Branch<select id="acBranch"><option>Store</option><option>Mirpur</option><option>Keraniganj</option><option>Savar</option><option>Uttara</option></select></label>
+      <label class="field">Branch<select id="acBranch"><option>Mirpur</option><option>Keraniganj</option><option>Savar</option><option>Uttara</option></select></label>
       <label class="field">Designation<input id="acDesig"></label>
       <label class="field">Temporary password (min 6)<input id="acPass" type="password"></label>
       <label class="field">Role (type: staff, manager, driver)<input id="acRole" list="roleList" value="staff" placeholder="staff" autocomplete="off"><datalist id="roleList"><option value="staff"></option><option value="manager"></option><option value="driver"></option></datalist></label>
@@ -1698,7 +1698,7 @@ function renderCustomers(){
 
 /* ---------- Inventory: products, stock movements, counts, transfers, purchase orders, suppliers, labels ---------- */
 const LOCS = ['Mirpur','Keraniganj','Savar','Uttara'];
-const locOf = p => (p.loc = p.loc || { Store: 0 });
+const locOf = p => (p.loc = p.loc || { [LOCS[0]]: 0 });
 const totalOf = p => Object.values(locOf(p)).reduce((a,b)=>a+b,0);
 const stockStatus = p => { const t = totalOf(p); return t===0 ? ['Out','cx'] : t<=(p.reorder||0) ? ['Low','pend'] : ['OK','ok']; };
 const nextSku = () => 'P' + String(STATE.products.length + 1).padStart(4,'0');
@@ -1856,7 +1856,7 @@ function invProducts(){
         <label class="field">Price (৳) — new selling price<input id="pPrice" type="number" min="0" value="0"></label>
         <label class="field">Old price (৳, optional — shown crossed out)<input id="pOld" type="number" min="0" value="0"></label>
         <label class="field">Reorder level<input id="pReo" type="number" min="0" value="0"></label>
-        <label class="field">Opening stock (Store)<input id="pOpen" type="number" min="0" value="0"></label>
+        <label class="field">Opening stock<input id="pOpen" type="number" min="0" value="0"></label>
       </div>
       <div style="margin-top:12px">${INV_BRAND === 'Noor' ? `<label class="field">Colour (type it)<input id="pNColour" placeholder="e.g. Navy Blue"></label><label class="field">Size<select id="pNSize"><option value="">— choose —</option>${SIZE_LIST.map(s=>`<option>${s}</option>`).join('')}</select></label>` : ''}<button class="btn primary" id="pSave">Save product</button></div>
     </div>
@@ -1876,7 +1876,7 @@ function invProducts(){
     if (STATE.products.some(x=>x.sku===sku)){ toast('This SKU already exists'); return; }
     const typedBc = ($('#pBarcode').value || '').replace(/\D/g,'');
     if (typedBc && STATE.products.some(x => x.barcode === typedBc)){ toast('This barcode is already used'); return; }
-    const p = { id:Date.now(), sku, name, barcode: typedBc || newBarcode(), cat:$('#pCat').value.trim(), supplier:$('#pSup').value, cost:+$('#pCost').value||0, price:+$('#pPrice').value||0, oldPrice:+($('#pOld').value)||0, reorder:+$('#pReo').value||0, loc:{ Store:0 } };
+    const p = { id:Date.now(), sku, name, barcode: typedBc || newBarcode(), cat:$('#pCat').value.trim(), supplier:$('#pSup').value, cost:+$('#pCost').value||0, price:+$('#pPrice').value||0, oldPrice:+($('#pOld').value)||0, reorder:+$('#pReo').value||0, loc:{ [LOCS[0]]:0 } };
     if (INV_BRAND === 'Noor'){ p.colour = ($('#pNColour') ? $('#pNColour').value.trim() : ''); p.size = ($('#pNSize') ? $('#pNSize').value : ''); }
     p.brand = INV_BRAND; STATE.products.push(p);
     const open = +$('#pOpen').value || 0;
@@ -1996,7 +1996,7 @@ function invTransfers(){
       <div class="formgrid" style="margin-top:12px">
         <label class="field">Product${prodSelect('tProd')}</label>
         <label class="field">Quantity<input id="tQty" type="number" min="1" value="1"></label>
-        <label class="field">From${locSelect('tFrom','Store')}</label>
+        <label class="field">From${locSelect('tFrom',LOCS[0])}</label>
         <label class="field">To${locSelect('tTo','Mirpur')}</label>
       </div>
       <div style="margin-top:12px"><button class="btn primary" id="tSave">Transfer</button></div></div>
@@ -2051,7 +2051,7 @@ function invPOs(){
       const p = STATE.products.find(x=>x.sku===it.sku); if (!p) return;
       const old = totalOf(p);
       p.cost = old + it.qty > 0 ? Math.round(((p.cost||0)*old + it.cost*it.qty) / (old + it.qty)) : it.cost;
-      moveStock(p, 'Store', it.qty, 'purchase', po.no, { ref:po.no });
+      moveStock(p, LOCS[0], it.qty, 'purchase', po.no, { ref:po.no });
     });
     po.status = 'Received'; po.receivedAt = new Date();
     renderInv('Purchase orders'); toast('Stock received');
@@ -4874,7 +4874,7 @@ function renderEmployees(){
       <label class="field">Full name<input id="emName"></label>
       <label class="field">Phone number<input id="emPhone" inputmode="tel"></label>
       <label class="field">Designation<input id="emDesig" placeholder="Sales executive, Delivery man..."></label>
-      <label class="field">Branch<input id="emBranch" list="branchList" placeholder="Type the branch name"><datalist id="branchList">${[...new Set(['Store','Mirpur','Keraniganj','Savar','Uttara', ...STATE.accounts.map(a=>a.branch).filter(Boolean)])].map(b=>`<option value="${esc(b)}">`).join('')}</datalist></label>
+      <label class="field">Branch<input id="emBranch" list="branchList" placeholder="Type the branch name"><datalist id="branchList">${[...new Set(['Mirpur','Keraniganj','Savar','Uttara', ...STATE.accounts.map(a=>a.branch).filter(Boolean)])].map(b=>`<option value="${esc(b)}">`).join('')}</datalist></label>
       <label class="field">Role<select id="emRole"><option value="staff">Staff</option><option value="manager">Manager</option><option value="driver">Driver</option></select></label>
       <label class="field">Monthly salary (৳)<input id="emSalary" type="number" min="0" value="0"></label></div>
     <div style="margin-top:12px"><button class="btn primary" id="emAdd">Add employee</button>
@@ -5219,7 +5219,7 @@ async function editPerson(a){
     { key:'name', label:'Full name', value:a.name },
     { key:'phone', label:'Phone number', value:a.phone || '' },
     { key:'designation', label:'Designation', value:a.designation || '' },
-    { key:'branch', label:'Branch', type:'select', value:a.branch || 'Store', options:['Store','Mirpur','Keraniganj','Savar','Uttara'].map(x=>({v:x,t:x})) },
+    { key:'branch', label:'Branch', type:'select', value:a.branch || 'Mirpur', options:['Mirpur','Keraniganj','Savar','Uttara'].map(x=>({v:x,t:x})) },
     { key:'role', label:'Role', type:'select', value:a.role, options:[{v:'staff',t:'Staff'},{v:'manager',t:'Manager'},{v:'driver',t:'Driver'}] },
     { key:'salary', label:'Monthly salary (৳)', type:'number', value:a.salary || 0 } ],
     validate: x => !x.name.trim() ? 'Enter the name.' : (phoneKey(x.phone) && samePhoneOther(phoneKey(x.phone), a.id) ? 'Another person already uses this phone number.' : '') });
@@ -5243,7 +5243,7 @@ async function editLogin(a){
     { key:'phone', label:'Phone number (sign-in)', value:prof.phone || '' },
     { key:'email', label:'Gmail (can also sign in with this)', type:'email', value:prof.email || '' },
     { key:'designation', label:'Designation', value:prof.designation || '' },
-    { key:'branch', label:'Branch', type:'select', value:prof.branch || 'Store', options:['Store','Mirpur','Keraniganj','Savar','Uttara'].map(x=>({v:x,t:x})) },
+    { key:'branch', label:'Branch', type:'select', value:prof.branch || 'Mirpur', options:['Mirpur','Keraniganj','Savar','Uttara'].map(x=>({v:x,t:x})) },
     { key:'role', label:'Role', type:'select', value:prof.role || 'staff', options:prof.role === 'admin' ? [{v:'admin',t:'Owner'}] : [{v:'staff',t:'Staff'},{v:'manager',t:'Manager'},{v:'driver',t:'Driver'}] },
     { key:'salary', label:'Monthly salary (৳)', type:'number', value:prof.salary || 0 } ],
     validate: x => !x.name.trim() ? 'Enter the name.' : (phoneKey(x.phone).length < 10 ? 'Enter a valid phone number.' : '') });
@@ -5805,7 +5805,7 @@ function scanProduct(raw){
     fields: [
       { key:'mode', label:'Action', type:'select', value:'in', options:[{v:'in', t:'Stock in (received)'}, {v:'out', t:'Stock out (sold)'}] },
       { key:'qty', label:'Quantity', type:'number', value:1 },
-      { key:'loc', label:'Branch', type:'select', value:'Store', options: LOCS.map(l => ({ v:l, t:l })) } ],
+      { key:'loc', label:'Branch', type:'select', value:LOCS[0], options: LOCS.map(l => ({ v:l, t:l })) } ],
     okText:'Save',
     validate: x => (+x.qty || 0) <= 0 ? 'Enter a quantity above zero.' : '' }).then(v => {
       if (!v) return;
@@ -5824,7 +5824,7 @@ function manualMove(){
       { key:'pid', label:'Product', type:'select', value: String(list[0].id), options: list.map(p => ({ v:String(p.id), t: p.name + ' (' + p.sku + ')' })) },
       { key:'mode', label:'Action', type:'select', value:'out', options:[{v:'in', t:'Stock in (received)'}, {v:'out', t:'Stock out (sold)'}] },
       { key:'qty', label:'Quantity', type:'number', value:1 },
-      { key:'loc', label:'Branch', type:'select', value:'Store', options: LOCS.map(l => ({ v:l, t:l })) },
+      { key:'loc', label:'Branch', type:'select', value:LOCS[0], options: LOCS.map(l => ({ v:l, t:l })) },
       { key:'note', label:'Note (optional)', value:'' } ],
     okText:'Save',
     validate: x => (+x.qty || 0) <= 0 ? 'Enter a quantity above zero.' : '' }).then(v => {
