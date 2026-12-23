@@ -1367,7 +1367,7 @@ function addrPick(n){
 let ACCOUNT = null;
 const isStaff = () => ROLE==='staff' || ROLE==='manager';
 const ROLE_LABEL = { owner:'Admin', admin:'Owner', manager:'Manager', staff:'Staff' };
-const STAFF_MENU = [{ key:'s-home', icon:'home', title:'My work', crumb:'My work', groups:[{ name:null, items:['Dashboard','Money requests','Daily report','Statements'] }] }];
+const STAFF_MENU = [{ key:'s-home', icon:'home', title:'My work', crumb:'My work', groups:[{ name:null, items:['Dashboard','Quick sell','Money requests','Daily report','Statements'] }] }];
 let MY_PERMS = null;   /* null = everything this role normally has */
 let MY_ACCESS = null;  /* list of 'section|item' the staff member may use (website switches) */
 const STAFF_PERMS = ['Dashboard','Daily report','Statements','New invoice'];
@@ -2880,7 +2880,7 @@ function initFirebase(){
       if (!cloudReady){
         try { await cloudLoad(); }
         catch(e){ cloudBanner('Cloud data could not be read: ' + (e.code || e.message)); }
-        if (cloudReady) invWatch(); notifWatch();
+        if (cloudReady) invWatch(); notifWatch(); attachSalesListener();
         if (cloudReady && (ROLE === 'owner' || ROLE === 'admin')) FB.db.collection('appdata').doc('main').onSnapshot(snap=>{ if (!snap.metadata.hasPendingWrites) applyCloudSnap(snap).catch(()=>{}); },
           err=> cloudBanner('Live update stopped: ' + (err.code || err.message)));
       }
@@ -4519,6 +4519,16 @@ function renderLandingDash(){
     catch(e){ toast('Steadfast: ' + (e.message || e)); }
   };
 }
+function attachSalesListener(){
+  if (!signedInUser()) return;
+  const uid = FB.auth.currentUser.uid;
+  const q = isTop() ? FB.db.collection('sales') : FB.db.collection('sales').where('staffUid', '==', uid);
+  q.onSnapshot(snap => {
+    STATE.sales = snap.docs.map(d => d.data()).sort((a,b) => String(b.at).localeCompare(String(a.at)));
+    if ($('#qsPanel')) { try { qsRenderLog && qsRenderLog(); } catch(e){} }
+    renderBadge && renderBadge();
+  }, err => toast('Sales could not load: ' + (err.code || err.message)));
+}
 function renderSettleDash(){
   const body = $('#setBody');
   const list = (STATE.settlements || []).slice();
@@ -5973,7 +5983,7 @@ async function qsSaveInner(print){
   }
   const t = qsTotals();
   const no = nextSaleNo(QS.brand);
-  const sale = { id: String(Date.now()) + Math.random().toString(36).slice(2, 6), no, at: new Date().toISOString(),
+  const sale = { id: String(Date.now()) + Math.random().toString(36).slice(2, 6), no, at: new Date().toISOString(), staffUid: (FB.auth.currentUser && FB.auth.currentUser.uid) || '',
     brand: QS.brand, branch: QS.branch, customer: QS.customer.trim(), phone: QS.phone.trim(), method: payMethods(t.pay), pay: Object.assign({}, t.pay), change: t.change,
     lines: QS.lines.map(l => ({ pid:l.pid, name:l.name, size:l.size || '', colour:l.colour || '', qty:l.qty, rate:l.rate, disc:+l.disc || 0 })),
     subtotal:t.sub, discount:t.disc, total:t.total, paid:t.paid, due:t.due, by: curName() };
@@ -5988,6 +5998,7 @@ async function qsSaveInner(print){
   } else {
     STATE.sales = STATE.sales || [];
     STATE.sales.unshift(sale);
+    if (FB.auth.currentUser) FB.db.collection('sales').doc(sale.id).set(JSON.parse(JSON.stringify(sale))).catch(e=> toast('Sale not shared: ' + (e.code || e.message)));
   }
   saveState();
   toast('Sale saved: ' + no);
@@ -6304,7 +6315,7 @@ async function allProductsPdf(){
 function editAccess(row){
   if (!row) return;
   const old = $('#accessPage'); if (old) old.remove();
-  let sel = new Set(Array.isArray(row.access) ? row.access : ['s-home|Dashboard', 's-home|Money requests', 's-home|Daily report', 's-home|Statements']);
+  let sel = new Set(Array.isArray(row.access) ? row.access : ['s-home|Dashboard', 's-home|Quick sell', 's-home|Money requests', 's-home|Daily report', 's-home|Statements']);
   const pg = document.createElement('div');
   pg.id = 'accessPage';
   pg.style.cssText = 'position:fixed;inset:0;z-index:580;background:#F6F3EC;overflow:auto;opacity:0;transition:opacity .3s';
@@ -6484,6 +6495,7 @@ function showView(){
   if (page && page.type==='invoice'){ renderInvoice(page.no); $('#v-invoice').classList.add('on'); $('#crumb').textContent = 'Sales / Invoice ' + page.no; return; }
   if (page && page.type==='form'){ renderForm(page.no); $('#v-form').classList.add('on'); $('#crumb').textContent = 'Sales / ' + (page.no ? 'Edit invoice' : 'New invoice'); return; }
   if (isStaff() && (current.section === 's-home' || current.item === 'Daily reports')){
+    if (current.item==='Quick sell'){ current.item = 'Dashboard'; openQuickSell(); }
     if (current.item==='Money requests'){ $('#v-money').classList.add('on'); }
     else if (current.item==='Daily report' || current.item==='Daily reports'){ $('#v-dr').classList.add('on'); try { renderDailyForm(); } catch(e){ toast('Could not open: ' + (e.message || e)); } }
     else if (current.item==='Statements'){ $('#v-stmt').classList.add('on'); try { renderStatement(); } catch(e){ toast('Could not open: ' + (e.message || e)); } }
