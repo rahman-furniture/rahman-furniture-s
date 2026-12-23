@@ -1620,7 +1620,7 @@ function renderAccounts(){
       <label class="field">Full name<input id="acName"></label>
       <label class="field">Phone number (login)<input id="acPhone" inputmode="tel"></label>
       <label class="field">Gmail / email (optional)<input id="acEmail" type="email"></label>
-      <label class="field">Branch<select id="acBranch"><option>Mirpur</option><option>Keraniganj</option><option>Savar</option><option>Uttara</option></select></label>
+      <label class="field">Branch<select id="acBranch"><option>Dhaka</option><option>Narayanganj</option><option>Magura</option></select></label>
       <label class="field">Designation<input id="acDesig"></label>
       <label class="field">Temporary password (min 6)<input id="acPass" type="password"></label>
       <label class="field">Role (type: staff, manager, driver)<input id="acRole" list="roleList" value="staff" placeholder="staff" autocomplete="off"><datalist id="roleList"><option value="staff"></option><option value="manager"></option><option value="driver"></option></datalist></label>
@@ -1697,7 +1697,7 @@ function renderCustomers(){
 }
 
 /* ---------- Inventory: products, stock movements, counts, transfers, purchase orders, suppliers, labels ---------- */
-const LOCS = ['Mirpur','Keraniganj','Savar','Uttara'];
+const LOCS = ['Dhaka','Narayanganj','Magura'];
 const locOf = p => (p.loc = p.loc || { [LOCS[0]]: 0 });
 const totalOf = p => Object.values(locOf(p)).reduce((a,b)=>a+b,0);
 const stockStatus = p => { const t = totalOf(p); return t===0 ? ['Out','cx'] : t<=(p.reorder||0) ? ['Low','pend'] : ['OK','ok']; };
@@ -1997,7 +1997,7 @@ function invTransfers(){
         <label class="field">Product${prodSelect('tProd')}</label>
         <label class="field">Quantity<input id="tQty" type="number" min="1" value="1"></label>
         <label class="field">From${locSelect('tFrom',LOCS[0])}</label>
-        <label class="field">To${locSelect('tTo','Mirpur')}</label>
+        <label class="field">To${locSelect('tTo',LOCS[1] || LOCS[0])}</label>
       </div>
       <div style="margin-top:12px"><button class="btn primary" id="tSave">Transfer</button></div></div>
     <div class="card"><table class="tbl"><thead><tr><th>Time</th><th>Product</th><th>From</th><th>To</th><th class="r">Qty</th><th>By</th></tr></thead>
@@ -4874,7 +4874,7 @@ function renderEmployees(){
       <label class="field">Full name<input id="emName"></label>
       <label class="field">Phone number<input id="emPhone" inputmode="tel"></label>
       <label class="field">Designation<input id="emDesig" placeholder="Sales executive, Delivery man..."></label>
-      <label class="field">Branch<input id="emBranch" list="branchList" placeholder="Type the branch name"><datalist id="branchList">${[...new Set(['Mirpur','Keraniganj','Savar','Uttara', ...STATE.accounts.map(a=>a.branch).filter(Boolean)])].map(b=>`<option value="${esc(b)}">`).join('')}</datalist></label>
+      <label class="field">Branch<input id="emBranch" list="branchList" placeholder="Type the branch name"><datalist id="branchList">${[...new Set(['Dhaka','Narayanganj','Magura', ...STATE.accounts.map(a=>a.branch).filter(b => b && LOCS.includes(b))])].map(b=>`<option value="${esc(b)}">`).join('')}</datalist></label>
       <label class="field">Role<select id="emRole"><option value="staff">Staff</option><option value="manager">Manager</option><option value="driver">Driver</option></select></label>
       <label class="field">Monthly salary (৳)<input id="emSalary" type="number" min="0" value="0"></label></div>
     <div style="margin-top:12px"><button class="btn primary" id="emAdd">Add employee</button>
@@ -5219,7 +5219,7 @@ async function editPerson(a){
     { key:'name', label:'Full name', value:a.name },
     { key:'phone', label:'Phone number', value:a.phone || '' },
     { key:'designation', label:'Designation', value:a.designation || '' },
-    { key:'branch', label:'Branch', type:'select', value:a.branch || 'Mirpur', options:['Mirpur','Keraniganj','Savar','Uttara'].map(x=>({v:x,t:x})) },
+    { key:'branch', label:'Branch', type:'select', value:a.branch || 'Dhaka', options:['Dhaka','Narayanganj','Magura'].map(x=>({v:x,t:x})) },
     { key:'role', label:'Role', type:'select', value:a.role, options:[{v:'staff',t:'Staff'},{v:'manager',t:'Manager'},{v:'driver',t:'Driver'}] },
     { key:'salary', label:'Monthly salary (৳)', type:'number', value:a.salary || 0 } ],
     validate: x => !x.name.trim() ? 'Enter the name.' : (phoneKey(x.phone) && samePhoneOther(phoneKey(x.phone), a.id) ? 'Another person already uses this phone number.' : '') });
@@ -5243,7 +5243,7 @@ async function editLogin(a){
     { key:'phone', label:'Phone number (sign-in)', value:prof.phone || '' },
     { key:'email', label:'Gmail (can also sign in with this)', type:'email', value:prof.email || '' },
     { key:'designation', label:'Designation', value:prof.designation || '' },
-    { key:'branch', label:'Branch', type:'select', value:prof.branch || 'Mirpur', options:['Mirpur','Keraniganj','Savar','Uttara'].map(x=>({v:x,t:x})) },
+    { key:'branch', label:'Branch', type:'select', value:prof.branch || 'Dhaka', options:['Dhaka','Narayanganj','Magura'].map(x=>({v:x,t:x})) },
     { key:'role', label:'Role', type:'select', value:prof.role || 'staff', options:prof.role === 'admin' ? [{v:'admin',t:'Owner'}] : [{v:'staff',t:'Staff'},{v:'manager',t:'Manager'},{v:'driver',t:'Driver'}] },
     { key:'salary', label:'Monthly salary (৳)', type:'number', value:prof.salary || 0 } ],
     validate: x => !x.name.trim() ? 'Enter the name.' : (phoneKey(x.phone).length < 10 ? 'Enter a valid phone number.' : '') });
