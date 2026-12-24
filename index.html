@@ -4165,18 +4165,6 @@ function attachLeadInbox(){
 
 /* ---------- final delivery settlement: automatic totals, +/- check, print and PDF ---------- */
 let SET_RUN_PREF = null;
-function linesCard(st){
-  const lines = st.lines || [];
-  const inp = (i,k,v,type='text',w='100%') => `<input type="${type}" ${type==='number'?'min="0"':''} data-ln="${i}" data-k="${k}" value="${esc(v ?? '')}" style="width:${w}">`;
-  return `<div class="card" style="margin-bottom:14px"><h3>Other deliveries (enter by hand)</h3>
-    <div class="hint" style="margin-top:6px">For old deliveries that are not in the system. Each line counts in the totals below.</div>
-    <div style="overflow-x:auto;margin-top:8px"><table class="tbl" style="min-width:900px"><thead><tr><th>Invoice / note</th><th>Customer</th><th>Sales person</th><th>Area</th><th class="r">Amount</th><th class="r">Cash</th><th class="r">Bank</th><th class="r">bKash</th><th class="r">Cheque</th><th></th></tr></thead>
-    <tbody>${lines.length ? lines.map((l,i)=>`<tr><td>${inp(i,'no',l.no)}</td><td>${inp(i,'customer',l.customer)}</td><td>${inp(i,'staff',l.staff)}</td><td>${inp(i,'district',l.district)}</td>
-      <td>${inp(i,'amount',l.amount,'number','110px')}</td><td>${inp(i,'cash',l.cash,'number','90px')}</td><td>${inp(i,'bank',l.bank,'number','90px')}</td><td>${inp(i,'bkash',l.bkash,'number','90px')}</td><td>${inp(i,'cheque',l.cheque,'number','90px')}</td>
-      <td><button class="btn ghost" data-lndel="${i}" style="padding:5px 9px">Remove</button></td></tr>`).join('') : '<tr><td colspan="10" class="empty" style="padding:16px">No manual lines.</td></tr>'}</tbody></table></div>
-    <div style="margin-top:10px"><button class="btn" id="lnAdd">+ Add delivery line</button></div></div>`;
-}
-
 const EXP_KEYS = [['oil','Oil (multiple)'],['toll','Toll'],['labour','Labour cost'],['meal','Driver meal'],['other','Other expenses']];
 function runFor(id){ return STATE.runs.find(r => String(r.id) === String(id)); }
 function settleFor(runId){
@@ -4207,138 +4195,111 @@ function settleCalc(run, st){
     diffTotal: Object.values(diff).reduce((a,b) => a + b, 0) };
 }
 function settlementHtml(run, st, edit){
-  const c = settleCalc(run, st);
-  const now = new Date();
+  const c = settleCalc(run, st), now = new Date();
   const t = v => esc(v == null ? '' : v);
-  const txt = (attr, val, w) => edit ? `<input ${attr} value="${t(val)}" class="ed" style="width:${w || '100%'}">` : t(val);
-  const num = (attr, val) => edit ? `<input type="number" min="0" ${attr} value="${val ? val : ''}" class="ed r" style="width:100%">` : (val ? fmt(val) : '');
-  const numW = (attr, val, w) => edit ? `<input type="number" min="0" ${attr} value="${val ? val : ''}" class="ed r" style="width:${w}">` : (val ? fmt(val) : '');
   const money = v => v ? fmt(v) : '';
+  const inp = (attr, val, ph, type) => edit
+    ? `<input ${type === 'number' ? 'type="number" min="0" inputmode="decimal"' : 'type="text"'} ${attr} value="${t(val || '')}" placeholder="${ph || ''}">`
+    : (type === 'number' ? money(+val) : t(val));
+  const area = (k, ph) => edit ? `<textarea data-k="${k}" placeholder="${ph}">${t(st[k])}</textarea>` : `<div class="pre">${t(st[k])}</div>`;
   const auto = c.invs.filter(o => !o.manual);
-  if (edit && !(st.lines || []).length) st.lines = [{ no:'', staff:'', amount:0 }];
-  const manual = (st.lines || []);
-  const colTot = c.collected > 0 ? c.collected : (+st.collect || 0);
-  const dueAmt = Math.max(0, colTot - c.gotTotal), owedDriver = 0;
-  const rowsInv = auto.map((o,i)=>`<tr><td class="c">${i+1}.</td><td>${t(o.s.invNo)}</td><td>${t(o.inv.staff)}</td><td class="r">${money(o.inv.total)}</td>${edit ? '<td></td>' : ''}</tr>`).join('')
-    + manual.map((l,i)=>`<tr><td class="c">${auto.length + i + 1}.</td><td>${txt(`data-ln="${i}" data-lk="no"`, l.no)}</td><td>${txt(`data-ln="${i}" data-lk="staff"`, l.staff)}</td>
-        <td>${num(`data-ln="${i}" data-lk="amount"`, l.amount)}</td>${edit ? `<td><button class="xb" data-lndel="${i}">×</button></td>` : ''}</tr>`).join('');
-  const oil = Array.from({ length:6 }, (_, i) => (st.oilCells && st.oilCells[i]) || 0);
-  const oilCells = `<td colspan="4"><div style="display:flex;gap:6px;flex-wrap:nowrap;align-items:center;overflow-x:auto">${oil.map((v,i)=> edit
-    ? `<input type="number" min="0" data-oil="${i}" value="${v || ''}" placeholder="0" style="width:72px;min-width:72px;height:32px;border:1px solid #E5E0D6;border-radius:8px;padding:4px 6px;background:#FBFAF6;text-align:right;font:inherit">`
-    : (v ? `<span style="display:inline-block;min-width:66px;height:24px;border:1px solid #E5E0D6;border-radius:6px;padding:3px 6px;text-align:right">${fmt(v)}</span>` : '')).join('')}</div></td>`;
-  return `<style>${SHEET_CSS}
-    .sh .g2{ width:100%; border-collapse:collapse; } .sh .g2 th, .sh .g2 td{ border:1px solid #E5E0D6; padding:6px 8px; font-size:11px; color:#1C2333; }
-    .sh .g2 th{ background:#F6F3EC; color:#1C2333; text-align:left; font-weight:700; }
-    .sh .g2 .tot td, .sh .g2 .tot th{ background:#1C2333; color:#fff; font-weight:700; }
-    .sh .g2 .grn{ color:#3F7355; font-weight:700; }
-    .sh .g2 .c{ text-align:center; } .sh .g2 .r{ text-align:right; } .sh .g2 .red{ color:#B04A32; font-weight:700; }
-    .sh .ed{ border:1px solid #D9D2C3; border-radius:8px; background:#FBFAF6; font:inherit; font-size:13px; padding:5px 8px; min-height:30px; color:#1C2333; box-sizing:border-box; }
-    .sh .ed.r{ text-align:right; }
-    .sh table.dep{ table-layout:fixed !important; width:100%; }
-    .sh table.dep input.ed{ width:100% !important; max-width:none !important; height:44px; font-size:18px; font-weight:700; padding:6px 10px; }
-    .sh table.dep input[type=number]::-webkit-inner-spin-button, .sh table.dep input[type=number]::-webkit-outer-spin-button{ -webkit-appearance:none; margin:0; }
-    .sh table.dep input[type=number]{ -moz-appearance:textfield; }
-    .sh table.dep tr:first-child th:nth-child(1){ width:13% !important; }
-    .sh table.dep tr:first-child th:nth-child(2), .sh table.dep tr:first-child th:nth-child(4), .sh table.dep tr:first-child th:nth-child(6){ width:7% !important; }
-    .sh table.dep tr:first-child td:nth-child(3), .sh table.dep tr:first-child td:nth-child(5), .sh table.dep tr:first-child td:nth-child(7){ width:22% !important; }
-    .sh table.dep td{ overflow:visible; }
-    .sh input.ed.r{ max-width:100%; }
-    .sh textarea.ed{ width:100%; }
-    .sh{ max-width:100%; overflow-x:auto; }
-    .sh .g2{ table-layout:fixed; }
-    .sh .mt{ margin-top:10px; }
-    .sh .tv th{ width:58%; font-size:14px; padding:9px 10px; }
-    .sh .tv td{ font-size:17px; font-weight:800; padding:9px 12px; text-align:right; min-width:200px; } .sh .sec{ text-align:center; color:#B04A32; font-weight:700; margin:14px 0 6px; }
-    .sh .ttl2{ text-align:center; color:#A87C3D; font-weight:700; text-decoration:underline; font-size:16px; margin:12px 0 8px; font-family:"Playfair Display",Georgia,serif; }
-    .sh .xb{ border:0; background:none; color:#B04A32; cursor:pointer; font-size:14px; }
-    .sh .addrow{ width:100%; background:linear-gradient(135deg,#1C2333,#A87C3D); color:#fff; border:0; border-radius:10px; padding:8px; margin-top:8px; cursor:pointer; font-weight:700; }
-  </style><div class="sh">
-    <div class="hd">${logoSrc() ? `<img src="${logoSrc()}" alt="">` : ''}
-      <div class="co"><h1>RAHMAN FURNITURE</h1><div class="ad">Madaninagar Gol Chattar, Nurbag 2nd Goli</div><div class="ad">Siddhirganj, Narayanganj, Dhaka - 1430</div><div class="ad">Phone: +880 1794-526688</div></div>
-      <div style="border:1px solid #1C2333;padding:6px 10px;font-size:11px;min-width:150px"><b>Date:</b> ${now.toLocaleDateString('en-GB')}<br><b>Time:</b> ${now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}</div></div>
-    <div class="ttl2">Final Delivery Settlement</div>
-    <table class="g2"><tr><th style="width:17%">Route/Location:</th><td>${txt('data-k="route"', st.route)}</td><th style="width:14%">Drop Points:</th><td>${txt('data-k="drops"', st.drops != null ? st.drops : c.drops.join(', '))}</td></tr>
-      <tr><th>Driver Name:</th><td>${txt('data-k="driverName"', st.driverName != null ? st.driverName : (run.driver || ''))}</td><th>Labour Name(s):</th><td>${txt('data-k="labour"', st.labour)}</td></tr></table>
-    <table class="g2 mt"><thead><tr><th class="c" style="width:10%">SL No.</th><th>Invoice No.</th><th>Sales person</th><th class="r" style="width:20%">Amount</th>${edit ? '<th style="width:6%"></th>' : ''}</tr></thead>
-      <tbody>${rowsInv || `<tr><td class="c">1.</td><td></td><td></td><td></td>${edit ? '<td></td>' : ''}</tr>`}</tbody>
-      <tfoot><tr><td colspan="3" class="r red">Total</td><td class="r"><b>${money(c.amount)}</b></td>${edit ? '<td></td>' : ''}</tr></tfoot></table>
-    ${edit ? '<button class="addrow" id="addLn">+ Add Row</button>' : ''}
-    <div class="sec">Total Delivery Expenses</div>
-    <table class="g2">
-      <tr><th rowspan="2" style="width:14%">Oil (Multiple)</th>${oilCells}<th style="width:14%">Mileage</th><td class="r" style="width:14%">${num('data-exp="mileage"', st.exp && st.exp.mileage)}</td></tr>
-      <tr><td colspan="4" class="c"><b>Total Oil Cost: <span id="sOil">${fmt(c.exp.oil)}</span></b></td><th>Labour Cost</th><td class="r">${num('data-exp="labour"', st.exp && st.exp.labour)}</td></tr>
-      <tr><th>Toll</th><td colspan="4" class="r">${numW('data-exp="toll"', st.exp && st.exp.toll, '220px')}</td><th></th><td></td></tr>
-      <tr><th>Driver Meal</th><td colspan="4" class="r">${numW('data-exp="meal"', st.exp && st.exp.meal, '220px')}</td><th>Other Expenses</th><td class="r">${num('data-exp="other"', st.exp && st.exp.other)}</td></tr>
-      <tr><td colspan="4" style="vertical-align:top">${edit ? `<textarea data-k="otherNote" class="ed" rows="2" style="width:100%;border:1px solid #E5E0D6" placeholder="Note for other expenses">${t(st.otherNote)}</textarea>` : t(st.otherNote)}</td><td colspan="2"></td><td></td></tr>
-      <tr class="tot"><td colspan="6" class="r"><b>Total</b></td><td class="r"><b id="sExpTot">${fmt(c.expTotal)}</b></td></tr>
-    </table>
-    <table class="g2 mt tv" style="width:72%">
-      <tr><th>Total Amount</th><td class="r" id="sAmt">${fmt(c.amount)}</td></tr>
-      <tr><th class="red">Total Delivery Expenses</th><td class="r" id="sExp2">${fmt(c.expTotal)}</td></tr>
-      <tr><th class="grn">Total Amount Collected</th><td class="r">${edit && !(c.collected > 0) ? `<input type="number" min="0" data-col="1" value="${st.collect || ''}" class="ed r" style="width:200px;font-size:16px">` : `<b id="sCol">${fmt(colTot)}</b>`}</td></tr></table>
-    <table class="g2 mt dep">
-      <tr><th style="width:16%">Total Deposit</th><th class="c">Cash</th><td class="r">${numW('data-dep="cash"', st.dep && st.dep.cash, '170px')}</td><th class="c">Bank</th><td class="r">${numW('data-dep="bank"', st.dep && st.dep.bank, '170px')}</td><th class="c">BKash</th><td class="r">${numW('data-dep="bkash"', st.dep && st.dep.bkash, '170px')}</td></tr>
-      <tr><th class="grn">Total Pays</th><td colspan="6" class="r"><b id="sPays">${fmt(c.gotTotal)}</b></td></tr>
-      <tr><th class="red">Due</th><td colspan="6" class="r"><b id="sDue">${fmt(dueAmt)}</b>${owedDriver ? ' <span class="muted">· company owes the driver ' + fmt(owedDriver) + '</span>' : ''}</td></tr>
-      <tr><th>Credit (carry to next settlement)</th><td colspan="6">${txt('data-k="credit"', st.credit)}</td></tr>
-    </table>
-    <div style="margin-top:10px"><b>Note:</b>${edit ? `<textarea data-k="note" class="ed" rows="2" style="width:100%;border:1px solid #E5E0D6;margin-top:4px" placeholder="Important information here">${t(st.note)}</textarea>` : `<div style="border:1px solid #E5E0D6;min-height:36px;padding:6px;white-space:pre-wrap">${t(st.note)}</div>`}</div>
-    <div class="sig" style="margin-top:50px;display:flex;justify-content:space-between;gap:12px"><div style="width:30%;border-top:1px solid #1C2333;padding-top:4px;text-align:center;font-size:12px">Driver's Signature</div><div style="width:30%;border-top:1px solid #1C2333;padding-top:4px;text-align:center;font-size:12px">Owner's Signature</div><div style="width:30%;border-top:1px solid #1C2333;padding-top:4px;text-align:center;font-size:12px">Account Manager</div></div>
+  const rows = auto.map((o,i) => `<tr><td class="c">${i+1}.</td><td class="c">${t(o.s.invNo)}</td><td class="c">${t(o.inv.staff)}</td><td class="c">${money(o.inv.total)}</td></tr>`).join('')
+    + (st.lines || []).map((l,i) => `<tr><td class="c">${auto.length+i+1}.</td><td class="c">${inp(`data-ln="${i}" data-lk="no"`, l.no, 'Invoice No.')}</td><td class="c">${inp(`data-ln="${i}" data-lk="staff"`, l.staff, 'Salesperson')}</td><td class="c">${inp(`data-ln="${i}" data-lk="amount"`, l.amount, '0', 'number')}</td></tr>`).join('');
+  const oil = st.oilCells || ((st.exp || {}).oil ? [st.exp.oil] : []);
+  const n = oil.reduce((m,v,i) => +v ? Math.max(m, i+1) : m, 4);
+  const oilBoxes = Array.from({ length:n }, (_,i) => `<div>${inp(`data-oil="${i}"`, oil[i], '', 'number')}</div>`).join('');
+  const e = st.exp || {}, d = st.dep || {};
+  const ex = k => inp(`data-exp="${k}"`, e[k], '', 'number');
+  const net = c.amount - c.expTotal;
+  const date = now.toLocaleDateString('en-GB', { day:'2-digit', month:'short', year:'numeric' });
+  return `<style>${DS_CSS}</style><div class="ds">
+    <div class="ds-hd"><div class="ds-logo">${logoSrc() ? `<img src="${logoSrc()}" alt="">` : ''}</div>
+      <div class="ds-co"><h1>RAHMAN FURNITURE</h1><p>Madaninagar Gol Chattar, Nurbag 2nd Goli</p><p>Siddhirganj, Narayanganj, Dhaka - 1430</p><p>Phone: 01794526688</p></div>
+      <div class="ds-date"><span>Date: ${date}</span><span>Time: <b id="dsTime">${now.toLocaleTimeString('en-US')}</b></span></div></div>
+    <div class="ds-title">Final Delivery Settlement</div>
+    <table><tr><th style="width:16%">Route/Location:</th><td style="width:34%">${inp('data-k="route"', st.route, 'e.g. Dhaka to Sylhet')}</td><th style="width:16%">Drop Points:</th><td>${inp('data-k="drops"', st.drops != null ? st.drops : c.drops.join(', '), 'e.g. 3 Points')}</td></tr>
+      <tr><th>Driver Name:</th><td>${inp('data-k="driverName"', st.driverName != null ? st.driverName : run.driver, "Driver's full name")}</td><th>Labour Name(s):</th><td>${inp('data-k="labour"', st.labour, 'Names of assigned labours')}</td></tr></table>
+    <table><thead><tr><th class="dk" style="width:10%">SL No.</th><th class="dk" style="width:25%">Invoice No.</th><th class="dk" style="width:35%">Sales person</th><th class="dk">Amount</th></tr></thead>
+      <tbody>${rows}</tbody><tfoot><tr><td colspan="3" class="r red">Total</td><td class="c"><b id="dsAmt">${money(c.amount)}</b></td></tr></tfoot></table>
+    ${edit ? '<button type="button" class="ds-add" id="dsAdd">+ Add Row</button>' : ''}
+    <div class="ds-sec">Total Delivery Expenses</div>
+    <table><tr><th style="width:20%">Oil (Multiple)</th><td style="width:30%"><div class="ds-oil">${oilBoxes}</div><div class="ds-oiltot">Total Oil Cost: <b id="dsOil">${money(c.exp.oil)}</b></div></td><th style="width:20%">Mileage</th><td>${inp('data-mile="1"', e.mileage)}</td></tr>
+      <tr><th>Toll</th><td>${ex('toll')}</td><th>Labour Cost</th><td>${ex('labour')}</td></tr>
+      <tr><th>Driver Meal</th><td>${ex('meal')}</td><td colspan="2" rowspan="2">${area('otherNote', 'এখানে লিখুন...')}</td></tr>
+      <tr><th>Other Expenses</th><td>${ex('other')}</td></tr>
+      <tr><td colspan="3" class="r red">Total</td><td class="c"><b id="dsExp">${money(c.expTotal)}</b></td></tr></table>
+    <table class="ds-sum"><tr><th>Total Amount</th><td class="c" id="dsAmt2">${money(c.amount)}</td></tr>
+      <tr><th class="red">Total Delivery Expenses</th><td class="c" id="dsExp2">${money(c.expTotal)}</td></tr>
+      <tr><th class="grn">Total Amount Collected</th><td class="c grn big" id="dsNet">${money(net)}</td></tr></table>
+    <table class="ds-dep"><tr><th>Total Deposit</th><td class="c"><b id="dsDep">${money(c.gotTotal)}</b></td><th>Cash</th><td>${inp('data-dep="cash"', d.cash, '0', 'number')}</td><th>Bank</th><td>${inp('data-dep="bank"', d.bank, '0', 'number')}</td><th>BKash</th><td>${inp('data-dep="bkash"', d.bkash, '0', 'number')}</td></tr>
+      <tr><th colspan="2" class="grn">Total Pays</th><td colspan="6"><b class="grn" id="dsPays">${money(c.gotTotal)}</b></td></tr>
+      <tr><th colspan="2" class="red">Due</th><td colspan="6"><b class="red" id="dsDue">${net > 0 ? fmt(net - c.gotTotal) : ''}</b></td></tr></table>
+    <div class="ds-note"><b>Note:</b>${area('note', 'যেকোনো গুরুত্বপূর্ণ তথ্য এখানে লিখুন...')}</div>
+    <div class="ds-sig"><div>Owner's Signature</div><div>Account Manager</div></div>
   </div>`;
 }
+const DS_CSS = `
+  .ds{ font-family:"Plus Jakarta Sans","Noto Serif Bengali",Arial,sans-serif; color:#1C2333; background:#fff; font-size:12px; max-width:794px; margin:0 auto; padding:8mm; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .ds .ds-hd{ display:flex; align-items:center; gap:14px; border-bottom:3px solid #A87C3D; padding-bottom:10px; }
+  .ds .ds-logo{ width:80px; flex:none; } .ds .ds-logo img{ width:100%; }
+  .ds .ds-co{ flex:1; } .ds .ds-co h1{ font-family:"Playfair Display",Georgia,serif; font-size:24px; margin:0 0 3px; color:#1C2333; } .ds .ds-co p{ margin:0; font-size:11px; color:#4B5563; }
+  .ds .ds-date{ display:flex; flex-direction:column; gap:4px; text-align:right; font-weight:600; }
+  .ds .ds-title{ width:max-content; max-width:100%; margin:14px auto; padding:6px 24px; border-radius:99px; background:#1C2333; color:#F6F3EC; font-family:"Playfair Display",Georgia,serif; font-size:16px; }
+  .ds table{ width:100%; min-width:0; border-collapse:collapse; table-layout:fixed; margin:0 0 10px; }
+  .ds table th, .ds table td{ border:1px solid #D9D2C3 !important; padding:5px 7px !important; font-size:12px; color:#1C2333; text-align:left; vertical-align:middle; text-transform:none; letter-spacing:0; white-space:normal; overflow-wrap:anywhere; }
+  .ds table th{ background:#F6F3EC; font-weight:700; position:static; }
+  .ds table th.dk{ background:#1C2333; color:#fff; text-align:center !important; }
+  .ds table .c{ text-align:center !important; } .ds table td.r{ text-align:right !important; font-weight:700; }
+  .ds .red{ color:#B04A32 !important; } .ds .grn{ color:#3F7355 !important; font-weight:700; } .ds .big{ font-size:17px; }
+  .ds input, .ds textarea{ width:100%; min-width:0; min-height:28px; margin:0; padding:3px 4px; border:0; border-radius:6px; background:#FBFAF6; box-shadow:none; color:#1C2333; font:inherit; text-align:center; outline:none; }
+  .ds textarea{ text-align:left; min-height:56px; resize:vertical; border:1px solid #E5E0D6; }
+  .ds input:focus, .ds textarea:focus{ outline:2px solid #A87C3D; }
+  .ds input[type=number]{ -moz-appearance:textfield; appearance:textfield; } .ds input::-webkit-inner-spin-button{ -webkit-appearance:none; }
+  .ds .pre{ white-space:pre-wrap; min-height:36px; }
+  .ds .ds-add{ margin:0 0 6px; padding:6px 18px; border:0; border-radius:8px; background:#A87C3D; color:#fff; font-weight:700; cursor:pointer; }
+  .ds .ds-sec{ text-align:center; color:#B04A32; font-weight:700; margin:6px 0; }
+  .ds .ds-oil{ display:flex; flex-wrap:wrap; gap:4px; } .ds .ds-oil > div{ flex:1 1 44px; text-align:center; border-bottom:1px solid #E5E0D6; min-height:18px; }
+  .ds .ds-oiltot{ text-align:center; margin-top:5px; padding:4px; background:#F6F3EC; border-radius:6px; }
+  .ds table.ds-sum{ width:70% !important; } .ds table td{ text-align:center !important; } .ds table .pre{ text-align:left; }
+  .ds table.ds-dep th, .ds table.ds-dep td{ padding:5px 4px !important; font-size:11.5px; }
+  .ds .ds-note > b{ display:block; margin-bottom:5px; } .ds .ds-note .pre{ border:1px solid #E5E0D6; border-radius:6px; padding:6px; }
+  .ds .ds-sig{ display:flex; justify-content:space-between; margin-top:46px; } .ds .ds-sig div{ width:200px; max-width:45%; border-top:2px solid #1C2333; padding-top:6px; text-align:center; font-weight:700; }
+  @media print{ html, body{ background:#fff !important; } .ds{ max-width:none; padding:0; } }
+`;
 let SET_MODE = 'form';
-function settleFormHtml(st){
-  const v = x => esc(x == null ? '' : x);
-  const e = st.exp || {}, d = st.dep || {}, oil = st.oilCells || [];
-  const G = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px';
-  const F = (lbl, inner, span) => `<label class="field" style="${span ? 'grid-column:1/-1' : ''}"><span>${lbl}</span>${inner}</label>`;
-  const T = (k, val, ph) => `<input data-fk="${k}" value="${v(val)}" placeholder="${ph}">`;
-  const N = (attr, val) => `<input type="number" min="0" inputmode="decimal" ${attr} value="${val ? val : ''}" placeholder="0">`;
-  const lines = (st.lines || []).map((l, i) => `<div style="${G};grid-template-columns:minmax(0,1.2fr) minmax(0,1.6fr) minmax(0,1fr) auto;align-items:end;margin-bottom:8px">
-      <label class="field"><span>Invoice no.</span><input data-fln="${i}" data-flk="no" value="${v(l.no)}" placeholder="5328"></label>
-      <label class="field"><span>Sales person</span><input data-fln="${i}" data-flk="staff" value="${v(l.staff)}" placeholder="Name"></label>
-      <label class="field"><span>Amount (৳)</span><input type="number" min="0" data-fln="${i}" data-flk="amount" value="${l.amount ? l.amount : ''}" placeholder="0"></label>
-      <button class="btn ghost" data-fldel="${i}" style="margin-bottom:2px">Remove</button></div>`).join('') || '<div class="muted" style="margin-bottom:8px">No invoice yet. Press + Add invoice.</div>';
-  return `
-   <div style="${G}">
-     ${F('Route / location', T('route', st.route, 'e.g. Narayanganj'))}
-     ${F('Driver name', T('driverName', st.driverName, 'Driver name'))}
-     ${F('Drop points', T('drops', st.drops, 'Drop points'), true)}
-     ${F('Labour name(s)', T('labour', st.labour, 'Labour names'))}
-     ${F('Note for other expenses', T('otherNote', st.otherNote, 'Note'))}
-   </div>
-   <div class="lbl" style="margin:18px 0 8px">Invoices delivered</div>
-   ${lines}
-   <button class="btn" id="fldAdd" style="margin-bottom:16px">+ Add invoice</button>
-   <div class="lbl" style="margin:8px 0 8px">Oil (six boxes)</div>
-   <div style="${G};grid-template-columns:repeat(3,minmax(0,1fr))">${[0,1,2,3,4,5].map(i => `<label class="field"><span>Box ${i+1}</span><input type="number" min="0" data-foil="${i}" value="${oil[i] ? oil[i] : ''}" placeholder="0"></label>`).join('')}</div>
-   <div class="lbl" style="margin:18px 0 8px">Expenses</div>
-   <div style="${G}">
-     ${F('Mileage (info only, not added)', N('data-fe="mileage"', e.mileage))}
-     ${F('Toll (৳)', N('data-fe="toll"', e.toll))}
-     ${F('Driver meal (৳)', N('data-fe="meal"', e.meal))}
-     ${F('Labour cost (৳)', N('data-fe="labour"', e.labour))}
-     ${F('Other expenses (৳)', N('data-fe="other"', e.other))}
-   </div>
-   <div class="lbl" style="margin:18px 0 8px">Deposit</div>
-   <div style="${G}">
-     ${F('Cash deposited (৳)', N('data-fd="cash"', d.cash))}
-     ${F('Bank deposited (৳)', N('data-fd="bank"', d.bank))}
-     ${F('bKash deposited (৳)', N('data-fd="bkash"', d.bkash))}
-     ${F('Total amount collected (৳)', N('data-fcol="1"', st.collect))}
-   </div>
-   <div style="margin-top:12px;${G}">${F('Credit (carry to next settlement)', T('credit', st.credit, 'Credit'), true)}</div>`;
-}
-function bindSettleForm(st){
-  const root = $('#setForm'); const save = () => saveState();
-  root.querySelectorAll('[data-fk]').forEach(el => el.oninput = ()=>{ st[el.dataset.fk] = el.value; save(); });
-  root.querySelectorAll('[data-fe]').forEach(el => el.oninput = ()=>{ st.exp = Object.assign({}, st.exp || {}, { [el.dataset.fe]: +el.value || 0 }); save(); });
-  root.querySelectorAll('[data-fd]').forEach(el => el.oninput = ()=>{ st.dep = Object.assign({}, st.dep || {}, { [el.dataset.fd]: +el.value || 0 }); save(); });
-  root.querySelectorAll('[data-fcol]').forEach(el => el.oninput = ()=>{ st.collect = +el.value || 0; save(); });
-  root.querySelectorAll('[data-foil]').forEach(el => el.oninput = ()=>{ st.oilCells = st.oilCells || [0,0,0,0,0,0]; st.oilCells[+el.dataset.foil] = +el.value || 0; save(); });
-  root.querySelectorAll('[data-fln]').forEach(el => el.oninput = ()=>{ const l = (st.lines || [])[+el.dataset.fln]; if (!l) return; l[el.dataset.flk] = el.dataset.flk === 'amount' ? (+el.value || 0) : el.value; save(); });
-  root.querySelectorAll('[data-fldel]').forEach(b => b.onclick = ()=>{ st.lines.splice(+b.dataset.fldel, 1); save(); renderSettlement(); });
-  const add = $('#fldAdd'); if (add) add.onclick = ()=>{ st.lines = st.lines || []; st.lines.push({ no:'', staff:'', amount:0 }); save(); renderSettlement(); };
+function bindSettleForm(run, st){
+  const root = $('#setForm');
+  const set = (id, v) => { const el = root.querySelector('#' + id); if (el) el.textContent = v; };
+  const update = () => {
+    const c = settleCalc(run, st), m = v => v ? fmt(v) : '', net = c.amount - c.expTotal;
+    set('dsAmt', m(c.amount)); set('dsAmt2', m(c.amount)); set('dsOil', m(c.exp.oil)); set('dsExp', m(c.expTotal)); set('dsExp2', m(c.expTotal));
+    set('dsNet', m(net)); set('dsDep', m(c.gotTotal)); set('dsPays', m(c.gotTotal)); set('dsDue', net > 0 ? fmt(net - c.gotTotal) : '');
+    saveState();
+  };
+  const on = (sel, fn) => root.querySelectorAll(sel).forEach(el => el.oninput = ()=>{ fn(el); update(); });
+  on('[data-k]', el => { st[el.dataset.k] = el.value; });
+  on('[data-exp]', el => { st.exp = Object.assign({}, st.exp, { [el.dataset.exp]: +el.value || 0 }); });
+  on('[data-mile]', el => { st.exp = Object.assign({}, st.exp, { mileage: el.value }); });
+  on('[data-dep]', el => { st.dep = Object.assign({}, st.dep, { [el.dataset.dep]: +el.value || 0 }); });
+  on('[data-oil]', el => {
+    if (!st.oilCells) st.oilCells = [+(st.exp || {}).oil || 0];
+    st.oilCells[+el.dataset.oil] = +el.value || 0;
+    st.oilCells = Array.from(st.oilCells, v => v || 0);
+  });
+  on('[data-ln]', el => { const l = st.lines[+el.dataset.ln], k = el.dataset.lk; l[k] = k === 'amount' ? (+el.value || 0) : el.value; });
+  /* invoice number -> sales person and amount from the system */
+  root.querySelectorAll('[data-lk="no"]').forEach(el => el.onchange = ()=>{
+    const i = +el.dataset.ln, l = st.lines[i], no = el.value.trim().replace(/^RF-/i, '');
+    if (!no) return;
+    if ((run.stops || []).some(s => String(s.invNo) === no) || st.lines.some((x,j) => j !== i && String(x.no).trim().replace(/^RF-/i, '') === no)) toast('Invoice ' + no + ' is already in this list');
+    const inv = invOf(no) || invOf(el.value.trim()); if (!inv) return;
+    const fill = (k, v) => { l[k] = v; root.querySelector(`[data-ln="${i}"][data-lk="${k}"]`).value = v || ''; };
+    if (!l.staff) fill('staff', inv.staff || '');
+    if (!+l.amount) fill('amount', +inv.total || 0);
+    el.style.background = '#E3EFE7'; setTimeout(()=> el.style.background = '', 1500);
+    update();
+  });
+  $('#dsAdd').onclick = ()=>{ st.lines.push({ no:'', staff:'', amount:0 }); saveState(); renderSettlement(); };
 }
 /* ---------- Driver invoice links: no run needed. Only the invoices the office ticks are sent to the driver ---------- */
 async function renderDriverLinks(){
@@ -4541,7 +4502,7 @@ function renderSettleDash(){
   const rows = list.map((st, i) => {
     const run = runFor(st.runId) || { id: st.runId, no:'', driver:'', stops:[] };
     const c = settleCalc(run, st);
-    const colTot = c.collected > 0 ? c.collected : (+st.collect || 0);
+    const colTot = c.amount - c.expTotal;
     const due = Math.max(0, colTot - c.gotTotal);
     const driver = st.driverName || run.driver || '—';
     const settled = st.status === 'settled';
@@ -4569,35 +4530,32 @@ function renderSettlement(){
   const runs = [...STATE.runs].sort((a,b) => String(b.id).localeCompare(String(a.id)));
   if (!runs.length) runs.push({ id:'standalone', no:'', driver:'', vehicle:'', date:'', stops:[] });
   const runId = SET_RUN_PREF ? String(SET_RUN_PREF) : String(runs[0].id);
-  SET_RUN_PREF = null;
   const run = runFor(runId) || { id: runId, no:'', driver:'', vehicle:'', date:'', stops:[] };
   const st = settleFor(run.id);
-  const bar = inner => `<div class="card" style="margin-bottom:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">${inner}</div>`;
-  if (SET_MODE === 'form'){
-    body.innerHTML = bar(`<div style="flex:1"><div class="lbl">Settlement</div><b>Fill the form, then Save &amp; print</b></div>
-        <button class="btn" id="setClear">Clear</button><button class="btn" id="setSave">Save</button><button class="btn primary" id="setPrint">Save &amp; print</button>`)
-      + `<div class="card" id="setForm">${settleFormHtml(st)}</div>`;
-    bindSettleForm(st);
-    $('#setSave').onclick = ()=>{ saveState(); toast('Settlement saved'); };
-    $('#setPrint').onclick = ()=>{
-      st.status = 'settled'; st.savedAt = new Date().toISOString(); saveState();
-      SET_MODE = 'sheet'; renderSettlement();
-      setTimeout(()=> settlementPrint(run, st), 60);
-    };
-    $('#setClear').onclick = ()=>{
-      if (!confirm('Clear the whole form? This cannot be undone.')) return;
-      Object.assign(st, { route:'', drops:'', driverName:'', labour:'', exp:{}, oilCells:[], dep:{}, lines:[], otherNote:'', note:'', credit:'', collect:0, status:'draft' });
-      saveState(); renderSettlement(); toast('Form cleared');
-    };
-    return;
-  }
-  body.innerHTML = bar(`<div style="flex:1"><div class="lbl">Settlement</div><b>${esc(run.no || 'Settlement')}</b></div>
-      <button class="btn" id="setEdit">Edit form</button><button class="btn" id="setPrint">Print</button><button class="btn primary" id="setPdf">Download PDF</button>`)
-    + `<div class="card" style="padding:18px" id="setSheet">${settlementHtml(run, st, false)}</div>`;
-  $('#setEdit').onclick = ()=>{ SET_MODE = 'form'; renderSettlement(); };
+  st.lines = st.lines || [];
+  while ((run.stops || []).length + st.lines.length < 3) st.lines.push({ no:'', staff:'', amount:0 });
+  const printNow = SET_MODE === 'sheet'; SET_MODE = 'form';
+  body.innerHTML = `<div class="card" style="margin-bottom:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <b style="flex:1">${esc(run.no || 'Delivery Settlement')}</b>
+      <button class="btn" id="setPrint">Print</button><button class="btn" id="setPdf">Download PDF</button>
+      <button class="btn" id="setClear" style="color:var(--rust)">Reset</button><button class="btn primary" id="setSave">Save Settlement</button></div>
+    <div id="setForm" style="overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:16px"><div style="min-width:680px">${settlementHtml(run, st, true)}</div></div>`;
+  bindSettleForm(run, st);
+  $('#setSave').onclick = ()=>{
+    const c = settleCalc(run, st);
+    if (!c.invs.some(o => !o.manual || o.s.invNo !== 'manual' || o.inv.total)){ toast('কোনো invoice entry নেই!'); return; }
+    st.status = 'settled'; st.savedAt = new Date().toISOString(); saveState(); toast('Settlement সংরক্ষিত হয়েছে!');
+  };
   $('#setPrint').onclick = ()=> settlementPrint(run, st);
   $('#setPdf').onclick = ()=> settlementPdf(run, st);
+  $('#setClear').onclick = ()=>{
+    if (!confirm('Reset delivery settlement?')) return;
+    Object.assign(st, { route:'', drops:'', driverName:'', labour:'', exp:{}, oilCells:[], dep:{}, lines:[], otherNote:'', note:'', credit:'', collect:0, status:'draft' });
+    saveState(); SET_RUN_PREF = st.runId; renderSettlement();
+  };
+  if (printNow) setTimeout(()=> settlementPrint(run, st), 60);
 }
+setInterval(()=>{ const el = document.getElementById('dsTime'); if (el) el.textContent = new Date().toLocaleTimeString('en-US'); }, 1000);
 async function settlementPrint(run, st){
   $('#printArea').innerHTML = settlementHtml(run, st);
   await waitImages($('#printArea'));
@@ -6482,14 +6440,6 @@ function editAccess(row){
     } catch(e){ await uiAlert('Could not save', friendlyErr(e)); }
   };
   draw();
-}
-function updateSettleTotals(run, st){
-  const c = settleCalc(run, st);
-  const colTot = c.collected > 0 ? c.collected : (+st.collect || 0);
-  const due = Math.max(0, colTot - c.gotTotal);
-  const set = (id, v) => { const el = document.getElementById(id); if (el) el.innerHTML = v; };
-  set('sOil', fmt(c.exp.oil)); set('sExpTot', fmt(c.expTotal)); set('sExp2', fmt(c.expTotal));
-  set('sAmt', fmt(c.amount)); set('sCol', fmt(colTot)); set('sPays', fmt(c.gotTotal)); set('sDue', fmt(due));
 }
 /* ---------- Inventory in its own document: products, stock moves, label sizes, brands ---------- */
 let invLast = '', invStamp = '';
