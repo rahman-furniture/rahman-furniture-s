@@ -33,7 +33,7 @@
 *{box-sizing:border-box}
 :root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--text);font-family:"Plus Jakarta Sans",system-ui,sans-serif;font-size:15px;transition:background .3s var(--ease),color .3s var(--ease)}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Hind Siliguri","Plus Jakarta Sans",system-ui,sans-serif;font-size:15px;transition:background .3s var(--ease),color .3s var(--ease)}
 h1,h2,h3{font-family:"Playfair Display",Georgia,serif;font-weight:600;margin:0}
 .num{font-variant-numeric:tabular-nums}
 svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:0 0 18px}
@@ -102,7 +102,7 @@ svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 .grid2{display:grid;grid-template-columns:1.6fr 1fr;gap:14px;margin-top:14px}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px;opacity:0;transform:translateY(10px);animation:rise .55s var(--ease) forwards}
 .grid4 .card:nth-child(2){animation-delay:.06s}.grid4 .card:nth-child(3){animation-delay:.12s}.grid4 .card:nth-child(4){animation-delay:.18s}
-.card h3{font-family:"Plus Jakarta Sans",sans-serif;font-size:12px;color:var(--muted);font-weight:600;letter-spacing:.6px;text-transform:uppercase}
+.card h3{font-family:"Hind Siliguri","Plus Jakarta Sans",sans-serif;font-size:12px;color:var(--muted);font-weight:600;letter-spacing:.6px;text-transform:uppercase}
 .card .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .big{font-size:26px;font-weight:700;margin-top:8px}
 .hint{font-size:12px;color:var(--muted);margin-top:10px}
@@ -200,7 +200,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:10px}
   @page{size:auto;margin:10mm}
   body > *:not(#printArea){display:none !important}
   #printArea,#printArea *{visibility:visible}
-  #printArea{display:block;position:static;width:100%;color:#000;background:#fff;font-family:"Plus Jakarta Sans",Arial,sans-serif;font-size:11px}
+  #printArea{display:block;position:static;width:100%;color:#000;background:#fff;font-family:"Hind Siliguri","Plus Jakarta Sans",Arial,sans-serif;font-size:11px}
   #printArea .pr-head{display:flex;gap:12px;align-items:center;border-bottom:2px solid #1C2333;padding-bottom:8px}
   #printArea .pr-logo{width:70px;height:70px;object-fit:contain}
   #printArea h2{font-family:"Playfair Display",Georgia,serif;margin:0;font-size:20px}
@@ -626,6 +626,7 @@ input.sw:focus-visible{outline:2px solid #A87C3D;outline-offset:2px}
 @media (max-width:760px){ #mergeBtn{ display:none !important; } }
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet"><style>.bn,.cb-item,#exactList,#fExact{font-family:"Hind Siliguri","Plus Jakarta Sans",system-ui,sans-serif}</style>
 </head>
 <body>
 <div class="app">
@@ -1289,7 +1290,7 @@ function geoDetect(text, exactOnly, noCodes){
 /* sure enough to fill by itself: a clear winner, not a guess between two places */
 const geoSure = l => !!l[0] && !(l[1] && l[0].thana && l[0].thana === l[1].thana && !l[0].dist) && (l[0].score >= 5 || (l[0].score >= 3.5 && (!l[1] || l[0].score - l[1].score >= .5)));
 
-let EXACT_GEO = null, exactTimer = null, exactSeq = 0;
+let EXACT_GEO = null, exactTimer = null, exactSeq = 0, EXACT_USER = false, EXACT_ALL = [];
 function exactShow(items){
   const list = $('#exactList');
   if (!list) return;
@@ -1299,7 +1300,8 @@ function exactShow(items){
 }
 function exactPick(it){
   if (!it) return;
-  $('#fExact').value = it.name + (it.sub ? ', ' + it.sub : '');
+  EXACT_USER = true;
+  $('#fExact').value = it.name + (it.bn ? ' / ' + it.bn : '');
   EXACT_GEO = it.lat != null ? { lat: it.lat, lng: it.lng, label: $('#fExact').value } : null;
   $('#exactList').classList.remove('open');
   $('#exactHint').textContent = EXACT_GEO ? '✓ Selected. Customer can get directions to this place.' : 'Selected.';
@@ -1347,10 +1349,17 @@ async function exactRun(){
       items = (arr || []).map(x => { const a = x.address || {}; return { name: a.village || a.hamlet || a.suburb || a.neighbourhood || a.road || x.name || '', bn: '', sub: [a.county || a.city_district, a.state_district || a.city, a.state].filter(Boolean).join(', '), lat: +x.lat, lng: +x.lon }; }).filter(x => x.name);
     } catch(e){ items = []; }
   }
+  EXACT_ALL = items;
+  if (!EXACT_USER && items.length && !typed){
+    exactPick(items[0]);
+    $('#exactHint').textContent = '✓ Matched automatically. Click the box to choose another area.';
+    return;
+  }
   exactShow(items);
 }
-$('#fExact') && $('#fExact').addEventListener('input', () => { EXACT_GEO = null; clearTimeout(exactTimer); exactTimer = setTimeout(exactRun, 450); });
-$('#fAddr') && $('#fAddr').addEventListener('input', () => { if (!$('#fExact').value.trim()) EXACT_GEO = null; clearTimeout(exactTimer); exactTimer = setTimeout(exactRun, 600); });
+$('#fExact') && $('#fExact').addEventListener('input', () => { EXACT_USER = true; EXACT_GEO = null; clearTimeout(exactTimer); exactTimer = setTimeout(exactRun, 300); });
+$('#fExact') && $('#fExact').addEventListener('focus', () => { if (EXACT_ALL.length){ exactShow(EXACT_ALL); } });
+$('#fAddr') && $('#fAddr').addEventListener('input', () => { EXACT_USER = false; EXACT_GEO = null; $('#fExact').value = ''; clearTimeout(exactTimer); exactTimer = setTimeout(exactRun, 600); });
 let addrAuto = false, addrTimer = null, addrItems = [];
 function addrApply(c, force){
   addrAuto = true;
@@ -1620,7 +1629,7 @@ function statementHTML(d){
   const per = new Date().toLocaleDateString('en-GB',{month:'long',year:'numeric'});
   return `
   <style>
-    .stA4{font-family:"Plus Jakarta Sans",Arial,sans-serif;color:#111;font-size:12px}
+    .stA4{font-family:"Hind Siliguri","Plus Jakarta Sans",Arial,sans-serif;color:#111;font-size:12px}
     .stA4 .hd{display:flex;gap:14px;align-items:center;border-bottom:2px solid #1C2333;padding-bottom:10px}
     .stA4 .hd img{width:72px;height:72px;object-fit:contain}
     .stA4 h1{font-family:"Playfair Display",Georgia,serif;font-size:22px;margin:0}
@@ -2003,7 +2012,7 @@ function invPremium(){
       @keyframes pvPulseOut{0%,100%{box-shadow:0 0 0 0 rgba(176,74,50,.6)}60%{box-shadow:0 0 0 9px rgba(176,74,50,0)}}
       @keyframes pvDot{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(.6);opacity:.5}}
       @keyframes pvShine{from{transform:translateX(-130%)}to{transform:translateX(130%)}}
-      #invPrem{animation:pvFade .4s ease both;font-family:"Plus Jakarta Sans",system-ui,sans-serif}
+      #invPrem{animation:pvFade .4s ease both;font-family:"Hind Siliguri","Plus Jakarta Sans",system-ui,sans-serif}
       .pv-head{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap;margin:6px 0 16px}
       .pv-head h2{margin:0;font-family:"Playfair Display",Georgia,serif;font-size:26px;font-weight:600;letter-spacing:-.01em;color:var(--text)}
       .pv-head p{margin:5px 0 0;font-size:13px;color:var(--muted)}
@@ -2603,7 +2612,7 @@ function settlementHTML(r){
   const when = r.settledAt ? new Date(r.settledAt) : new Date();
   const money = n => n ? fmt(n).replace('৳','') : '';
   return `<style>
-    .stl{font-family:"Plus Jakarta Sans",Arial,sans-serif;color:#111;font-size:12px;padding:28px;background:#fff;position:relative}
+    .stl{font-family:"Hind Siliguri","Plus Jakarta Sans",Arial,sans-serif;color:#111;font-size:12px;padding:28px;background:#fff;position:relative}
     .stl .hd{display:flex;justify-content:space-between;gap:14px;align-items:flex-start}
     .stl .co{display:flex;gap:12px;align-items:flex-start}
     .stl .co img{width:70px;height:70px;object-fit:contain}
@@ -2825,7 +2834,7 @@ function invoiceHTMLBase(inv){
   if (inv.guar){ n++; const parts = inv.guar.split('·'); const gt = parts[0].trim(), gd = parts.slice(1).join('·').trim();
     rows.push(`<tr><td>${n}.</td><td><b>${esc(gt)}</b>${gd ? ` <span class="ds">· ${esc(gd)}</span>` : ''}</td><td class="c">—</td><td class="r">—</td><td class="r">—</td></tr>`); }
   const css = `
-    ${P}{position:relative;font-family:"Plus Jakarta Sans",Arial,sans-serif;color:#111;font-size:11px}
+    ${P}{position:relative;font-family:"Hind Siliguri","Plus Jakarta Sans",Arial,sans-serif;color:#111;font-size:11px}
     ${P} .seal{position:absolute;right:16mm;bottom:50mm;width:38mm;height:38mm;border:3px solid;border-radius:50%;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:800;font-size:13px;letter-spacing:.08em;transform:rotate(-14deg);opacity:.88;pointer-events:none}
     ${P} .seal small{display:block;font-size:9px;letter-spacing:.02em;font-weight:600;margin-top:3px}
     ${P} .seal.ok{color:#3F7355;border-color:#3F7355}
@@ -4571,7 +4580,7 @@ function settlementHtml(run, st, edit){
   </div>`;
 }
 const DS_CSS = `
-  .ds{ font-family:"Plus Jakarta Sans","Noto Serif Bengali",Arial,sans-serif; color:#1C2333; background:#fff; font-size:12px; max-width:794px; margin:0 auto; padding:8mm; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .ds{ font-family:"Hind Siliguri","Plus Jakarta Sans","Noto Serif Bengali",Arial,sans-serif; color:#1C2333; background:#fff; font-size:12px; max-width:794px; margin:0 auto; padding:8mm; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
   .ds .ds-hd{ display:flex; align-items:center; gap:14px; border-bottom:3px solid #A87C3D; padding-bottom:10px; }
   .ds .ds-logo{ width:80px; flex:none; } .ds .ds-logo img{ width:100%; }
   .ds .ds-co{ flex:1; } .ds .ds-co h1{ font-family:"Playfair Display",Georgia,serif; font-size:24px; margin:0 0 3px; color:#1C2333; } .ds .ds-co p{ margin:0; font-size:11px; color:#4B5563; }
@@ -4913,7 +4922,7 @@ async function settlementPdf(run, st){
 /* ---------- shared print helpers: logo, base style ---------- */
 function logoSrc(){ const im = document.querySelector('.brand img, .lgLogo img, .lg img'); return im ? im.src : ''; }
 const SHEET_CSS = `
-  .sh{ font-family:"Plus Jakarta Sans",Arial,sans-serif; color:#1C2333; font-size:11px; padding:10mm; }
+  .sh{ font-family:"Hind Siliguri","Plus Jakarta Sans",Arial,sans-serif; color:#1C2333; font-size:11px; padding:10mm; }
   .sh .hd{ display:flex; align-items:center; gap:14px; border-bottom:2px solid #A87C3D; padding-bottom:8px; }
   .sh .hd img{ width:64px; height:64px; object-fit:contain; background:#fff; border-radius:12px; }
   .sh .hd .co{ flex:1; text-align:center; }
@@ -6379,7 +6388,7 @@ function a4InvoiceHtml(s){
   const pays = QS_PAY.filter(([k]) => (s.pay || {})[k] > 0).map(([k,t]) => `<div class="kv"><span>Paid (${t})</span><b>${fmt(s.pay[k])}</b></div>`).join('');
   return `<style>
       @page{size:A4;margin:12mm}
-      .a4{font-family:"Plus Jakarta Sans",Arial,sans-serif;color:#1C2333;font-size:12.5px;line-height:1.4}
+      .a4{font-family:"Hind Siliguri","Plus Jakarta Sans",Arial,sans-serif;color:#1C2333;font-size:12.5px;line-height:1.4}
       .a4 .top{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid ${accent};padding-bottom:12px}
       .a4 .brand{display:flex;gap:14px;align-items:center}
       .a4 .brand img{max-height:70px;max-width:140px;object-fit:contain}
