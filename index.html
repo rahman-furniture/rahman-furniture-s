@@ -4814,12 +4814,13 @@ function renderLandingDash(){
 }/* ---------- Attendance: staff clock in / out; each person sees their own; owner and admin see everyone ---------- */
 let ATT_ALL = [], ATT_OWN = [], ATT_UNSUB = null;
 const DHAKA_DAY = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
-const DHAKA_TIME = d => d ? new Date(d).toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit', timeZone:'Asia/Dhaka' }) : '—';
+const DHAKA_TIME = d => d ? new Date(d).toLocaleTimeString('en-US', { hour:'numeric', minute:'2-digit', hour12:true, timeZone:'Asia/Dhaka' }) : '—';
 function attHours(a){ if (!a.inAt || !a.outAt) return ''; const m = Math.max(0, Math.round((new Date(a.outAt) - new Date(a.inAt)) / 60000)); return Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm'; }
 function attStart(){
   if (ATT_UNSUB || !signedInUser()) return;
   const uid = FB.auth.currentUser.uid;
   const q = isTop() ? FB.db.collection('attendance') : FB.db.collection('attendance').where('uid', '==', uid);
+  FB.db.collection('officeSettings').doc('main').onSnapshot(s => { ATT_OFFICE = s.exists ? s.data() : null; if (current.item === 'Attendance' && $('#v-settle') && $('#v-settle').classList.contains('on')) renderAttendance(); }, () => {});
   ATT_UNSUB = q.onSnapshot(snap => {
     const rows = snap.docs.map(d => d.data()).sort((a,b) => String(b.date).localeCompare(String(a.date)));
     if (isTop()) ATT_ALL = rows; else ATT_OWN = rows;
@@ -4839,24 +4840,61 @@ function attLocate(){
       let addr = '';
       try {
         const j = await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=bn,en&lat=' + lat + '&lon=' + lng).then(r => r.json());
-        addr = attPlaceLabel(j && j.address) || (j && j.display_name) || '';
+        addr = (j && j.display_name) || attPlaceLabel(j && j.address) || '';
       } catch(e){ addr = ''; }
       res({ lat: +lat.toFixed(6), lng: +lng.toFixed(6), acc: Math.round(acc || 0), addr, at: new Date().toISOString() });
     }, err => res({ error: err && err.code === 1 ? 'denied' : 'unavailable' }), { enableHighAccuracy: true, timeout: 9000, maximumAge: 60000 });
   });
 }
+let ATT_OFFICE = null;
+function attDist(a, b){
+  const R = 6371000, toR = x => x * Math.PI / 180;
+  const dLat = toR(b.lat - a.lat), dLng = toR(b.lng - a.lng);
+  const s = Math.sin(dLat / 2) ** 2 + Math.cos(toR(a.lat)) * Math.cos(toR(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(s));
+}
+function attStatus(loc){
+  if (!loc || loc.lat == null || !ATT_OFFICE || ATT_OFFICE.lat == null) return loc;
+  const d = Math.round(attDist(loc, ATT_OFFICE));
+  return Object.assign({}, loc, { dist: d, status: d <= (ATT_OFFICE.radius || 150) ? 'office' : 'outside' });
+}
+function attLocHtml(l){
+  if (!l) return '<span class="muted">—</span>';
+  if (l.error === 'denied') return '<span style="color:#B91C1C;font-weight:700">⚠ Location not allowed</span>';
+  if (l.error) return '<span style="color:#B91C1C">⚠ Location not found</span>';
+  const st = l.status === 'office'
+    ? '<span style="color:#1F7A4D;font-weight:800">✓ Showroom</span>'
+    : l.status === 'outside' ? `<span style="color:#B91C1C;font-weight:800">⚠ Outside showroom · ${l.dist} m away</span>` : '';
+  return `<div style="line-height:1.4">${esc(l.addr || 'Address not found')}</div>
+    <div style="font-size:11px;color:#6B7280;margin-top:3px">📍 ${Number(l.lat).toFixed(6)}, ${Number(l.lng).toFixed(6)}</div>
+    ${st ? `<div style="margin-top:4px;font-size:12px">${st}</div>` : ''}`;
+}
+function attPlaceHtml(r){
+  const i = r.inLoc, o = r.outLoc;
+  if (!i && !o) return '<span class="muted">—</span>';
+  return (i ? `<div style="font-size:11px;color:#6B7280;margin-bottom:2px">In</div>${attLocHtml(i)}` : '')
+    + (o && (!i || o.addr !== i.addr || o.lat !== i.lat) ? `<div style="font-size:11px;color:#6B7280;margin:8px 0 2px">Out</div>${attLocHtml(o)}` : '');
+}
 function attPlace(r){
-  const i = r.inLoc && r.inLoc.addr, o = r.outLoc && r.outLoc.addr;
-  if (i && o && i !== o) return 'In: ' + i + ' · Out: ' + o;
-  return i || o || (r.inLoc && r.inLoc.error === 'denied' ? 'Location not allowed' : '—');
+  const t = l => !l ? '' : l.error ? 'Location not allowed' : `${l.addr || ''} (${Number(l.lat).toFixed(5)}, ${Number(l.lng).toFixed(5)})${l.status === 'office' ? ' · Showroom' : l.status === 'outside' ? ' · OUTSIDE showroom ' + l.dist + ' m' : ''}`;
+  return [r.inLoc && ('In: ' + t(r.inLoc)), r.outLoc && ('Out: ' + t(r.outLoc))].filter(Boolean).join(' | ') || '—';
+}
+async function attSetOffice(){
+  const loc = await attLocate();
+  if (loc.error || loc.lat == null){ toast('Location could not be read. Allow location and try again.'); return; }
+  try {
+    await FB.db.collection('officeSettings').doc('main').set({ lat: loc.lat, lng: loc.lng, radius: 150, addr: loc.addr || '', by: curName(), at: new Date().toISOString() });
+    toast('Showroom location saved');
+  } catch(e){ toast('Not saved: ' + (e.code || e.message)); }
 }
 async function attMark(kind){
   const uid = FB.auth.currentUser.uid, day = DHAKA_DAY(), id = uid + '_' + day;
   const now = new Date().toISOString();
-  const loc = await attLocate();
+  const loc = attStatus(await attLocate());
   try {
     const ref = FB.db.collection('attendance').doc(id);
-    const s = await ref.get();
+    let s;
+    try { s = await ref.get(); } catch(e){ s = { exists: false, data: () => ({}) }; }
     if (kind === 'in'){
       if (s.exists && s.data().inAt){ toast('Already clocked in today'); return; }
       await ref.set({ uid, name: curName(), role: ROLE || '', date: day, inAt: now, outAt: s.exists ? (s.data().outAt || null) : null, inLoc: loc }, { merge: true });
@@ -4881,7 +4919,7 @@ function attPrint(rows, title){
       <div style="font-size:11px;color:#4B5563">Madaninagar Gol Chattar, Nurbag 2nd Goli, Siddhirganj, Narayanganj - 1430 · +880 1794-526688</div></div>
       <div style="text-align:right"><div style="font-size:16px;font-weight:800">${esc(title)}</div><div style="font-size:11px;color:#4B5563">Printed ${esc(new Date().toLocaleString('en-GB', { timeZone:'Asia/Dhaka' }))}</div></div></div>`;
   const body = rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.date)}</td><td>${esc(r.name)}</td><td>${esc(r.role || '')}</td>
-      <td>${DHAKA_TIME(r.inAt)}</td><td>${DHAKA_TIME(r.outAt)}</td><td>${attHours(r) || '—'}</td><td>${esc(attPlace(r))}</td></tr>`).join('');
+      <td>${DHAKA_TIME(r.inAt)}</td><td>${DHAKA_TIME(r.outAt)}</td><td>${attHours(r) || '—'}</td><td style="font-size:11px;vertical-align:top">${attPlaceHtml(r)}</td></tr>`).join('');
   const sigs = `<div style="display:flex;justify-content:space-between;margin-top:60px"><div style="width:30%;border-top:1px solid #000;text-align:center;font-size:11px;padding-top:4px">Prepared by</div><div style="width:30%;border-top:1px solid #000;text-align:center;font-size:11px;padding-top:4px">Owner / Admin</div></div>`;
   $('#printArea').innerHTML = `<style>@page{size:A4;margin:12mm}</style>
     <div style="font-family:'Hind Siliguri','Plus Jakarta Sans',Arial,sans-serif;color:#111;font-size:12px">${hdr}
@@ -4935,7 +4973,7 @@ function renderAttendance(){
   const hero = `<div class="att-hero">
       <div><div style="font-size:12px;letter-spacing:.12em;opacity:.8;text-transform:uppercase">Today · ${esc(day)}</div>
         <h2>${esc(curName())}</h2>
-        <div style="margin-top:6px;font-size:13px;opacity:.9">📍 ${esc(mine && mine.inLoc && mine.inLoc.addr ? mine.inLoc.addr : (mine && mine.inLoc && mine.inLoc.error ? 'Location not allowed' : 'Location will be saved when you clock in'))}</div>
+        <div style="margin-top:8px;font-size:13px;max-width:420px">${mine && mine.inLoc ? attLocHtml(mine.inLoc) : '<span style="opacity:.85">Location will be saved when you clock in</span>'}</div>
         <div style="margin-top:6px">${pill(mine)} ${mine && mine.inAt ? `<span style="margin-left:8px;opacity:.85">In ${DHAKA_TIME(mine.inAt)}${mine.outAt ? ' · Out ' + DHAKA_TIME(mine.outAt) : ''}</span>` : ''}</div></div>
       <div style="text-align:right"><div class="att-clock" id="attClock">${DHAKA_TIME(new Date())}</div>
         <div class="att-btns" style="margin-top:10px;justify-content:flex-end">
@@ -4943,13 +4981,13 @@ function renderAttendance(){
           <button class="att-btn out" id="attOut" ${!mine || !mine.inAt || mine.outAt ? 'disabled' : ''}>Clock out</button></div></div></div>`;
   const rowsFor = list => list.slice(0, 400).map((r, i) => `<tr style="animation-delay:${i*25}ms"><td>${esc(r.date)}</td>
       ${top ? `<td><b>${esc(r.name)}</b><div class="muted" style="font-size:12px">${esc(r.role || '')}</div></td>` : ''}
-      <td>${DHAKA_TIME(r.inAt)}</td><td>${DHAKA_TIME(r.outAt)}</td><td>${attHours(r) || '—'}</td><td style="font-size:12px;max-width:260px">${esc(attPlace(r))}</td><td>${pill(r)}</td></tr>`).join('');
+      <td>${DHAKA_TIME(r.inAt)}</td><td>${DHAKA_TIME(r.outAt)}</td><td>${attHours(r) || '—'}</td><td style="font-size:12px;max-width:340px">${attPlaceHtml(r)}</td><td>${pill(r)}</td></tr>`).join('');
   let list = top ? ATT_ALL : ATT_OWN;
   const filterDay = top ? ($('#attDay') ? $('#attDay').value : day) : null;
   if (top && filterDay) list = list.filter(r => r.date === filterDay);
   const table = `<div class="att-card"><div class="att-tools"><div><b>${top ? 'All staff attendance' : 'My attendance'}</b><div class="muted" style="font-size:12px">${list.length} record(s)</div></div>
       <div class="att-btns">${top ? `<input type="date" id="attDay" value="${esc(filterDay)}">` : ''}
-        <button class="btn" id="attPrint">Print / Save PDF</button><button class="btn" id="attCsvAll">Download CSV</button></div></div>
+        <button class="btn" id="attPrint">Print / Save PDF</button><button class="btn" id="attCsvAll">Download CSV</button>${top ? `<button class="btn" id="attSetOffice">Set showroom here</button>` : ''}</div></div>
       <div style="overflow:auto"><table class="att-table"><thead><tr><th>Date</th>${top ? '<th>Name</th>' : ''}<th>In</th><th>Out</th><th>Hours</th><th>Where</th><th>Status</th></tr></thead>
       <tbody>${rowsFor(list) || `<tr><td colspan="${top ? 7 : 6}" style="text-align:center;color:#6B7280;padding:24px">No attendance yet.</td></tr>`}</tbody></table></div></div>`;
   body.innerHTML = style + `<div class="head" style="margin-bottom:12px"><div><h1>Attendance</h1><div class="sub">${top ? 'Everyone\u2019s sheet, from every account' : 'Clock in and out here. Only you and the owner see this.'}</div></div></div>`
@@ -4958,6 +4996,7 @@ function renderAttendance(){
   if (!top && $('#attOut')) $('#attOut').onclick = () => attMark('out');
   if (top && $('#attDay')) $('#attDay').onchange = renderAttendance;
   if ($('#attCsvAll')) $('#attCsvAll').onclick = () => attCsv(list);
+  if (top && $('#attSetOffice')) $('#attSetOffice').onclick = attSetOffice;
   if ($('#attPrint')) $('#attPrint').onclick = () => attPrint(list, (top ? 'Attendance · ' + (filterDay || '') : 'My attendance · ' + curName()));
   const clk = setInterval(() => { const c = $('#attClock'); if (!c) { clearInterval(clk); return; } c.textContent = DHAKA_TIME(new Date()); }, 30000);
 }
