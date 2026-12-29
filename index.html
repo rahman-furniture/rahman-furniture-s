@@ -1304,6 +1304,7 @@ function exactPick(it){
   $('#fExact').value = it.name + (it.bn ? ' / ' + it.bn : '');
   EXACT_GEO = it.lat != null ? { lat: it.lat, lng: it.lng, label: $('#fExact').value } : null;
   $('#exactList').classList.remove('open');
+  $('#fExact').blur();
   $('#exactHint').textContent = EXACT_GEO ? '✓ Selected. Customer can get directions to this place.' : 'Selected.';
   $('#exactHint').style.color = 'var(--green, #2E6B4A)';
 }
@@ -1326,6 +1327,20 @@ async function thanaPlaces(thana, district){
   PLACE_CACHE[key] = list;
   return list;
 }
+function rankPlaces(items, addr){
+  let areas = [];
+  try { areas = geoDetect(addr).slice(0, 3).map(c => String(c.area || '').toLowerCase()).filter(Boolean); } catch(e){}
+  const a = String(addr || '').toLowerCase();
+  items.forEach(it => {
+    const n = String(it.name || '').toLowerCase(), b = String(it.bn || '');
+    let s = 0;
+    if (areas.includes(n)) s += 4;
+    if (n.length >= 4 && a.includes(n)) s += 3;
+    if (b && addr.includes(b)) s += 3;
+    it.score = s;
+  });
+  return items.sort((x, y) => (y.score - x.score) || x.name.localeCompare(y.name));
+}
 async function exactRun(){
   const typed = $('#fExact').value.trim(), addr = $('#fAddr').value.trim();
   const seq = ++exactSeq;
@@ -1339,6 +1354,7 @@ async function exactRun(){
       if (seq !== exactSeq) return;
       items = pl.filter(p => !f || p.name.toLowerCase().includes(f) || (p.bn && p.bn.includes(typed)))
         .slice(0, 300).map(p => ({ name: p.name, bn: p.bn, sub: thana + (dist ? ', ' + dist : ''), lat: p.lat, lng: p.lng }));
+      items = rankPlaces(items, addr);
     } catch(e){ items = []; }
   }
   if (!items.length && typed.length >= 3){
@@ -1350,11 +1366,12 @@ async function exactRun(){
     } catch(e){ items = []; }
   }
   EXACT_ALL = items;
-  if (!EXACT_USER && items.length && !typed){
+  if (!EXACT_USER && items.length && !typed && (items[0].score || 0) >= 3){
     exactPick(items[0]);
     $('#exactHint').textContent = '✓ Matched automatically. Click the box to choose another area.';
     return;
   }
+  if (!typed) $('#exactHint').textContent = 'Pick the exact village or area from the list below.';
   exactShow(items);
 }
 $('#fExact') && $('#fExact').addEventListener('input', () => { EXACT_USER = true; EXACT_GEO = null; clearTimeout(exactTimer); exactTimer = setTimeout(exactRun, 300); });
@@ -7088,7 +7105,10 @@ function renderInvoice(no){
     addHist(inv, 'Payment ' + fmt(amt) + ' by ' + m + (inv.due<=0 ? ' · paid in full' : ' · due ' + fmt(inv.due)));
     syncTrack(inv); renderInvoice(no); renderDashboard(); toast('Payment saved');
   };
-  $('#editBtn').onclick = async ()=>{ await ensureInvoicePhotos(inv); openForm(inv.no); };
+  $('#editBtn').onclick = ()=>{
+    try { ensureInvoicePhotos(inv); } catch(e){}
+    try { openForm(inv.no); } catch(e){ console.error(e); toast('Could not open the form: ' + (e.message || e)); }
+  };
   $('#editBtn').style.display = canEditInv(inv) ? '' : 'none';
   $('#cancelBtn').style.display = mgr ? '' : 'none';
   const canAppr = (ROLE==='owner' || ROLE==='admin') && inv.status==='pending';
