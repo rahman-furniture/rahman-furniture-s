@@ -1306,10 +1306,11 @@ function exactPick(it){
   $('#exactHint').style.color = 'var(--green, #2E6B4A)';
 }
 async function exactRun(){
-  const q = $('#fExact').value.trim(), addr = $('#fAddr').value.trim();
+  const typed = $('#fExact').value.trim(), addr = $('#fAddr').value.trim();
   const seq = ++exactSeq;
-  if (q.length < 2){ $('#exactList').classList.remove('open'); return; }
-  const base = (addr ? addr + ' ' : '') + q;
+  const q = typed || addr;
+  if (q.length < 3){ $('#exactList').classList.remove('open'); return; }
+  const base = typed ? (addr ? addr + ' ' : '') + typed : addr;
   const local = [];
   try { const cands = geoDetect(q).filter(c => c.score >= 3).slice(0, 4); cands.forEach(c => local.push({ name: c.area || c.thana || c.district, sub: addrLabel(c), bn: '' })); } catch(e){}
   exactShow(local);
@@ -1327,6 +1328,7 @@ async function exactRun(){
   } catch(e){ /* keep the local list */ }
 }
 $('#fExact') && $('#fExact').addEventListener('input', () => { EXACT_GEO = null; clearTimeout(exactTimer); exactTimer = setTimeout(exactRun, 450); });
+$('#fAddr') && $('#fAddr').addEventListener('input', () => { if (!$('#fExact').value.trim()) EXACT_GEO = null; clearTimeout(exactTimer); exactTimer = setTimeout(exactRun, 600); });
 let addrAuto = false, addrTimer = null, addrItems = [];
 function addrApply(c, force){
   addrAuto = true;
