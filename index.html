@@ -4613,7 +4613,7 @@ async function renderDriverLinks(){
   };
   body.querySelectorAll('[data-dlcopy]').forEach(b => b.onclick = async ()=>{ try { await navigator.clipboard.writeText(base + '?t=' + b.dataset.dlcopy); toast('Link copied'); } catch(e){ toast(base + '?t=' + b.dataset.dlcopy); } });
   body.querySelectorAll('[data-dlrevoke]').forEach(b => b.onclick = async ()=>{
-    if (!confirm('Revoke this link? The driver will no longer see the invoices.')) return;
+    if (!await askConfirmP('Please confirm', 'Revoke this link? The driver will no longer see the invoices.', 'Yes', 'Cancel')) return;
     try { await FB.db.collection('driverLinks').doc(b.dataset.dlrevoke).delete(); toast('Link revoked'); renderDriverLinks(); } catch(e){ toast('Could not revoke: ' + (e.code || e.message)); }
   });
 }
@@ -4745,7 +4745,7 @@ function renderLandingDash(){
     } catch(e){ toast('Keys not saved: ' + (e.code || e.message)); }
   };
   $('#sfClear').onclick = async ()=>{
-    if (!confirm('Remove the saved Steadfast keys?')) return;
+    if (!await askConfirmP('Please confirm', 'Remove the saved Steadfast keys?', 'Yes', 'Cancel')) return;
     try { await FB.db.collection('private').doc('steadfast').delete(); toast('Keys removed'); status(); }
     catch(e){ toast('Could not remove: ' + (e.code || e.message)); }
   };
@@ -4816,8 +4816,8 @@ function renderSettlement(){
   };
   $('#setPrint').onclick = ()=> settlementPrint(run, st);
   $('#setPdf').onclick = ()=> settlementPdf(run, st);
-  $('#setClear').onclick = ()=>{
-    if (!confirm('Reset delivery settlement?')) return;
+  $('#setClear').onclick = async ()=>{
+    if (!await askConfirmP('Please confirm', 'Reset delivery settlement?', 'Yes', 'Cancel')) return;
     Object.assign(st, { route:'', drops:'', driverName:'', labour:'', exp:{}, oilCells:[], dep:{}, lines:[], otherNote:'', note:'', credit:'', collect:0, status:'draft' });
     saveState(); SET_RUN_PREF = st.runId; renderSettlement();
   };
@@ -4952,8 +4952,8 @@ function renderLedger(){
     ledgerOf(a.id).push({ id:Date.now(), date:$('#ledDate').value || dayKey(), reason:$('#ledReason').value.trim(), via:$('#ledVia').value, amount });
     saveState(); renderLedger(); toast('Entry added');
   };
-  body.querySelectorAll('[data-ledel]').forEach(b=> b.onclick = ()=>{
-    if (!confirm('Delete this entry?')) return;
+  body.querySelectorAll('[data-ledel]').forEach(b=> b.onclick = async ()=>{
+    if (!await askConfirmP('Please confirm', 'Delete this entry?', 'Yes', 'Cancel')) return;
     const L = ledgerOf(a.id), i = L.findIndex(e => String(e.id) === b.dataset.ledel);
     if (i >= 0) L.splice(i, 1); saveState(); renderLedger();
   });
@@ -5432,6 +5432,9 @@ function uiModal(opts){
     const first = ov.querySelector('[data-k]'); if (first) setTimeout(()=> first.focus(), 300);
     else { const b = ov.querySelector('[data-a="ok"]'); if (b) setTimeout(()=> b.focus(), 300); }
   });
+}
+function askConfirmP(title, msg, yesText, noText){
+  return new Promise(resolve => askConfirm(title, msg, yesText || 'Yes', noText || 'Cancel', () => resolve(true)));
 }
 function uiAlert(title, text){ return uiModal({ title, text, okText:'OK', noCancel:true }); }
 function friendlyErr(e){
