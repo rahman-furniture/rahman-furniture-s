@@ -1295,7 +1295,7 @@ function exactShow(items){
   const list = $('#exactList');
   if (!list) return;
   list.innerHTML = items.map((it, n) => `<div class="cb-item" data-n="${n}">📍 <b>${esc(it.name)}</b>${it.bn ? `<span class="muted" style="float:right;font-size:12px">${esc(it.bn)}</span>` : ''}<div class="muted" style="font-size:12px">${esc(it.sub || '')}</div></div>`).join('');
-  list.classList.toggle('open', items.length > 0);
+  list.classList.toggle('open', items.length > 0 && document.activeElement === $('#fExact'));
   list.querySelectorAll('.cb-item').forEach(el => el.onclick = () => exactPick(items[+el.dataset.n]));
 }
 function exactPick(it){
@@ -1308,6 +1308,9 @@ function exactPick(it){
   $('#exactHint').textContent = EXACT_GEO ? '✓ Selected. Customer can get directions to this place.' : 'Selected.';
   $('#exactHint').style.color = 'var(--green, #2E6B4A)';
 }
+const BUILDING_WORDS = /\b(jame|jami|high|secondary|primary|girls|boys|govt|government|model|dakhil|dakhil|alim|fazil|madrasa|madrasah|masjid|mosque|school|college|hospital|clinic|bank|office|temple|mandir|church|mazar|mazaar|shop|store|hotel|restaurant|pump|mill|factory|complex)\b/ig;
+function cleanPlaceName(n){ return String(n || '').replace(BUILDING_WORDS, ' ').replace(/[()\/,]/g, ' ').replace(/\s+/g, ' ').trim(); }
+function isPlaceName(n){ n = String(n || '').trim(); return n.length >= 3 && n.length <= 30 && !/\d/.test(n); }
 const PLACE_CACHE = {};
 async function thanaPlaces(thana, district){
   const key = (thana + '|' + district).toLowerCase();
@@ -1320,12 +1323,13 @@ async function thanaPlaces(thana, district){
   const oq = `[out:json][timeout:25];(node["place"~"${types}"](${s},${w},${n},${e});way["place"~"${types}"](${s},${w},${n},${e}););out center tags 900;`;
   const od = await fetch('https://overpass-api.de/api/interpreter', { method:'POST', body:'data=' + encodeURIComponent(oq) }).then(r => r.json());
   const list = (od.elements || []).map(x => ({
-    name: (x.tags && x.tags.name) || '', bn: (x.tags && (x.tags['name:bn'] || x.tags['name:bn-BD'])) || '',
+    name: cleanPlaceName((x.tags && x.tags.name) || ''), bn: cleanPlaceName((x.tags && (x.tags['name:bn'] || x.tags['name:bn-BD'])) || ''),
     lat: x.lat != null ? x.lat : (x.center ? x.center.lat : null), lng: x.lon != null ? x.lon : (x.center ? x.center.lon : null)
-  })).filter(x => x.name && x.lat != null).sort((a, b) => a.name.localeCompare(b.name));
-  if (list.length){ try { localStorage.setItem('rf_pl_' + key, JSON.stringify(list)); } catch(e){} }
-  PLACE_CACHE[key] = list;
-  return list;
+  })).filter(x => x.name && x.lat != null && isPlaceName(x.name)).sort((a, b) => a.name.localeCompare(b.name));
+  const seenP = new Set(); const uniq = list.filter(x => { const k = x.name.toLowerCase(); if (seenP.has(k)) return false; seenP.add(k); return true; });
+  if (uniq.length){ try { localStorage.setItem('rf_pl_' + key, JSON.stringify(uniq)); } catch(e){} }
+  PLACE_CACHE[key] = uniq;
+  return uniq;
 }
 function rankPlaces(items, addr){
   let areas = [];
@@ -1362,7 +1366,7 @@ async function exactRun(){
       const base = addr ? addr + ' ' + typed : typed;
       const arr = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=bd&limit=8&accept-language=bn,en&addressdetails=1&q=' + encodeURIComponent(base)).then(r => r.json());
       if (seq !== exactSeq) return;
-      items = (arr || []).map(x => { const a = x.address || {}; return { name: a.village || a.hamlet || a.suburb || a.neighbourhood || a.road || x.name || '', bn: '', sub: [a.county || a.city_district, a.state_district || a.city, a.state].filter(Boolean).join(', '), lat: +x.lat, lng: +x.lon }; }).filter(x => x.name);
+      items = (arr || []).filter(x => x.class === 'place' || x.class === 'boundary').map(x => { const a = x.address || {}; return { name: cleanPlaceName(a.village || a.hamlet || a.suburb || a.neighbourhood || a.quarter || x.name || ''), bn: '', sub: [a.county || a.city_district, a.state_district || a.city, a.state].filter(Boolean).join(', '), lat: +x.lat, lng: +x.lon }; }).filter(x => x.name && isPlaceName(x.name));
     } catch(e){ items = []; }
   }
   EXACT_ALL = items;
@@ -1376,6 +1380,10 @@ async function exactRun(){
 }
 $('#fExact') && $('#fExact').addEventListener('input', () => { EXACT_USER = true; EXACT_GEO = null; clearTimeout(exactTimer); exactTimer = setTimeout(exactRun, 300); });
 $('#fExact') && $('#fExact').addEventListener('focus', () => { if (EXACT_ALL.length){ exactShow(EXACT_ALL); } });
+function exactClose(){ const l = $('#exactList'); if (l) l.classList.remove('open'); }
+document.addEventListener('mousedown', e => { const t = e.target; if (!t || (t.closest && (t.closest('#fExact') || t.closest('#exactList')))) return; exactClose(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') exactClose(); });
+$('#fExact') && $('#fExact').addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('#fExact')) exactClose(); }, 150));
 $('#fAddr') && $('#fAddr').addEventListener('input', () => { EXACT_USER = false; EXACT_GEO = null; $('#fExact').value = ''; clearTimeout(exactTimer); exactTimer = setTimeout(exactRun, 600); });
 let addrAuto = false, addrTimer = null, addrItems = [];
 function addrApply(c, force){
