@@ -1305,27 +1305,49 @@ function exactPick(it){
   $('#exactHint').textContent = EXACT_GEO ? '✓ Selected. Customer can get directions to this place.' : 'Selected.';
   $('#exactHint').style.color = 'var(--green, #2E6B4A)';
 }
+const PLACE_CACHE = {};
+async function thanaPlaces(thana, district){
+  const key = (thana + '|' + district).toLowerCase();
+  if (PLACE_CACHE[key]) return PLACE_CACHE[key];
+  try { const c = JSON.parse(localStorage.getItem('rf_pl_' + key) || 'null'); if (c && c.length){ PLACE_CACHE[key] = c; return c; } } catch(e){}
+  const nq = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=bd&q=' + encodeURIComponent(thana + ', ' + district + ', Bangladesh')).then(r => r.json());
+  if (!nq || !nq[0] || !nq[0].boundingbox) return [];
+  const bb = nq[0].boundingbox.map(Number); const s = bb[0], n = bb[1], w = bb[2], e = bb[3];
+  const types = '^(village|hamlet|suburb|neighbourhood|quarter|locality)$';
+  const oq = `[out:json][timeout:25];(node["place"~"${types}"](${s},${w},${n},${e});way["place"~"${types}"](${s},${w},${n},${e}););out center tags 900;`;
+  const od = await fetch('https://overpass-api.de/api/interpreter', { method:'POST', body:'data=' + encodeURIComponent(oq) }).then(r => r.json());
+  const list = (od.elements || []).map(x => ({
+    name: (x.tags && x.tags.name) || '', bn: (x.tags && (x.tags['name:bn'] || x.tags['name:bn-BD'])) || '',
+    lat: x.lat != null ? x.lat : (x.center ? x.center.lat : null), lng: x.lon != null ? x.lon : (x.center ? x.center.lon : null)
+  })).filter(x => x.name && x.lat != null).sort((a, b) => a.name.localeCompare(b.name));
+  if (list.length){ try { localStorage.setItem('rf_pl_' + key, JSON.stringify(list)); } catch(e){} }
+  PLACE_CACHE[key] = list;
+  return list;
+}
 async function exactRun(){
   const typed = $('#fExact').value.trim(), addr = $('#fAddr').value.trim();
   const seq = ++exactSeq;
-  const q = typed || addr;
-  if (q.length < 3){ $('#exactList').classList.remove('open'); return; }
-  const base = typed ? (addr ? addr + ' ' : '') + typed : addr;
-  const local = [];
-  try { const cands = geoDetect(q).filter(c => c.score >= 3).slice(0, 4); cands.forEach(c => local.push({ name: c.area || c.thana || c.district, sub: addrLabel(c), bn: '' })); } catch(e){}
-  exactShow(local);
-  try {
-    const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=bd&limit=8&accept-language=bn,en&addressdetails=1&q=' + encodeURIComponent(base));
-    const arr = await r.json();
-    if (seq !== exactSeq) return;
-    const online = (arr || []).map(x => {
-      const a = x.address || {};
-      const name = a.village || a.hamlet || a.suburb || a.neighbourhood || a.road || a.quarter || x.name || '';
-      const sub = [a.city_district || a.county, a.state_district || a.city, a.state].filter(Boolean).join(', ');
-      return { name, sub, bn: x.display_name ? '' : '', lat: +x.lat, lng: +x.lon };
-    }).filter(x => x.name);
-    exactShow(online.concat(local));
-  } catch(e){ /* keep the local list */ }
+  const thana = $('#fPs') ? $('#fPs').value.trim() : '', dist = $('#fDist') ? $('#fDist').value.trim() : '';
+  const f = typed.toLowerCase();
+  const list = $('#exactList'); if (list) list.style.cssText = 'max-height:340px;overflow:auto';
+  let items = [];
+  if (thana){
+    try {
+      const pl = await thanaPlaces(thana, dist);
+      if (seq !== exactSeq) return;
+      items = pl.filter(p => !f || p.name.toLowerCase().includes(f) || (p.bn && p.bn.includes(typed)))
+        .slice(0, 300).map(p => ({ name: p.name, bn: p.bn, sub: thana + (dist ? ', ' + dist : ''), lat: p.lat, lng: p.lng }));
+    } catch(e){ items = []; }
+  }
+  if (!items.length && typed.length >= 3){
+    try {
+      const base = addr ? addr + ' ' + typed : typed;
+      const arr = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=bd&limit=8&accept-language=bn,en&addressdetails=1&q=' + encodeURIComponent(base)).then(r => r.json());
+      if (seq !== exactSeq) return;
+      items = (arr || []).map(x => { const a = x.address || {}; return { name: a.village || a.hamlet || a.suburb || a.neighbourhood || a.road || x.name || '', bn: '', sub: [a.county || a.city_district, a.state_district || a.city, a.state].filter(Boolean).join(', '), lat: +x.lat, lng: +x.lon }; }).filter(x => x.name);
+    } catch(e){ items = []; }
+  }
+  exactShow(items);
 }
 $('#fExact') && $('#fExact').addEventListener('input', () => { EXACT_GEO = null; clearTimeout(exactTimer); exactTimer = setTimeout(exactRun, 450); });
 $('#fAddr') && $('#fAddr').addEventListener('input', () => { if (!$('#fExact').value.trim()) EXACT_GEO = null; clearTimeout(exactTimer); exactTimer = setTimeout(exactRun, 600); });
