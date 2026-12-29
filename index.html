@@ -1466,7 +1466,7 @@ function addrPick(n){
 let ACCOUNT = null;
 const isStaff = () => ROLE==='staff' || ROLE==='manager';
 const ROLE_LABEL = { owner:'Admin', admin:'Owner', manager:'Manager', staff:'Staff' };
-const STAFF_MENU = [{ key:'s-home', icon:'home', title:'My work', crumb:'My work', groups:[{ name:null, items:['Dashboard','Quick sell','Money requests','Daily report','Statements'] }] }];
+const STAFF_MENU = [{ key:'s-home', icon:'home', title:'My work', crumb:'My work', groups:[{ name:null, items:['Dashboard','Quick sell','Attendance','Money requests','Daily report','Statements'] }] }];
 let MY_PERMS = null;   /* null = everything this role normally has */
 let MY_ACCESS = null;  /* list of 'section|item' the staff member may use (website switches) */
 const STAFF_PERMS = ['Dashboard','Daily report','Statements','New invoice'];
@@ -4811,7 +4811,157 @@ function renderLandingDash(){
       <tbody>${tr || '<tr><td colspan="8" class="empty" style="padding:18px">No confirmed landing customers yet.</td></tr>'}</tbody></table></div></div>`;
   body.querySelectorAll('[data-sf]').forEach(b => b.onclick = ()=>{ const l = (STATE.leads || []).find(x=>String(x.id)===String(b.dataset.sf)); if (l) sendLandingToSteadfast(l).then(()=> renderLandingDash()); });
   body.querySelectorAll('[data-lbl]').forEach(b => b.onclick = ()=>{ const l = (STATE.leads || []).find(x=>String(x.id)===String(b.dataset.lbl)); if (l) printCourierLabel(landingCourierInv(l)); });
-}function renderSteadfast(){
+}/* ---------- Attendance: staff clock in / out; each person sees their own; owner and admin see everyone ---------- */
+let ATT_ALL = [], ATT_OWN = [], ATT_UNSUB = null;
+const DHAKA_DAY = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
+const DHAKA_TIME = d => d ? new Date(d).toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit', timeZone:'Asia/Dhaka' }) : '—';
+function attHours(a){ if (!a.inAt || !a.outAt) return ''; const m = Math.max(0, Math.round((new Date(a.outAt) - new Date(a.inAt)) / 60000)); return Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm'; }
+function attStart(){
+  if (ATT_UNSUB || !signedInUser()) return;
+  const uid = FB.auth.currentUser.uid;
+  const q = isTop() ? FB.db.collection('attendance') : FB.db.collection('attendance').where('uid', '==', uid);
+  ATT_UNSUB = q.onSnapshot(snap => {
+    const rows = snap.docs.map(d => d.data()).sort((a,b) => String(b.date).localeCompare(String(a.date)));
+    if (isTop()) ATT_ALL = rows; else ATT_OWN = rows;
+    if ($('#v-settle') && $('#v-settle').classList.contains('on') && current.item === 'Attendance') renderAttendance();
+  }, err => toast('Attendance could not load: ' + (err.code || err.message)));
+}
+function attPlaceLabel(a){
+  if (!a) return '';
+  const parts = [a.road, a.neighbourhood || a.suburb || a.village || a.hamlet || a.quarter, a.city || a.town || a.county, a.state_district || a.county, a.state].filter(Boolean);
+  return [...new Set(parts)].join(', ');
+}
+function attLocate(){
+  return new Promise(res => {
+    if (!navigator.geolocation){ res({ error: 'no-gps' }); return; }
+    navigator.geolocation.getCurrentPosition(async pos => {
+      const { latitude: lat, longitude: lng, accuracy: acc } = pos.coords;
+      let addr = '';
+      try {
+        const j = await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=bn,en&lat=' + lat + '&lon=' + lng).then(r => r.json());
+        addr = attPlaceLabel(j && j.address) || (j && j.display_name) || '';
+      } catch(e){ addr = ''; }
+      res({ lat: +lat.toFixed(6), lng: +lng.toFixed(6), acc: Math.round(acc || 0), addr, at: new Date().toISOString() });
+    }, err => res({ error: err && err.code === 1 ? 'denied' : 'unavailable' }), { enableHighAccuracy: true, timeout: 9000, maximumAge: 60000 });
+  });
+}
+function attPlace(r){
+  const i = r.inLoc && r.inLoc.addr, o = r.outLoc && r.outLoc.addr;
+  if (i && o && i !== o) return 'In: ' + i + ' · Out: ' + o;
+  return i || o || (r.inLoc && r.inLoc.error === 'denied' ? 'Location not allowed' : '—');
+}
+async function attMark(kind){
+  const uid = FB.auth.currentUser.uid, day = DHAKA_DAY(), id = uid + '_' + day;
+  const now = new Date().toISOString();
+  const loc = await attLocate();
+  try {
+    const ref = FB.db.collection('attendance').doc(id);
+    const s = await ref.get();
+    if (kind === 'in'){
+      if (s.exists && s.data().inAt){ toast('Already clocked in today'); return; }
+      await ref.set({ uid, name: curName(), role: ROLE || '', date: day, inAt: now, outAt: s.exists ? (s.data().outAt || null) : null, inLoc: loc }, { merge: true });
+      toast('Clocked in · ' + DHAKA_TIME(now));
+    } else {
+      if (!s.exists || !s.data().inAt){ toast('Clock in first'); return; }
+      if (s.data().outAt){ toast('Already clocked out today'); return; }
+      await ref.set({ outAt: now, outLoc: loc }, { merge: true });
+      toast('Clocked out · ' + DHAKA_TIME(now));
+    }
+  } catch(e){ toast('Attendance not saved: ' + (e.code || e.message)); }
+}
+function attCsv(rows){
+  const head = ['Date','Name','Role','In','Out','Hours','Where'];
+  const lines = [head.join(',')].concat(rows.map(r => [r.date, r.name, r.role, DHAKA_TIME(r.inAt), DHAKA_TIME(r.outAt), attHours(r), attPlace(r)].map(v => '"' + String(v || '').replace(/"/g,'""') + '"').join(',')));
+  const blob = new Blob(['\ufeff' + lines.join('\n')], { type:'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'attendance-' + DHAKA_DAY() + '.csv'; a.click();
+}
+function attPrint(rows, title){
+  const hdr = `<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #A87C3D;padding-bottom:10px">
+      <div><div style="font-family:'Playfair Display',Georgia,serif;font-size:22px;font-weight:700">RAHMAN FURNITURE</div>
+      <div style="font-size:11px;color:#4B5563">Madaninagar Gol Chattar, Nurbag 2nd Goli, Siddhirganj, Narayanganj - 1430 · +880 1794-526688</div></div>
+      <div style="text-align:right"><div style="font-size:16px;font-weight:800">${esc(title)}</div><div style="font-size:11px;color:#4B5563">Printed ${esc(new Date().toLocaleString('en-GB', { timeZone:'Asia/Dhaka' }))}</div></div></div>`;
+  const body = rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.date)}</td><td>${esc(r.name)}</td><td>${esc(r.role || '')}</td>
+      <td>${DHAKA_TIME(r.inAt)}</td><td>${DHAKA_TIME(r.outAt)}</td><td>${attHours(r) || '—'}</td><td>${esc(attPlace(r))}</td></tr>`).join('');
+  const sigs = `<div style="display:flex;justify-content:space-between;margin-top:60px"><div style="width:30%;border-top:1px solid #000;text-align:center;font-size:11px;padding-top:4px">Prepared by</div><div style="width:30%;border-top:1px solid #000;text-align:center;font-size:11px;padding-top:4px">Owner / Admin</div></div>`;
+  $('#printArea').innerHTML = `<style>@page{size:A4;margin:12mm}</style>
+    <div style="font-family:'Hind Siliguri','Plus Jakarta Sans',Arial,sans-serif;color:#111;font-size:12px">${hdr}
+      <table style="width:100%;border-collapse:collapse;margin-top:14px">
+        <thead><tr style="background:#F6F3EC"><th style="padding:7px;border-bottom:1px solid #E5E0D6;text-align:left">#</th><th style="text-align:left;padding:7px;border-bottom:1px solid #E5E0D6">Date</th><th style="text-align:left;padding:7px;border-bottom:1px solid #E5E0D6">Name</th><th style="text-align:left;padding:7px;border-bottom:1px solid #E5E0D6">Role</th><th style="text-align:left;padding:7px;border-bottom:1px solid #E5E0D6">In</th><th style="text-align:left;padding:7px;border-bottom:1px solid #E5E0D6">Out</th><th style="text-align:left;padding:7px;border-bottom:1px solid #E5E0D6">Hours</th><th style="text-align:left;padding:7px;border-bottom:1px solid #E5E0D6">Where</th></tr></thead>
+        <tbody>${body || '<tr><td colspan="7" style="text-align:center;padding:20px">No records</td></tr>'}</tbody></table>
+      ${sigs}</div>`;
+  setTimeout(() => { try { window.print(); } catch(e){ toast('Printing is not available in this preview'); } }, 120);
+}
+function renderAttendance(){
+  attStart();
+  const body = $('#setBody');
+  if (!body) return;
+  const top = isTop();
+  const day = DHAKA_DAY();
+  const mine = ATT_OWN.find(r => r.date === day) || null;
+  const pill = r => !r || !r.inAt ? '<span class="att-pill absent">Absent</span>' : r.outAt ? '<span class="att-pill done">Done</span>' : '<span class="att-pill live">Working</span>';
+  const style = `<style>
+    @keyframes attRise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+    @keyframes attPulse{0%,100%{box-shadow:0 0 0 0 rgba(63,115,85,.45)}70%{box-shadow:0 0 0 12px rgba(63,115,85,0)}}
+    .att-hero{background:linear-gradient(135deg,#1C2333,#2b3449 60%,#A87C3D);color:#fff;border-radius:22px;padding:24px;display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;align-items:center;animation:attRise .5s both;box-shadow:0 18px 40px rgba(28,35,51,.22)}
+    .att-hero h2{font-family:"Playfair Display",Georgia,serif;margin:0;font-size:24px}
+    .att-clock{font-size:34px;font-weight:800;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+    .att-btns{display:flex;gap:10px;flex-wrap:wrap}
+    .att-btn{border:0;border-radius:14px;padding:12px 18px;font-weight:800;cursor:pointer;font-size:14px;transition:transform .2s,box-shadow .2s}
+    .att-btn:hover{transform:translateY(-2px)}
+    .att-btn.in{background:#3F7355;color:#fff;animation:attPulse 2s infinite}
+    .att-btn.out{background:#B04A32;color:#fff}
+    .att-btn:disabled{opacity:.4;cursor:not-allowed;animation:none}
+    .att-table{width:100%;border-collapse:separate;border-spacing:0 8px}
+    .att-table th{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#6B7280;text-align:left;padding:6px 14px}
+    .att-table td{background:#fff;padding:14px;border-top:1px solid #E5E0D6;border-bottom:1px solid #E5E0D6;animation:attRise .45s both}
+    .att-table td:first-child{border-left:1px solid #E5E0D6;border-radius:14px 0 0 14px}
+    .att-table td:last-child{border-right:1px solid #E5E0D6;border-radius:0 14px 14px 0}
+    .att-table tr:hover td{background:#FBFAF6}
+    .att-pill{font-size:11px;font-weight:800;padding:5px 11px;border-radius:999px;text-transform:uppercase;letter-spacing:.06em}
+    .att-pill.live{background:rgba(63,115,85,.16);color:#3F7355}
+    .att-pill.done{background:#E5E0D6;color:#1C2333}
+    .att-pill.absent{background:rgba(176,74,50,.14);color:#B04A32}
+    .att-card{background:#fff;border:1px solid #E5E0D6;border-radius:20px;padding:18px;margin-top:14px;box-shadow:0 10px 26px rgba(28,35,51,.06);animation:attRise .5s both}
+    .att-tools{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:10px}
+    .att-tools input{padding:9px 12px;border:1px solid #E5E0D6;border-radius:12px;font:inherit}
+    .att-card,.att-hero{transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .35s}
+    .att-card:hover{transform:translateY(-2px);box-shadow:0 16px 34px rgba(28,35,51,.10)}
+    .att-table tr{transition:transform .25s cubic-bezier(.2,.8,.2,1)}
+    .att-table tr:hover{transform:translateX(3px)}
+    .att-tools input,.att-btn,.btn{transition:transform .2s ease,box-shadow .2s ease,background .2s ease}
+    .att-tools input:focus{outline:none;box-shadow:0 0 0 4px rgba(168,124,61,.18);border-color:#A87C3D}
+    @media (prefers-reduced-motion:reduce){.att-card,.att-hero,.att-table td,.att-btn.in{animation:none!important;transition:none!important}}
+  </style>`;
+  const hero = `<div class="att-hero">
+      <div><div style="font-size:12px;letter-spacing:.12em;opacity:.8;text-transform:uppercase">Today · ${esc(day)}</div>
+        <h2>${esc(curName())}</h2>
+        <div style="margin-top:6px;font-size:13px;opacity:.9">📍 ${esc(mine && mine.inLoc && mine.inLoc.addr ? mine.inLoc.addr : (mine && mine.inLoc && mine.inLoc.error ? 'Location not allowed' : 'Location will be saved when you clock in'))}</div>
+        <div style="margin-top:6px">${pill(mine)} ${mine && mine.inAt ? `<span style="margin-left:8px;opacity:.85">In ${DHAKA_TIME(mine.inAt)}${mine.outAt ? ' · Out ' + DHAKA_TIME(mine.outAt) : ''}</span>` : ''}</div></div>
+      <div style="text-align:right"><div class="att-clock" id="attClock">${DHAKA_TIME(new Date())}</div>
+        <div class="att-btns" style="margin-top:10px;justify-content:flex-end">
+          <button class="att-btn in" id="attIn" ${mine && mine.inAt ? 'disabled' : ''}>Clock in</button>
+          <button class="att-btn out" id="attOut" ${!mine || !mine.inAt || mine.outAt ? 'disabled' : ''}>Clock out</button></div></div></div>`;
+  const rowsFor = list => list.slice(0, 400).map((r, i) => `<tr style="animation-delay:${i*25}ms"><td>${esc(r.date)}</td>
+      ${top ? `<td><b>${esc(r.name)}</b><div class="muted" style="font-size:12px">${esc(r.role || '')}</div></td>` : ''}
+      <td>${DHAKA_TIME(r.inAt)}</td><td>${DHAKA_TIME(r.outAt)}</td><td>${attHours(r) || '—'}</td><td style="font-size:12px;max-width:260px">${esc(attPlace(r))}</td><td>${pill(r)}</td></tr>`).join('');
+  let list = top ? ATT_ALL : ATT_OWN;
+  const filterDay = top ? ($('#attDay') ? $('#attDay').value : day) : null;
+  if (top && filterDay) list = list.filter(r => r.date === filterDay);
+  const table = `<div class="att-card"><div class="att-tools"><div><b>${top ? 'All staff attendance' : 'My attendance'}</b><div class="muted" style="font-size:12px">${list.length} record(s)</div></div>
+      <div class="att-btns">${top ? `<input type="date" id="attDay" value="${esc(filterDay)}">` : ''}
+        <button class="btn" id="attPrint">Print / Save PDF</button><button class="btn" id="attCsvAll">Download CSV</button></div></div>
+      <div style="overflow:auto"><table class="att-table"><thead><tr><th>Date</th>${top ? '<th>Name</th>' : ''}<th>In</th><th>Out</th><th>Hours</th><th>Where</th><th>Status</th></tr></thead>
+      <tbody>${rowsFor(list) || `<tr><td colspan="${top ? 7 : 6}" style="text-align:center;color:#6B7280;padding:24px">No attendance yet.</td></tr>`}</tbody></table></div></div>`;
+  body.innerHTML = style + `<div class="head" style="margin-bottom:12px"><div><h1>Attendance</h1><div class="sub">${top ? 'Everyone\u2019s sheet, from every account' : 'Clock in and out here. Only you and the owner see this.'}</div></div></div>`
+    + (top ? '' : hero) + table;
+  if (!top && $('#attIn')) $('#attIn').onclick = () => attMark('in');
+  if (!top && $('#attOut')) $('#attOut').onclick = () => attMark('out');
+  if (top && $('#attDay')) $('#attDay').onchange = renderAttendance;
+  if ($('#attCsvAll')) $('#attCsvAll').onclick = () => attCsv(list);
+  if ($('#attPrint')) $('#attPrint').onclick = () => attPrint(list, (top ? 'Attendance · ' + (filterDay || '') : 'My attendance · ' + curName()));
+  const clk = setInterval(() => { const c = $('#attClock'); if (!c) { clearInterval(clk); return; } c.textContent = DHAKA_TIME(new Date()); }, 30000);
+}
+function renderSteadfast(){
   const body = $('#setBody');
   body.innerHTML = `<div class="card" style="margin-bottom:14px">
     <div class="hd"><h3>Steadfast courier</h3><span class="hint">Only the owner and admin can see or change these keys</span></div>
@@ -6944,8 +7094,9 @@ function showView(){
   if (page && page.type==='invoice'){ renderInvoice(page.no); $('#v-invoice').classList.add('on'); $('#crumb').textContent = 'Sales / Invoice ' + page.no; return; }
   if (page && page.type==='form'){ renderForm(page.no); $('#v-form').classList.add('on'); $('#crumb').textContent = 'Sales / ' + (page.no ? 'Edit invoice' : 'New invoice'); return; }
   if (isStaff() && (current.section === 's-home' || current.item === 'Daily reports')){
-    if (current.item==='Quick sell'){ current.item = 'Dashboard'; openQuickSell(); }
-    if (current.item==='Money requests'){ $('#v-money').classList.add('on'); }
+    if (current.item === 'Attendance'){ $('#v-settle').classList.add('on'); renderAttendance(); }
+    else if (current.item==='Quick sell'){ current.item = 'Dashboard'; openQuickSell(); }
+    else if (current.item==='Money requests'){ $('#v-money').classList.add('on'); }
     else if (current.item==='Daily report' || current.item==='Daily reports'){ $('#v-dr').classList.add('on'); try { renderDailyForm(); } catch(e){ toast('Could not open: ' + (e.message || e)); } }
     else if (current.item==='Statements'){ $('#v-stmt').classList.add('on'); try { renderStatement(); } catch(e){ toast('Could not open: ' + (e.message || e)); } }
     else { $('#v-sdash').classList.add('on'); try { renderStaffDash(); } catch(e){ toast('Could not open the dashboard: ' + (e.message || e)); } }
@@ -6965,7 +7116,7 @@ function showView(){
   else if (['Stock report','Products','Movements','Stock count','Transfers','Purchase orders','Suppliers', ...BRANDS].includes(current.item)){ $('#v-inv').classList.add('on'); renderInv(current.item); }
   else if (['Today\'s runs','Confirmations','Cash custody','Drivers','Vehicles','Settlements'].includes(current.item)){ $('#v-del').classList.add('on'); renderDel(current.item); }
   else if (RPT_TABS[current.item]){ $('#v-rpt').classList.add('on'); rptTab = RPT_TABS[current.item]; renderReports(); }
-  else if (current.item==='Settlements'){ $('#v-settle').classList.add('on'); renderSettlement(); } else if (current.item==='Settlement dashboard'){ $('#v-settle').classList.add('on'); renderSettleDash(); } else if (current.item==='Driver invoice links'){ $('#v-settle').classList.add('on'); renderDriverLinks(); } else if (current.item==='Steadfast'){ $('#v-settle').classList.add('on'); renderSteadfast(); } else if (current.item==='Landing dashboard'){ $('#v-settle').classList.add('on'); renderLandingDash(); }
+  else if (current.item==='Settlements'){ $('#v-settle').classList.add('on'); renderSettlement(); } else if (current.item==='Settlement dashboard'){ $('#v-settle').classList.add('on'); renderSettleDash(); } else if (current.item==='Driver invoice links'){ $('#v-settle').classList.add('on'); renderDriverLinks(); } else if (current.item==='Steadfast'){ $('#v-settle').classList.add('on'); renderSteadfast(); } else if (current.item==='Attendance'){ $('#v-settle').classList.add('on'); renderAttendance(); } else if (current.item==='Landing dashboard'){ $('#v-settle').classList.add('on'); renderLandingDash(); }
   else if (current.item==='Advance ledger'){ $('#v-ledger').classList.add('on'); renderLedger(); }
   else if (current.item==='Expense sheets'){ $('#v-exp').classList.add('on'); renderExpSheet(); }
   else if (current.item==='Letter pad'){ $('#v-letter').classList.add('on'); renderLetter(); }
