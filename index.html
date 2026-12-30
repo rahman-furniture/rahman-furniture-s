@@ -8761,15 +8761,15 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closeThemePi
 (function(){ const s = localStorage.getItem('rf_web_theme'); if (s !== null && s !== '') applyWebTheme(+s); })();
 
 /* ---------- Settings / delivery pages: show the right heading, and show the real error if a page cannot draw ---------- */
-function setSettleHead(t){ const h1 = document.querySelector('#v-settle .head h1'); if (h1) h1.textContent = t; }
+function setSettleHead(t, showStatic){ const head = document.querySelector('#v-settle > .head'); if (head) head.style.display = showStatic ? '' : 'none'; }
 function showSettleErr(err){
   console.error(err);
   const b = $('#setBody');
   if (b) b.innerHTML = '<div class="card" style="color:#B91C1C"><b>This page could not open.</b><div class="muted" style="margin-top:6px">' + esc((err && err.message) || String(err)) + '</div></div>';
 }
-function safePage(title, fn){
+function safePage(title, fn, showStatic){
   return function(){
-    setSettleHead(title);
+    setSettleHead(title, !!showStatic);
     const b = $('#setBody'); if (b) b.innerHTML = '';
     try { const r = fn.apply(this, arguments); if (r && typeof r.catch === 'function') r.catch(showSettleErr); }
     catch(err){ showSettleErr(err); }
@@ -8780,7 +8780,7 @@ renderSettleDash = safePage('Delivery dashboard', renderSettleDash);
 renderDriverLinks = safePage('Driver invoice links', renderDriverLinks);
 renderSteadfast = safePage('Steadfast courier', renderSteadfast);
 renderLandingDash = safePage('Landing dashboard', renderLandingDash);
-renderSettlement = safePage('Final delivery settlement', renderSettlement);
+renderSettlement = safePage('Final delivery settlement', renderSettlement, true);
 </script>
 </body>
 </html>
