@@ -5009,7 +5009,7 @@ function renderAttendance(){
     .att-btn:disabled{opacity:.4;cursor:not-allowed;animation:none}
     .att-table{width:100%;border-collapse:separate;border-spacing:0 8px}
     .att-table th{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#6B7280;text-align:left;padding:6px 14px}
-    .att-table td{background:#fff;padding:14px;border-top:1px solid #E5E0D6;border-bottom:1px solid #E5E0D6;animation:attRise .45s both}
+    .att-table td{background:#fff;padding:14px;border-top:1px solid #E5E0D6;border-bottom:1px solid #E5E0D6}
     .att-table td:first-child{border-left:1px solid #E5E0D6;border-radius:14px 0 0 14px}
     .att-table td:last-child{border-right:1px solid #E5E0D6;border-radius:0 14px 14px 0}
     .att-table tr:hover td{background:#FBFAF6}
@@ -5017,7 +5017,7 @@ function renderAttendance(){
     .att-pill.live{background:rgba(63,115,85,.16);color:#3F7355}
     .att-pill.done{background:#E5E0D6;color:#1C2333}
     .att-pill.absent{background:rgba(176,74,50,.14);color:#B04A32}
-    .att-card{background:#fff;border:1px solid #E5E0D6;border-radius:20px;padding:18px;margin-top:14px;box-shadow:0 10px 26px rgba(28,35,51,.06);animation:attRise .5s both}
+    .att-card{background:#fff;border:1px solid #E5E0D6;border-radius:20px;padding:18px;margin-top:14px;box-shadow:0 10px 26px rgba(28,35,51,.06)}
     .att-tools{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:10px}
     .att-tools input{padding:9px 12px;border:1px solid #E5E0D6;border-radius:12px;font:inherit}
     .att-card,.att-hero{transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .35s}
@@ -5115,21 +5115,54 @@ function attachSalesListener(){
     renderBadge && renderBadge();
   }, err => toast('Sales could not load: ' + (err.code || err.message)));
 }
+function deliveryPrint(rows, title, totals){
+  const sumRow = (lbl, v) => `<div style="flex:1;border:1px solid #E5E0D6;border-radius:10px;padding:10px 12px"><div style="font-size:11px;color:#6B7280;text-transform:uppercase;letter-spacing:.06em">${lbl}</div><div style="font-size:16px;font-weight:800;margin-top:4px">${v}</div></div>`;
+  const body = rows.map((r, i) => `<tr style="border-bottom:1px solid #E5E0D6">
+      <td style="padding:7px 6px">${i + 1}</td><td style="padding:7px 6px;font-weight:700">${esc(r.st.no)}</td>
+      <td style="padding:7px 6px">${esc(r.date || '')}</td><td style="padding:7px 6px">${esc(r.driver || '—')}</td>
+      <td style="padding:7px 6px">${esc(r.st.route || '—')}</td>
+      <td style="padding:7px 6px;text-align:right">${fmt(r.c.amount)}</td><td style="padding:7px 6px;text-align:right">${fmt(r.c.expTotal)}</td>
+      <td style="padding:7px 6px;text-align:right">${fmt(r.col)}</td><td style="padding:7px 6px;text-align:right">${fmt(r.c.gotTotal)}</td>
+      <td style="padding:7px 6px;text-align:right;color:${r.due > 0 ? '#B04A32' : '#111'}">${fmt(r.due)}</td></tr>`).join('');
+  $('#printArea').innerHTML = `<style>@page{size:A4;margin:12mm}</style>
+    <div style="font-family:'Hind Siliguri','Plus Jakarta Sans',Arial,sans-serif;color:#111;font-size:12px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #111;padding-bottom:6px">
+        <div><div style="font-size:14px;font-weight:700">Delivery report · ${esc(title)}</div>
+          <div style="font-size:11px;color:#6B7280">RAHMAN FURNITURE · Printed ${esc(new Date().toLocaleString('en-GB', { timeZone:'Asia/Dhaka' }))}</div></div></div>
+      <div style="display:flex;gap:8px;margin:10px 0">${sumRow('Settlements', rows.length)}${sumRow('Total amount', fmt(totals.amount))}${sumRow('Expenses', fmt(totals.exp))}${sumRow('Collected', fmt(totals.col))}${sumRow('Deposited', fmt(totals.dep))}${sumRow('Due', fmt(totals.due))}</div>
+      <table style="width:100%;border-collapse:collapse">
+        <thead><tr style="background:#F6F3EC;text-align:left">
+          <th style="padding:7px 6px">No.</th><th style="padding:7px 6px">Settlement</th><th style="padding:7px 6px">Date</th><th style="padding:7px 6px">Driver</th><th style="padding:7px 6px">Route</th>
+          <th style="padding:7px 6px;text-align:right">Total</th><th style="padding:7px 6px;text-align:right">Expenses</th><th style="padding:7px 6px;text-align:right">Collected</th><th style="padding:7px 6px;text-align:right">Deposited</th><th style="padding:7px 6px;text-align:right">Due</th></tr></thead>
+        <tbody>${body || '<tr><td colspan="10" style="text-align:center;padding:18px">No settlements in this month.</td></tr>'}</tbody>
+      </table></div>`;
+  setTimeout(() => { try { window.print(); } catch(e){ toast('Printing is not available in this preview'); } }, 120);
+}
 function renderSettleDash(){
   const body = $('#setBody');
   if (!body) return;
-  const list = (STATE.settlements || []).slice();
-  const rows = list.map(st => {
+  const all = (STATE.settlements || []);
+  let max = 0; all.forEach(st => { const n = parseInt(String(st.no || '').replace(/\D/g, ''), 10); if (n > max) max = n; });
+  let changed = false;
+  all.forEach(st => { if (!st.no){ st.no = 'S' + String(++max).padStart(4, '0'); changed = true; } });
+  if (changed) saveState();
+  const today = DHAKA_DAY(), mStart = today.slice(0, 8) + '01';
+  const lastDay = new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0).getDate();
+  const fromD = $('#dFrom') && $('#dFrom').value ? $('#dFrom').value : mStart;
+  const toD = $('#dTo') && $('#dTo').value ? $('#dTo').value : today.slice(0, 8) + String(lastDay).padStart(2, '0');
+  const rangeLabel = fromD + ' to ' + toD;
+  const rows = all.map(st => {
     const run = runFor(st.runId) || { id: st.runId, no: '', driver: '', stops: [] };
     const c = settleCalc(run, st);
     const col = c.collected > 0 ? c.collected : (+st.collect || 0);
-    return { st, run, c, col, due: Math.max(0, col - c.gotTotal), driver: st.driverName || run.driver || '' };
-  });
+    return { st, run, c, col, due: Math.max(0, col - c.gotTotal), driver: st.driverName || run.driver || '', date: st.date || (st.savedAt || '').slice(0, 10) || run.date || '' };
+  }).filter(r => r.date && r.date >= fromD && r.date <= toD).sort((a, b) => parseInt(b.st.no.replace(/\D/g, ''), 10) - parseInt(a.st.no.replace(/\D/g, ''), 10));
   const sum = f => rows.reduce((a, r) => a + (+r[f] || 0), 0);
   const sumC = f => rows.reduce((a, r) => a + (+r.c[f] || 0), 0);
   const totals = { amount: sumC('amount'), exp: sumC('expTotal'), col: sum('col'), dep: sumC('gotTotal'), due: sum('due') };
+  const monthLabel = rangeLabel;
   const kpis = [
-    ['Settlements', list.length, rows.filter(r => r.st.status === 'settled').length + ' settled'],
+    ['Settlements', rows.length, rows.filter(r => r.st.status === 'settled').length + ' settled'],
     ['Total amount', fmt(totals.amount), 'from all runs'],
     ['Expenses', fmt(totals.exp), 'oil, toll, meal, labour, other'],
     ['Collected', fmt(totals.col), 'cash received from customers'],
@@ -5139,33 +5172,38 @@ function renderSettleDash(){
       <div class="muted" style="font-size:11px;letter-spacing:.08em;text-transform:uppercase">${k}</div>
       <div style="font-size:24px;font-weight:800;margin-top:8px;font-variant-numeric:tabular-nums;${k === 'Due' && totals.due > 0 ? 'color:#B04A32' : ''}">${v}</div>
       <div class="muted" style="font-size:12px;margin-top:6px">${s}</div></div>`).join('');
-  const th = (t, r) => `<th style="text-align:${r ? 'right' : 'left'};padding:12px 12px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#6B7280;background:#FAF8F3;border-bottom:1px solid #E5E0D6;white-space:nowrap">${t}</th>`;
+  const th = (t, r) => `<th style="text-align:${r ? 'right' : 'left'};padding:14px 18px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#6B7280;background:#FAF8F3;white-space:nowrap;font-weight:600">${t}</th>`;
   const tr = rows.map((r, i) => {
     const settled = r.st.status === 'settled';
-    const num = v => `<td style="padding:12px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap">${fmt(v)}</td>`;
-    return `<tr class="sd-row" style="animation:attRise .45s ${i * 40}ms both;border-bottom:1px solid #EEE9DF">
-      <td style="padding:12px;color:#6B7280;font-weight:700">${i + 1}</td>
-      <td style="padding:12px;font-weight:700">${esc(r.st.route || '—')}</td>
-      <td style="padding:12px">${esc(r.driver || '—')}</td>
-      <td style="padding:12px;color:#4B5563">${esc(r.st.drops || '—')}</td>
+    const num = v => `<td style="padding:14px 18px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap">${fmt(v)}</td>`;
+    return `<tr class="sd-row" data-sdedit="${esc(r.st.id)}" style="border-bottom:1px solid #E5E0D6;background:${i % 2 ? '#FBFAF6' : '#fff'};cursor:pointer">
+      <td style="padding:14px 18px"><span style="font-weight:700;text-decoration:underline;color:#A87C3D">${esc(r.st.no)}</span></td>
+      <td style="padding:14px 18px;white-space:nowrap">${esc(r.date || '—')}</td>
+      <td style="padding:14px 18px">${esc(r.driver || '—')}</td>
+      <td style="padding:14px 18px">${esc(r.st.route || '—')}</td>
       ${num(r.c.amount)}${num(r.c.expTotal)}${num(r.col)}${num(r.c.gotTotal)}
-      <td style="padding:12px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:700;color:${r.due > 0 ? '#B04A32' : '#1C2333'}">${fmt(r.due)}</td>
-      <td style="padding:12px"><span style="display:inline-block;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:5px 10px;border-radius:999px;${settled ? 'background:rgba(63,115,85,.14);color:#1F7A4D' : 'background:#EEE9DF;color:#6B7280'}">${settled ? 'Settled' : 'Draft'}</span></td>
-      <td style="padding:12px;white-space:nowrap"><button class="btn ghost" data-sdedit="${esc(r.st.id)}" style="padding:7px 12px">Edit</button> <button class="btn ghost" data-sdprint="${esc(r.st.id)}" style="padding:7px 12px">Print</button></td></tr>`;
+      <td style="padding:14px 18px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:700;color:${r.due > 0 ? '#B04A32' : '#1C2333'}">${fmt(r.due)}</td>
+      <td style="padding:14px 18px"><span style="display:inline-block;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:5px 10px;border-radius:999px;${settled ? 'background:rgba(63,115,85,.14);color:#1F7A4D' : 'background:#EEE9DF;color:#6B7280'}">${settled ? 'Settled' : 'Draft'}</span></td>
+      <td style="padding:14px 18px;white-space:nowrap"><button class="btn ghost" data-sdprint="${esc(r.st.id)}" style="padding:7px 12px">Print</button></td></tr>`;
   }).join('');
-  body.innerHTML = `<div class="head" style="margin-bottom:14px"><div><h1>Delivery dashboard</h1><div class="sub">Every settlement, with totals. Edit any row, or print it.</div></div></div>
+  body.innerHTML = `<div class="head" style="margin-bottom:14px"><div><h1>Delivery dashboard</h1><div class="sub">Every settlement, with totals. Click a number to edit it.</div></div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="muted" style="font-size:12px">From</span><input type="date" id="dFrom" value="${esc(fromD)}" style="padding:9px 12px;border:1px solid #E5E0D6;border-radius:12px;font:inherit"><span class="muted" style="font-size:12px">To</span><input type="date" id="dTo" value="${esc(toD)}" style="padding:9px 12px;border:1px solid #E5E0D6;border-radius:12px;font:inherit">
+        <button class="btn" id="dPrint">Print monthly report</button></div></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px">${kpis}</div>
-    <div class="card" style="padding:0;overflow:hidden">
+    <div class="card" style="padding:0;overflow:hidden"><div class="muted" style="padding:14px 18px;font-size:12px;border-bottom:1px solid #E5E0D6">${esc(monthLabel)} · ${rows.length} settlement(s)</div>
       <div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:14px">
-        <thead><tr>${th('SL')}${th('Route')}${th('Driver')}${th('Drop points')}${th('Total amount', 1)}${th('Expenses', 1)}${th('Collected', 1)}${th('Deposited', 1)}${th('Due', 1)}${th('Status')}${th('')}</tr></thead>
-        <tbody>${tr || `<tr><td colspan="11" style="text-align:center;color:#6B7280;padding:28px">No settlements yet. Open Settlements to make one.</td></tr>`}</tbody>
+        <thead><tr>${th('Settlement')}${th('Date')}${th('Driver')}${th('Route')}${th('Total amount', 1)}${th('Expenses', 1)}${th('Collected', 1)}${th('Deposited', 1)}${th('Due', 1)}${th('Status')}${th('')}</tr></thead>
+        <tbody>${tr || `<tr><td colspan="11" style="text-align:center;color:#6B7280;padding:28px">No settlements in ${esc(monthLabel)}.</td></tr>`}</tbody>
       </table></div></div>`;
   const open = (id, mode) => {
     const st = (STATE.settlements || []).find(x => String(x.id) === String(id)); if (!st) return;
     SET_MODE = mode; SET_RUN_PREF = st.runId; current.item = 'Settlements'; refresh();
   };
-  body.querySelectorAll('[data-sdedit]').forEach(b => b.onclick = () => open(b.dataset.sdedit, 'form'));
-  body.querySelectorAll('[data-sdprint]').forEach(b => b.onclick = () => open(b.dataset.sdprint, 'sheet'));
+  body.querySelectorAll('[data-sdedit]').forEach(b => b.onclick = e => { if (e.target.closest('[data-sdprint]')) return; open(b.dataset.sdedit, 'form'); });
+  body.querySelectorAll('[data-sdprint]').forEach(b => b.onclick = e => { e.stopPropagation(); open(b.dataset.sdprint, 'sheet'); });
+  if ($('#dFrom')) $('#dFrom').onchange = renderSettleDash;
+  if ($('#dTo')) $('#dTo').onchange = renderSettleDash;
+  if ($('#dPrint')) $('#dPrint').onclick = () => deliveryPrint(rows, monthLabel, totals);
 }
 function renderSettlement(){
   const body = $('#setBody');
@@ -5186,7 +5224,7 @@ function renderSettlement(){
   $('#setSave').onclick = ()=>{
     const c = settleCalc(run, st);
     if (!c.invs.some(o => !o.manual || o.s.invNo !== 'manual' || o.inv.total)){ toast('কোনো invoice entry নেই!'); return; }
-    st.status = 'settled'; st.savedAt = new Date().toISOString(); saveState(); toast('Settlement সংরক্ষিত হয়েছে!');
+    st.status = 'settled'; st.savedAt = new Date().toISOString(); st.date = st.date || DHAKA_DAY(); saveState(); toast('Settlement সংরক্ষিত হয়েছে!');
   };
   $('#setPrint').onclick = ()=> settlementPrint(run, st);
   $('#setPdf').onclick = ()=> settlementPdf(run, st);
