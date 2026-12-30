@@ -1025,7 +1025,7 @@ const OWNER = [
     { name:'Purchase', items:['Purchase orders','Suppliers'] } ]},
   { key:'delivery', icon:'truck', title:'Delivery', crumb:'Delivery', groups:[
     { name:'Driver', items:['Driver invoice links'] },
-    { name:'Settlements', items:['Settlement dashboard','Settlements'] } ]},
+    { name:'Settlements', items:['Delivery dashboard','Settlements'] } ]},
   { key:'accounts', icon:'wallet', title:'Accounts', crumb:'Accounts', groups:[
     { name:'Money', items:['Cashbook','Accounts','Transfers'] },
     { name:'Books', items:['Ledger','Receivables','Payables','Expenses','Expense sheets','P&L / Balance sheet'] },
@@ -4833,17 +4833,26 @@ function attPlaceLabel(a){
   return [...new Set(parts)].join(', ');
 }
 function attLocate(){
-  return new Promise(res => {
+  // A web page cannot switch the phone's GPS on. It asks for location permission, tries the precise GPS first,
+  // and if that is not ready it falls back to the phone's network / Wi-Fi location, which is usually still accurate to a few hundred metres.
+  const getPos = opts => new Promise((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, opts));
+  return new Promise(async res => {
     if (!navigator.geolocation){ res({ error: 'no-gps' }); return; }
-    navigator.geolocation.getCurrentPosition(async pos => {
-      const { latitude: lat, longitude: lng, accuracy: acc } = pos.coords;
-      let addr = '';
-      try {
-        const j = await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=bn,en&lat=' + lat + '&lon=' + lng).then(r => r.json());
-        addr = (j && j.display_name) || attPlaceLabel(j && j.address) || '';
-      } catch(e){ addr = ''; }
-      res({ lat: +lat.toFixed(6), lng: +lng.toFixed(6), acc: Math.round(acc || 0), addr, at: new Date().toISOString() });
-    }, err => res({ error: err && err.code === 1 ? 'denied' : 'unavailable' }), { enableHighAccuracy: true, timeout: 9000, maximumAge: 60000 });
+    let pos = null, lastErr = null;
+    for (const opts of [
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 },
+      { enableHighAccuracy: false, timeout: 15000, maximumAge: 300000 }
+    ]){
+      try { pos = await getPos(opts); break; } catch(e){ lastErr = e; if (e && e.code === 1) break; }
+    }
+    if (!pos){ res({ error: lastErr && lastErr.code === 1 ? 'denied' : 'unavailable' }); return; }
+    const { latitude: lat, longitude: lng, accuracy: acc } = pos.coords;
+    let addr = '';
+    try {
+      const j = await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=bn,en&lat=' + lat + '&lon=' + lng).then(r => r.json());
+      addr = (j && j.display_name) || attPlaceLabel(j && j.address) || '';
+    } catch(e){ addr = ''; }
+    res({ lat: +lat.toFixed(6), lng: +lng.toFixed(6), acc: Math.round(acc || 0), addr, at: new Date().toISOString() });
   });
 }
 let ATT_OFFICE = null;
@@ -4931,6 +4940,7 @@ function attPrint(rows, title){
 }
 function renderAttendance(){
   attStart();
+  if (!window.__attAsk && navigator.geolocation){ window.__attAsk = true; navigator.geolocation.getCurrentPosition(() => {}, () => {}, { enableHighAccuracy: false, timeout: 8000, maximumAge: 600000 }); }
   const body = $('#setBody');
   if (!body) return;
   const top = isTop();
@@ -4983,21 +4993,27 @@ function renderAttendance(){
       ${top ? `<td><b>${esc(r.name)}</b><div class="muted" style="font-size:12px">${esc(r.role || '')}</div></td>` : ''}
       <td>${DHAKA_TIME(r.inAt)}</td><td>${DHAKA_TIME(r.outAt)}</td><td>${attHours(r) || '—'}</td><td style="font-size:12px;max-width:340px">${attPlaceHtml(r)}</td><td>${pill(r)}</td></tr>`).join('');
   let list = top ? ATT_ALL : ATT_OWN;
-  const filterDay = top ? ($('#attDay') ? $('#attDay').value : day) : null;
-  if (top && filterDay) list = list.filter(r => r.date === filterDay);
-  const table = `<div class="att-card"><div class="att-tools"><div><b>${top ? 'All staff attendance' : 'My attendance'}</b><div class="muted" style="font-size:12px">${list.length} record(s)</div></div>
-      <div class="att-btns">${top ? `<input type="date" id="attDay" value="${esc(filterDay)}">` : ''}
+  const month = $('#attMonth') ? $('#attMonth').value : day.slice(0, 7);
+  list = list.filter(r => String(r.date || '').startsWith(month));
+  const staffPick = top && $('#attStaff') ? $('#attStaff').value : '';
+  if (staffPick) list = list.filter(r => r.uid === staffPick);
+  const monthLabel = new Date(month + '-01T00:00:00').toLocaleDateString('en-GB', { month:'long', year:'numeric', timeZone:'Asia/Dhaka' });
+  const staffNames = top ? [...new Map(ATT_ALL.map(r => [r.uid, r.name])).entries()] : [];
+  const table = `<div class="att-card"><div class="att-tools"><div><b>${top ? 'All staff attendance' : 'My attendance'} · ${esc(monthLabel)}</b><div class="muted" style="font-size:12px">${list.length} record(s)</div></div>
+      <div class="att-btns"><input type="month" id="attMonth" value="${esc(month)}">${top ? `<select id="attStaff"><option value="">All staff</option>${staffNames.map(([u, n]) => `<option value="${esc(u)}"${u === staffPick ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}
         <button class="btn" id="attPrint">Print / Save PDF</button><button class="btn" id="attCsvAll">Download CSV</button>${top ? `<button class="btn" id="attSetOffice">Set showroom here</button>` : ''}</div></div>
       <div style="overflow:auto"><table class="att-table"><thead><tr><th>Date</th>${top ? '<th>Name</th>' : ''}<th>In</th><th>Out</th><th>Hours</th><th>Where</th><th>Status</th></tr></thead>
       <tbody>${rowsFor(list) || `<tr><td colspan="${top ? 7 : 6}" style="text-align:center;color:#6B7280;padding:24px">No attendance yet.</td></tr>`}</tbody></table></div></div>`;
+  const gpsTip = (!top && mine && mine.inLoc && mine.inLoc.error) ? `<div class="att-card" style="border-color:#B91C1C;color:#B91C1C"><b>Location is off.</b> Turn on Location / GPS on your phone, allow location for this site in Chrome, then clock in again.</div>` : '';
   body.innerHTML = style + `<div class="head" style="margin-bottom:12px"><div><h1>Attendance</h1><div class="sub">${top ? 'Everyone\u2019s sheet, from every account' : 'Clock in and out here. Only you and the owner see this.'}</div></div></div>`
-    + (top ? '' : hero) + table;
+    + (top ? '' : hero + gpsTip) + table;
   if (!top && $('#attIn')) $('#attIn').onclick = () => attMark('in');
   if (!top && $('#attOut')) $('#attOut').onclick = () => attMark('out');
-  if (top && $('#attDay')) $('#attDay').onchange = renderAttendance;
+  if ($('#attMonth')) $('#attMonth').onchange = renderAttendance;
+  if (top && $('#attStaff')) $('#attStaff').onchange = renderAttendance;
   if ($('#attCsvAll')) $('#attCsvAll').onclick = () => attCsv(list);
   if (top && $('#attSetOffice')) $('#attSetOffice').onclick = attSetOffice;
-  if ($('#attPrint')) $('#attPrint').onclick = () => attPrint(list, (top ? 'Attendance · ' + (filterDay || '') : 'My attendance · ' + curName()));
+  if ($('#attPrint')) $('#attPrint').onclick = () => attPrint([...list].reverse(), (top ? 'Attendance · ' : 'My attendance · ') + (top && staffPick ? (staffNames.find(x => x[0] === staffPick) || [0, ''])[1] + ' · ' : (top ? '' : curName() + ' · ')) + monthLabel);
   const clk = setInterval(() => { const c = $('#attClock'); if (!c) { clearInterval(clk); return; } c.textContent = DHAKA_TIME(new Date()); }, 30000);
 }
 function renderSteadfast(){
@@ -5069,7 +5085,12 @@ function renderSettleDash(){
       <td><span class="st ${settled ? 'ok' : ''}">${settled ? 'Settled' : 'Draft'}</span></td>
       <td style="white-space:nowrap"><button class="btn ghost" data-sdedit="${esc(st.id)}">Edit</button> <button class="btn ghost" data-sdprint="${esc(st.id)}">Print</button></td></tr>`;
   }).join('');
-  body.innerHTML = `<div class="card"><div class="hd"><h3>Settlements</h3><span class="hint">${list.length} record(s)</span></div>
+  const tot = list.reduce((a, st) => { const run = runFor(st.runId) || { id: st.runId, stops: [] }; const c = settleCalc(run, st); const col = c.collected > 0 ? c.collected : (+st.collect || 0); a.amount += c.amount; a.exp += c.expTotal; a.col += col; a.dep += c.gotTotal; a.due += Math.max(0, col - c.gotTotal); return a; }, { amount:0, exp:0, col:0, dep:0, due:0 });
+  const kpi = [['Settlements', list.length], ['Total amount', fmt(tot.amount)], ['Expenses', fmt(tot.exp)], ['Collected', fmt(tot.col)], ['Deposited', fmt(tot.dep)], ['Due', fmt(tot.due)]]
+    .map(([k, v]) => `<div class="card" style="padding:16px;animation:attRise .5s both"><div class="muted" style="font-size:12px;letter-spacing:.06em;text-transform:uppercase">${k}</div><div style="font-size:22px;font-weight:800;margin-top:6px">${v}</div></div>`).join('');
+  body.innerHTML = `<div class="head" style="margin-bottom:12px"><div><h1>Delivery dashboard</h1><div class="sub">Every delivery settlement, with totals. Click Edit to change one.</div></div></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px">${kpi}</div>
+    <div class="card"><div class="hd"><h3>Settlements</h3><span class="hint">${list.length} record(s)</span></div>
     <div class="tablewrap"><table><thead><tr><th class="c">SL</th><th>Route</th><th>Driver</th><th>Drop points</th>
       <th class="r">Total amount</th><th class="r">Expenses</th><th class="r">Collected</th><th class="r">Deposited</th><th class="r">Due</th><th>Status</th><th></th></tr></thead>
       <tbody>${rows || '<tr><td colspan="11" class="empty" style="padding:18px">No settlements yet. Open Settlements to make one.</td></tr>'}</tbody></table></div></div>`;
@@ -7155,7 +7176,7 @@ function showView(){
   else if (['Stock report','Products','Movements','Stock count','Transfers','Purchase orders','Suppliers', ...BRANDS].includes(current.item)){ $('#v-inv').classList.add('on'); renderInv(current.item); }
   else if (['Today\'s runs','Confirmations','Cash custody','Drivers','Vehicles','Settlements'].includes(current.item)){ $('#v-del').classList.add('on'); renderDel(current.item); }
   else if (RPT_TABS[current.item]){ $('#v-rpt').classList.add('on'); rptTab = RPT_TABS[current.item]; renderReports(); }
-  else if (current.item==='Settlements'){ $('#v-settle').classList.add('on'); renderSettlement(); } else if (current.item==='Settlement dashboard'){ $('#v-settle').classList.add('on'); renderSettleDash(); } else if (current.item==='Driver invoice links'){ $('#v-settle').classList.add('on'); renderDriverLinks(); } else if (current.item==='Steadfast'){ $('#v-settle').classList.add('on'); renderSteadfast(); } else if (current.item==='Attendance'){ $('#v-settle').classList.add('on'); renderAttendance(); } else if (current.item==='Landing dashboard'){ $('#v-settle').classList.add('on'); renderLandingDash(); }
+  else if (current.item==='Settlements'){ $('#v-settle').classList.add('on'); renderSettlement(); } else if (current.item==='Delivery dashboard'){ $('#v-settle').classList.add('on'); renderSettleDash(); } else if (current.item==='Driver invoice links'){ $('#v-settle').classList.add('on'); renderDriverLinks(); } else if (current.item==='Steadfast'){ $('#v-settle').classList.add('on'); renderSteadfast(); } else if (current.item==='Attendance'){ $('#v-settle').classList.add('on'); renderAttendance(); } else if (current.item==='Landing dashboard'){ $('#v-settle').classList.add('on'); renderLandingDash(); }
   else if (current.item==='Advance ledger'){ $('#v-ledger').classList.add('on'); renderLedger(); }
   else if (current.item==='Expense sheets'){ $('#v-exp').classList.add('on'); renderExpSheet(); }
   else if (current.item==='Letter pad'){ $('#v-letter').classList.add('on'); renderLetter(); }
