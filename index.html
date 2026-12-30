@@ -4862,11 +4862,21 @@ function attDist(a, b){
   const s = Math.sin(dLat / 2) ** 2 + Math.cos(toR(a.lat)) * Math.cos(toR(b.lat)) * Math.sin(dLng / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(s));
 }
-function attPlaces(){
-  if (!ATT_OFFICE) return [];
-  if (ATT_OFFICE.places) return ATT_OFFICE.places;
-  return ATT_OFFICE.lat != null ? [{ name: 'Showroom', lat: ATT_OFFICE.lat, lng: ATT_OFFICE.lng, radius: ATT_OFFICE.radius || 150 }] : [];
+const SHOWROOMS = [
+  { name: 'Madaninagar Showroom', addr: 'Madaninagar Madrasah Road, Siddhirganj, Narayanganj, Bangladesh', lat: 23.697419, lng: 90.5029078, radius: 150 },
+  { name: 'Magura Showroom', addr: 'Magura Police Line, Magura Sadar, Magura, Bangladesh', lat: null, lng: null, radius: 200 }
+];
+const SHOWROOM_PT = {};
+async function resolveShowrooms(){
+  for (const s of SHOWROOMS){
+    if (s.lat != null || SHOWROOM_PT[s.name]) continue;
+    try {
+      const arr = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=bd&q=' + encodeURIComponent(s.addr)).then(r => r.json());
+      if (arr && arr[0]) SHOWROOM_PT[s.name] = Object.assign({}, s, { lat: +arr[0].lat, lng: +arr[0].lon });
+    } catch(e){}
+  }
 }
+function attPlaces(){ return SHOWROOMS.map(s => s.lat != null ? s : SHOWROOM_PT[s.name]).filter(Boolean); }
 function attStatus(loc){
   const ps = attPlaces();
   if (!loc || loc.lat == null || !ps.length) return loc;
@@ -4896,6 +4906,29 @@ function attPlace(r){
   const t = l => !l ? '' : l.error ? 'Location not allowed' : `${l.addr || ''} (${Number(l.lat).toFixed(5)}, ${Number(l.lng).toFixed(5)})${l.status === 'office' ? ' · Showroom' : l.status === 'outside' ? ' · OUTSIDE showroom ' + l.dist + ' m' : ''}`;
   return [r.inLoc && ('In: ' + t(r.inLoc)), r.outLoc && ('Out: ' + t(r.outLoc))].filter(Boolean).join(' | ') || '—';
 }
+async function attSetShowroom(name, defaultAddr){
+  const v = await uiModal({ title: 'Set ' + name, text: 'Check the address is right. Leave it empty to use the phone\'s current location instead (stand inside the showroom).', okText: 'Save',
+    fields: [{ key: 'addr', label: 'Showroom address', value: defaultAddr, placeholder: 'Address' }] });
+  if (!v) return;
+  let pt = null;
+  if (String(v.addr || '').trim()){
+    try {
+      const arr = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=bd&accept-language=bn,en&q=' + encodeURIComponent(v.addr.trim())).then(r => r.json());
+      if (arr && arr[0]) pt = { lat: +arr[0].lat, lng: +arr[0].lon, addr: arr[0].display_name || v.addr.trim() };
+    } catch(e){}
+    if (!pt){ toast('Address not found on the map. Try a nearer landmark, or leave it empty and stand inside the showroom.'); return; }
+  } else {
+    const loc = await attLocate();
+    if (loc.error || loc.lat == null){ toast('Location could not be read. Allow location and try again.'); return; }
+    pt = { lat: loc.lat, lng: loc.lng, addr: loc.addr || '' };
+  }
+  const keep = attPlaces().filter(p => p.name !== name);
+  const places = keep.concat([{ name, lat: pt.lat, lng: pt.lng, radius: 150, addr: pt.addr }]);
+  try {
+    await FB.db.collection('officeSettings').doc('main').set({ places, by: curName(), at: new Date().toISOString() });
+    toast(name + ' saved');
+  } catch(e){ toast('Not saved: ' + (e.code || e.message)); }
+}
 async function attSetOffice(){
   const v = await uiModal({ title:'Set showroom', text:'Stand inside the showroom, then save. It is checked from this exact spot.', okText:'Save here',
     fields:[{ key:'name', label:'Showroom', type:'select', value:'Madaninagar Showroom', options:['Madaninagar Showroom','Magura Showroom'] }] });
@@ -4912,6 +4945,7 @@ async function attSetOffice(){
 async function attMark(kind){
   const uid = FB.auth.currentUser.uid, day = DHAKA_DAY(), id = uid + '_' + day;
   const now = new Date().toISOString();
+  await resolveShowrooms();
   const loc = attStatus(await attLocate());
   try {
     const ref = FB.db.collection('attendance').doc(id);
@@ -4953,6 +4987,7 @@ function attPrint(rows, title){
 }
 function renderAttendance(){
   attStart();
+  resolveShowrooms().then(() => { if (current.item === 'Attendance' && $('#attMonth')) renderAttendance(); });
   if (!window.__attAsk && navigator.geolocation){ window.__attAsk = true; navigator.geolocation.getCurrentPosition(() => {}, () => {}, { enableHighAccuracy: false, timeout: 8000, maximumAge: 600000 }); }
   const body = $('#setBody');
   if (!body) return;
@@ -5014,7 +5049,7 @@ function renderAttendance(){
   const staffNames = top ? [...new Map(ATT_ALL.map(r => [r.uid, r.name])).entries()] : [];
   const table = `<div class="att-card"><div class="att-tools"><div><b>${top ? 'All staff attendance' : 'My attendance'} · ${esc(monthLabel)}</b><div class="muted" style="font-size:12px">${list.length} record(s)${top ? ' · Showrooms: ' + (attPlaces().map(p => esc(p.name)).join(', ') || 'not set yet') : ''}</div></div>
       <div class="att-btns"><input type="month" id="attMonth" value="${esc(month)}">${top ? `<select id="attStaff"><option value="">All staff</option>${staffNames.map(([u, n]) => `<option value="${esc(u)}"${u === staffPick ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}
-        <button class="btn" id="attPrint">Print / Save PDF</button><button class="btn" id="attCsvAll">Download CSV</button>${top ? `<button class="btn" id="attSetOffice">Set showroom here</button>` : ''}</div></div>
+        <button class="btn" id="attPrint">Print / Save PDF</button><button class="btn" id="attCsvAll">Download CSV</button></div></div>
       <div style="overflow:auto"><table class="att-table"><thead><tr><th>Date</th>${top ? '<th>Name</th>' : ''}<th>In</th><th>Out</th><th>Hours</th><th>Where</th><th>Status</th></tr></thead>
       <tbody>${rowsFor(list) || `<tr><td colspan="${top ? 7 : 6}" style="text-align:center;color:#6B7280;padding:24px">No attendance yet.</td></tr>`}</tbody></table></div></div>`;
   const gpsTip = (!top && mine && mine.inLoc && mine.inLoc.error) ? `<div class="att-card" style="border-color:#B91C1C;color:#B91C1C"><b>Location is off.</b> Turn on Location / GPS on your phone, allow location for this site in Chrome, then clock in again.</div>` : '';
@@ -5025,7 +5060,7 @@ function renderAttendance(){
   if ($('#attMonth')) $('#attMonth').onchange = renderAttendance;
   if (top && $('#attStaff')) $('#attStaff').onchange = renderAttendance;
   if ($('#attCsvAll')) $('#attCsvAll').onclick = () => attCsv(list);
-  if (top && $('#attSetOffice')) $('#attSetOffice').onclick = attSetOffice;
+
   if ($('#attPrint')) $('#attPrint').onclick = () => attPrint([...list].reverse(), (top ? 'Attendance · ' : 'My attendance · ') + (top && staffPick ? (staffNames.find(x => x[0] === staffPick) || [0, ''])[1] + ' · ' : (top ? '' : curName() + ' · ')) + monthLabel);
   const clk = setInterval(() => { const c = $('#attClock'); if (!c) { clearInterval(clk); return; } c.textContent = DHAKA_TIME(new Date()); }, 30000);
 }
@@ -5082,37 +5117,55 @@ function attachSalesListener(){
 }
 function renderSettleDash(){
   const body = $('#setBody');
+  if (!body) return;
   const list = (STATE.settlements || []).slice();
-  const rows = list.map((st, i) => {
-    const run = runFor(st.runId) || { id: st.runId, no:'', driver:'', stops:[] };
+  const rows = list.map(st => {
+    const run = runFor(st.runId) || { id: st.runId, no: '', driver: '', stops: [] };
     const c = settleCalc(run, st);
-    const colTot = c.amount - c.expTotal;
-    const due = Math.max(0, colTot - c.gotTotal);
-    const driver = st.driverName || run.driver || '—';
-    const settled = st.status === 'settled';
-    return `<tr>
-      <td class="c">${i + 1}</td><td>${esc(st.route || '')}</td><td>${esc(driver)}</td><td>${esc(st.drops || '')}</td>
-      <td class="r num">${fmt(c.amount)}</td><td class="r num">${fmt(c.expTotal)}</td>
-      <td class="r num">${fmt(colTot)}</td><td class="r num">${fmt(c.gotTotal)}</td>
-      <td class="r num" style="color:${due > 0 ? 'var(--rust)' : 'inherit'}">${fmt(due)}</td>
-      <td><span class="st ${settled ? 'ok' : ''}">${settled ? 'Settled' : 'Draft'}</span></td>
-      <td style="white-space:nowrap"><button class="btn ghost" data-sdedit="${esc(st.id)}">Edit</button> <button class="btn ghost" data-sdprint="${esc(st.id)}">Print</button></td></tr>`;
+    const col = c.collected > 0 ? c.collected : (+st.collect || 0);
+    return { st, run, c, col, due: Math.max(0, col - c.gotTotal), driver: st.driverName || run.driver || '' };
+  });
+  const sum = f => rows.reduce((a, r) => a + (+r[f] || 0), 0);
+  const sumC = f => rows.reduce((a, r) => a + (+r.c[f] || 0), 0);
+  const totals = { amount: sumC('amount'), exp: sumC('expTotal'), col: sum('col'), dep: sumC('gotTotal'), due: sum('due') };
+  const kpis = [
+    ['Settlements', list.length, rows.filter(r => r.st.status === 'settled').length + ' settled'],
+    ['Total amount', fmt(totals.amount), 'from all runs'],
+    ['Expenses', fmt(totals.exp), 'oil, toll, meal, labour, other'],
+    ['Collected', fmt(totals.col), 'cash received from customers'],
+    ['Deposited', fmt(totals.dep), 'handed to the office'],
+    ['Due', fmt(totals.due), totals.due > 0 ? 'still to be deposited' : 'all deposited']
+  ].map(([k, v, s], i) => `<div class="card" style="padding:18px 20px;animation:attRise .5s ${i * 60}ms both">
+      <div class="muted" style="font-size:11px;letter-spacing:.08em;text-transform:uppercase">${k}</div>
+      <div style="font-size:24px;font-weight:800;margin-top:8px;font-variant-numeric:tabular-nums;${k === 'Due' && totals.due > 0 ? 'color:#B04A32' : ''}">${v}</div>
+      <div class="muted" style="font-size:12px;margin-top:6px">${s}</div></div>`).join('');
+  const th = (t, r) => `<th style="text-align:${r ? 'right' : 'left'};padding:12px 12px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#6B7280;background:#FAF8F3;border-bottom:1px solid #E5E0D6;white-space:nowrap">${t}</th>`;
+  const tr = rows.map((r, i) => {
+    const settled = r.st.status === 'settled';
+    const num = v => `<td style="padding:12px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap">${fmt(v)}</td>`;
+    return `<tr class="sd-row" style="animation:attRise .45s ${i * 40}ms both;border-bottom:1px solid #EEE9DF">
+      <td style="padding:12px;color:#6B7280;font-weight:700">${i + 1}</td>
+      <td style="padding:12px;font-weight:700">${esc(r.st.route || '—')}</td>
+      <td style="padding:12px">${esc(r.driver || '—')}</td>
+      <td style="padding:12px;color:#4B5563">${esc(r.st.drops || '—')}</td>
+      ${num(r.c.amount)}${num(r.c.expTotal)}${num(r.col)}${num(r.c.gotTotal)}
+      <td style="padding:12px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:700;color:${r.due > 0 ? '#B04A32' : '#1C2333'}">${fmt(r.due)}</td>
+      <td style="padding:12px"><span style="display:inline-block;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:5px 10px;border-radius:999px;${settled ? 'background:rgba(63,115,85,.14);color:#1F7A4D' : 'background:#EEE9DF;color:#6B7280'}">${settled ? 'Settled' : 'Draft'}</span></td>
+      <td style="padding:12px;white-space:nowrap"><button class="btn ghost" data-sdedit="${esc(r.st.id)}" style="padding:7px 12px">Edit</button> <button class="btn ghost" data-sdprint="${esc(r.st.id)}" style="padding:7px 12px">Print</button></td></tr>`;
   }).join('');
-  const tot = list.reduce((a, st) => { const run = runFor(st.runId) || { id: st.runId, stops: [] }; const c = settleCalc(run, st); const col = c.collected > 0 ? c.collected : (+st.collect || 0); a.amount += c.amount; a.exp += c.expTotal; a.col += col; a.dep += c.gotTotal; a.due += Math.max(0, col - c.gotTotal); return a; }, { amount:0, exp:0, col:0, dep:0, due:0 });
-  const kpi = [['Settlements', list.length], ['Total amount', fmt(tot.amount)], ['Expenses', fmt(tot.exp)], ['Collected', fmt(tot.col)], ['Deposited', fmt(tot.dep)], ['Due', fmt(tot.due)]]
-    .map(([k, v]) => `<div class="card" style="padding:16px;animation:attRise .5s both"><div class="muted" style="font-size:12px;letter-spacing:.06em;text-transform:uppercase">${k}</div><div style="font-size:22px;font-weight:800;margin-top:6px">${v}</div></div>`).join('');
-  body.innerHTML = `<div class="head" style="margin-bottom:12px"><div><h1>Delivery dashboard</h1><div class="sub">Every delivery settlement, with totals. Click Edit to change one.</div></div></div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px">${kpi}</div>
-    <div class="card"><div class="hd"><h3>Settlements</h3><span class="hint">${list.length} record(s)</span></div>
-    <div class="tablewrap"><table><thead><tr><th class="c">SL</th><th>Route</th><th>Driver</th><th>Drop points</th>
-      <th class="r">Total amount</th><th class="r">Expenses</th><th class="r">Collected</th><th class="r">Deposited</th><th class="r">Due</th><th>Status</th><th></th></tr></thead>
-      <tbody>${rows || '<tr><td colspan="11" class="empty" style="padding:18px">No settlements yet. Open Settlements to make one.</td></tr>'}</tbody></table></div></div>`;
+  body.innerHTML = `<div class="head" style="margin-bottom:14px"><div><h1>Delivery dashboard</h1><div class="sub">Every settlement, with totals. Edit any row, or print it.</div></div></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px">${kpis}</div>
+    <div class="card" style="padding:0;overflow:hidden">
+      <div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:14px">
+        <thead><tr>${th('SL')}${th('Route')}${th('Driver')}${th('Drop points')}${th('Total amount', 1)}${th('Expenses', 1)}${th('Collected', 1)}${th('Deposited', 1)}${th('Due', 1)}${th('Status')}${th('')}</tr></thead>
+        <tbody>${tr || `<tr><td colspan="11" style="text-align:center;color:#6B7280;padding:28px">No settlements yet. Open Settlements to make one.</td></tr>`}</tbody>
+      </table></div></div>`;
   const open = (id, mode) => {
     const st = (STATE.settlements || []).find(x => String(x.id) === String(id)); if (!st) return;
     SET_MODE = mode; SET_RUN_PREF = st.runId; current.item = 'Settlements'; refresh();
   };
-  body.querySelectorAll('[data-sdedit]').forEach(b => b.onclick = ()=> open(b.dataset.sdedit, 'form'));
-  body.querySelectorAll('[data-sdprint]').forEach(b => b.onclick = ()=> open(b.dataset.sdprint, 'sheet'));
+  body.querySelectorAll('[data-sdedit]').forEach(b => b.onclick = () => open(b.dataset.sdedit, 'form'));
+  body.querySelectorAll('[data-sdprint]').forEach(b => b.onclick = () => open(b.dataset.sdprint, 'sheet'));
 }
 function renderSettlement(){
   const body = $('#setBody');
