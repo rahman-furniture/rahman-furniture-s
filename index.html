@@ -1294,7 +1294,7 @@ let EXACT_GEO = null, exactTimer = null, exactSeq = 0, EXACT_USER = false, EXACT
 function exactShow(items){
   const list = $('#exactList');
   if (!list) return;
-  list.innerHTML = items.map((it, n) => `<div class="cb-item" data-n="${n}">📍 <b>${esc(it.name)}</b>${it.bn ? `<span class="muted" style="float:right;font-size:12px">${esc(it.bn)}</span>` : ''}<div class="muted" style="font-size:12px">${esc(it.sub || '')}</div></div>`).join('');
+  list.innerHTML = items.map((it, n) => `<div class="cb-item" data-n="${n}"><b>${esc(it.name)}</b>${it.bn ? `<span class="muted" style="float:right;font-size:12px">${esc(it.bn)}</span>` : ''}<div class="muted" style="font-size:12px">${esc(it.sub || '')}</div></div>`).join('');
   list.classList.toggle('open', items.length > 0 && document.activeElement === $('#fExact'));
   list.querySelectorAll('.cb-item').forEach(el => el.onclick = () => exactPick(items[+el.dataset.n]));
 }
@@ -1305,7 +1305,7 @@ function exactPick(it){
   EXACT_GEO = it.lat != null ? { lat: it.lat, lng: it.lng, label: $('#fExact').value } : null;
   $('#exactList').classList.remove('open');
   $('#fExact').blur();
-  $('#exactHint').textContent = EXACT_GEO ? '✓ Selected. Customer can get directions to this place.' : 'Selected.';
+  $('#exactHint').textContent = EXACT_GEO ? 'Selected. Customer can get directions to this place.' : 'Selected.';
   $('#exactHint').style.color = 'var(--green, #2E6B4A)';
 }
 const BUILDING_WORDS = /\b(jame|jami|high|secondary|primary|girls|boys|govt|government|model|dakhil|dakhil|alim|fazil|madrasa|madrasah|masjid|mosque|school|college|hospital|clinic|bank|office|temple|mandir|church|mazar|mazaar|shop|store|hotel|restaurant|pump|mill|factory|complex)\b/ig;
@@ -1372,7 +1372,7 @@ async function exactRun(){
   EXACT_ALL = items;
   if (!EXACT_USER && items.length && !typed && (items[0].score || 0) >= 3){
     exactPick(items[0]);
-    $('#exactHint').textContent = '✓ Matched automatically. Click the box to choose another area.';
+    $('#exactHint').textContent = 'Matched automatically. Click the box to choose another area.';
     return;
   }
   if (!typed) $('#exactHint').textContent = 'Pick the exact village or area from the list below.';
@@ -1416,19 +1416,19 @@ function addrRun(){
   cands.forEach(c => addrItems.push({ kind:'area', c }));
   if (geoSure(cands)){
     const c = cands[0];
-    found.innerHTML = '✓ Found: <b>' + esc(addrLabel(c)) + '</b>' + (c.thana ? ' · PS ' + esc(c.thana) : '') + (c.po ? ' · PO ' + esc(c.po) : '') + (c.code ? ' · Post code <b>' + c.code + '</b>' : '');
+    found.innerHTML = 'Found: <b>' + esc(addrLabel(c)) + '</b>' + (c.thana ? ' · PS ' + esc(c.thana) : '') + (c.po ? ' · PO ' + esc(c.po) : '') + (c.code ? ' · Post code <b>' + c.code + '</b>' : '');
     found.style.color = 'var(--green, #2E6B4A)';
     addrApply(c, false);
   } else { found.textContent = cands.length ? 'Pick the area from the list' : 'No area found yet. Add the area, thana or district name.'; found.style.color = ''; }
   list.innerHTML = addrItems.map((it, n) => it.kind === 'saved'
-    ? `<div class="cb-item" data-n="${n}">📍 <b>${esc(it.inv.addr)}</b><div class="muted" style="font-size:12px">${esc([it.inv.customer, it.inv.phone].filter(Boolean).join(' · '))}</div></div>`
+    ? `<div class="cb-item" data-n="${n}"><b>${esc(it.inv.addr)}</b><div class="muted" style="font-size:12px">${esc([it.inv.customer, it.inv.phone].filter(Boolean).join(' · '))}</div></div>`
     : `<div class="cb-item" data-n="${n}">🗺️ <b>${esc(addrLabel(it.c))}</b><div class="muted" style="font-size:12px">District ${esc(it.c.district)}${it.c.thana ? ' · PS ' + esc(it.c.thana) : ''}${it.c.po ? ' · PO ' + esc(it.c.po) + (it.c.code ? '-' + it.c.code : '') : ''}</div></div>`).join('');
   list.classList.toggle('open', addrItems.length > 0);
 }
 function addrPick(n){
   const it = addrItems[n]; if (!it) return;
   $('#addrList').classList.remove('open');
-  if (it.kind === 'area'){ addrApply(it.c, true); $('#addrFound').innerHTML = '✓ Selected: <b>' + esc(addrLabel(it.c)) + '</b>'; return; }
+  if (it.kind === 'area'){ addrApply(it.c, true); $('#addrFound').innerHTML = 'Selected: <b>' + esc(addrLabel(it.c)) + '</b>'; return; }
   const i = it.inv; addrAuto = true;
   $('#fAddr').value = i.addr || '';
   if (!$('#fName').value.trim() && i.customer) $('#fName').value = i.customer;
@@ -1439,7 +1439,7 @@ function addrPick(n){
   if (i.po) $('#fPo').value = i.po;
   addrAuto = false;
   ['fDist','fPs','fPo'].forEach(id => delete $('#' + id).dataset.auto);
-  $('#addrFound').textContent = '✓ Saved address used';
+  $('#addrFound').textContent = 'Saved address used';
   ['fAddr','fName','fPhone','fDist','fPs','fPo'].forEach(id => aiGlow($('#' + id)));
 }
 (function mountAddrFinder(){
@@ -4862,20 +4862,28 @@ function attDist(a, b){
   const s = Math.sin(dLat / 2) ** 2 + Math.cos(toR(a.lat)) * Math.cos(toR(b.lat)) * Math.sin(dLng / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(s));
 }
+function attPlaces(){
+  if (!ATT_OFFICE) return [];
+  if (ATT_OFFICE.places) return ATT_OFFICE.places;
+  return ATT_OFFICE.lat != null ? [{ name: 'Showroom', lat: ATT_OFFICE.lat, lng: ATT_OFFICE.lng, radius: ATT_OFFICE.radius || 150 }] : [];
+}
 function attStatus(loc){
-  if (!loc || loc.lat == null || !ATT_OFFICE || ATT_OFFICE.lat == null) return loc;
-  const d = Math.round(attDist(loc, ATT_OFFICE));
-  return Object.assign({}, loc, { dist: d, status: d <= (ATT_OFFICE.radius || 150) ? 'office' : 'outside' });
+  const ps = attPlaces();
+  if (!loc || loc.lat == null || !ps.length) return loc;
+  let best = null;
+  ps.forEach(p => { const d = Math.round(attDist(loc, p)); if (!best || d < best.d) best = { p, d }; });
+  const inside = best.d <= (best.p.radius || 150);
+  return Object.assign({}, loc, { dist: best.d, status: inside ? 'office' : 'outside', place: best.p.name, nearest: best.p.name });
 }
 function attLocHtml(l){
   if (!l) return '<span class="muted">—</span>';
-  if (l.error === 'denied') return '<span style="color:#B91C1C;font-weight:700">⚠ Location not allowed</span>';
-  if (l.error) return '<span style="color:#B91C1C">⚠ Location not found</span>';
+  if (l.error === 'denied') return '<span style="color:#B91C1C;font-weight:700">Location not allowed</span>';
+  if (l.error) return '<span style="color:#B91C1C">Location not found</span>';
   const st = l.status === 'office'
-    ? '<span style="color:#1F7A4D;font-weight:800">✓ Showroom</span>'
-    : l.status === 'outside' ? `<span style="color:#B91C1C;font-weight:800">⚠ Outside showroom · ${l.dist} m away</span>` : '';
+    ? `<span style="color:#1F7A4D;font-weight:800">Showroom · ${esc(l.place || '')}</span>`
+    : l.status === 'outside' ? `<span style="color:#B91C1C;font-weight:800">Outside showroom · ${l.dist} m from ${esc(l.nearest || '')}</span>` : '';
   return `<div style="line-height:1.4">${esc(l.addr || 'Address not found')}</div>
-    <div style="font-size:11px;color:#6B7280;margin-top:3px">📍 ${Number(l.lat).toFixed(6)}, ${Number(l.lng).toFixed(6)}</div>
+    <div style="font-size:11px;color:#6B7280;margin-top:3px">${Number(l.lat).toFixed(6)}, ${Number(l.lng).toFixed(6)}</div>
     ${st ? `<div style="margin-top:4px;font-size:12px">${st}</div>` : ''}`;
 }
 function attPlaceHtml(r){
@@ -4889,11 +4897,16 @@ function attPlace(r){
   return [r.inLoc && ('In: ' + t(r.inLoc)), r.outLoc && ('Out: ' + t(r.outLoc))].filter(Boolean).join(' | ') || '—';
 }
 async function attSetOffice(){
+  const v = await uiModal({ title:'Set showroom', text:'Stand inside the showroom, then save. It is checked from this exact spot.', okText:'Save here',
+    fields:[{ key:'name', label:'Showroom', type:'select', value:'Madaninagar Showroom', options:['Madaninagar Showroom','Magura Showroom'] }] });
+  if (!v) return;
   const loc = await attLocate();
   if (loc.error || loc.lat == null){ toast('Location could not be read. Allow location and try again.'); return; }
+  const keep = attPlaces().filter(p => p.name !== v.name);
+  const places = keep.concat([{ name: v.name, lat: loc.lat, lng: loc.lng, radius: 150, addr: loc.addr || '' }]);
   try {
-    await FB.db.collection('officeSettings').doc('main').set({ lat: loc.lat, lng: loc.lng, radius: 150, addr: loc.addr || '', by: curName(), at: new Date().toISOString() });
-    toast('Showroom location saved');
+    await FB.db.collection('officeSettings').doc('main').set({ places, by: curName(), at: new Date().toISOString() });
+    toast(v.name + ' saved');
   } catch(e){ toast('Not saved: ' + (e.code || e.message)); }
 }
 async function attMark(kind){
@@ -4999,7 +5012,7 @@ function renderAttendance(){
   if (staffPick) list = list.filter(r => r.uid === staffPick);
   const monthLabel = new Date(month + '-01T00:00:00').toLocaleDateString('en-GB', { month:'long', year:'numeric', timeZone:'Asia/Dhaka' });
   const staffNames = top ? [...new Map(ATT_ALL.map(r => [r.uid, r.name])).entries()] : [];
-  const table = `<div class="att-card"><div class="att-tools"><div><b>${top ? 'All staff attendance' : 'My attendance'} · ${esc(monthLabel)}</b><div class="muted" style="font-size:12px">${list.length} record(s)</div></div>
+  const table = `<div class="att-card"><div class="att-tools"><div><b>${top ? 'All staff attendance' : 'My attendance'} · ${esc(monthLabel)}</b><div class="muted" style="font-size:12px">${list.length} record(s)${top ? ' · Showrooms: ' + (attPlaces().map(p => esc(p.name)).join(', ') || 'not set yet') : ''}</div></div>
       <div class="att-btns"><input type="month" id="attMonth" value="${esc(month)}">${top ? `<select id="attStaff"><option value="">All staff</option>${staffNames.map(([u, n]) => `<option value="${esc(u)}"${u === staffPick ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}
         <button class="btn" id="attPrint">Print / Save PDF</button><button class="btn" id="attCsvAll">Download CSV</button>${top ? `<button class="btn" id="attSetOffice">Set showroom here</button>` : ''}</div></div>
       <div style="overflow:auto"><table class="att-table"><thead><tr><th>Date</th>${top ? '<th>Name</th>' : ''}<th>In</th><th>Out</th><th>Hours</th><th>Where</th><th>Status</th></tr></thead>
