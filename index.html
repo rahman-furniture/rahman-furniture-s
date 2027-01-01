@@ -607,6 +607,38 @@ input:hover, select:hover, textarea:hover{ border-color:#D9CFBE !important; }
     @keyframes wtIn{to{opacity:1;transform:none}}
     #palBtn:hover{transform:rotate(18deg)}
     #palBtn{transition:transform .4s var(--ease)}
+/* stock sheet */
+.ss{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--surface)}
+.ss input,.ss select{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-width:0}
+.ss .ss-co,.ss .ss-ti{display:block;width:100%;border-color:transparent;padding:2px 6px;background:transparent}
+.ss .ss-co{font-size:24px;font-weight:700}.ss .ss-ti{color:var(--muted);margin-bottom:12px}
+.ss .ss-co:hover,.ss .ss-ti:hover{border-color:var(--line)}
+.ss-bar,.ss-add{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.ss #ssQ,.ss #ssN{flex:1 1 200px}.ss-add input[type=number]{width:120px}
+.ss-wrap{overflow-x:auto}.ss table{width:100%;min-width:520px;border-collapse:collapse}
+.ss th,.ss td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line)}
+.ss thead th,.ss tfoot td{background:color-mix(in srgb,var(--walnut) 12%,var(--surface));font-weight:600}
+.ss td input{border-color:transparent;background:transparent;width:100%}.ss td input:hover,.ss td input:focus{border-color:var(--line)}
+.ss td input[type=number]{width:90px}
+.ss-b{display:inline-block;margin-left:8px;padding:2px 9px;border-radius:99px;font-size:11.5px;color:#fff;background:#2F7D58}
+.ss-b.low{background:#A97B1F}.ss-b.out{background:#BD4036}
+.ss-x{border:0;background:none;color:var(--rust);cursor:pointer;font:inherit}
+
+/* stock sheet polish */
+.ss-sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px}
+.ss-sum div{border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.ss-sum span{display:block;color:var(--muted);font-size:12.5px}.ss-sum b{font-size:24px;font-variant-numeric:tabular-nums}
+.ss table{font-variant-numeric:tabular-nums}
+.ss th:nth-child(1){width:48px}.ss th:nth-child(6){width:80px}
+.ss th:nth-child(n+3):nth-child(-n+5),.ss td:nth-child(n+3):nth-child(-n+5){text-align:right;white-space:nowrap}
+.ss td:nth-child(n+3):nth-child(-n+5) input{text-align:right}
+.ss th,.ss td{padding:2px 8px}.ss td input{padding:3px 6px;min-height:0;height:28px}
+.ss tbody tr:nth-child(even){background:color-mix(in srgb,var(--walnut) 4%,transparent)}
+.ss tbody tr:hover{background:color-mix(in srgb,var(--walnut) 9%,transparent)}
+.ss td:nth-child(3) .ss-b{float:left;margin:8px 8px 0 0}
+.ss .ss-co,.ss .ss-ti,.ss td input{border-color:transparent!important;background:transparent!important;box-shadow:none}
+.ss .ss-co:hover,.ss .ss-co:focus,.ss .ss-ti:hover,.ss .ss-ti:focus,.ss td input:hover,.ss td input:focus{border-color:var(--line)!important}
+.ss td input[type=number]{width:100px!important}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
@@ -627,6 +659,85 @@ input.sw:focus-visible{outline:2px solid #A87C3D;outline-offset:2px}
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet"><style>.bn,.cb-item,#exactList,#fExact{font-family:"Hind Siliguri","Plus Jakarta Sans",system-ui,sans-serif}</style>
+<style id="rf-ui">
+/* Rahman Furniture UI layer: presentation only. Delete this block to restore the old look. */
+@media screen{
+:root{--bg:#F7F5F0;--surface:#FFFEFB;--text:#22252B;--muted:#6A6860;--line:#E7E3DA;--walnut:#8B6232;
+ --side:#F1EEE7;--hover:rgba(34,37,43,.05);--ink:#262A31;--on-ink:#FBF9F4;--radius:8px;--rf-radius:8px;
+ --ui:"Plus Jakarta Sans","Hind Siliguri",system-ui,sans-serif}
+:root[data-theme="dark"]{--bg:#17181B;--surface:#1E2024;--text:#ECE9E2;--muted:#9C998F;--line:#303238;--walnut:#C39A62;--side:#131416;--hover:rgba(255,255,255,.06);--ink:#ECE9E2;--on-ink:#17181B}
+body{font-family:var(--ui);font-size:14px;line-height:1.5}
+.app{grid-template-columns:232px 1fr}
+.app .head h1,.app .card h3,.ask-box h3{font-family:var(--ui);letter-spacing:-.01em;text-transform:none}
+.app .head h1{font-size:22px;font-weight:700;line-height:1.3}
+.app .head{margin-bottom:24px;gap:12px}
+.app .card{border:1px solid var(--line)!important;border-radius:var(--radius)!important;box-shadow:none!important;background:var(--surface)!important;padding:20px;animation:none;opacity:1;transform:none}
+.app .card h3{font-size:13.5px;font-weight:600;color:var(--text)}
+/* sidebar */
+html .app .side{background:var(--side)!important;border-right:1px solid var(--line)!important}
+html .app .side *{color:var(--text)}
+html .app .side .sec-h{padding:7px 10px;gap:10px;border-radius:6px;font-size:13px;font-weight:600;opacity:1}
+html .app .side .sec-h .sic{width:20px;height:20px;flex-basis:20px;background:none;transform:none}
+html .app .side .it{padding:5px 10px 5px 40px;margin:1px 0;border-radius:6px;font-size:13px;color:var(--muted)!important;transform:none;animation:none;opacity:1}
+html .app .side .it::before{display:none}
+html .app .side .sec-h:hover,html .app .side .it:hover{background:var(--hover)!important;transform:none}
+html .app .side .it.on{background:var(--surface)!important;color:var(--text)!important;font-weight:600;box-shadow:inset 2px 0 0 var(--walnut)}
+html .app .side .profile{background:var(--surface)!important;border:1px solid var(--line)!important;border-radius:8px}
+html .app .side .profile *{color:var(--text)!important}
+html .app .side .av{background:var(--walnut)!important;color:#fff!important}
+.app .topbar{padding:10px 24px;background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none}
+/* buttons */
+.app .btn,.ask-box .btn{border-radius:7px!important;border:1px solid var(--line);padding:7px 13px;min-height:36px;font-size:13.5px;box-shadow:none!important;transform:none;transition:background .15s,border-color .15s!important}
+.app .btn:hover,.ask-box .btn:hover{border-color:var(--muted)}
+.app .btn.primary,.ask-box .btn.primary{background:var(--ink)!important;color:var(--on-ink)!important;border-color:var(--ink)!important}
+.app .btn.primary:hover{opacity:.9}
+.app .btn:active{transform:translateY(1px)}
+.app .btn:disabled{opacity:.5;cursor:default}
+.app .seg{border-radius:7px;padding:2px;gap:2px}
+.app .seg button{border-radius:5px;padding:5px 11px;font-size:13px}
+.app .seg button.on{background:var(--ink);color:var(--on-ink)}
+/* forms */
+.app input:not([type=checkbox]):not([type=radio]):not([type=file]),.app select,.app textarea,.ask-box input{border:1px solid var(--line);border-radius:7px!important;background:var(--surface);color:var(--text);min-height:38px;padding:7px 11px}
+.app input:hover,.app select:hover,.app textarea:hover{border-color:#B9B2A3!important}
+.app :is(input,select,textarea,button):focus-visible,.ask-box :is(input,button):focus-visible{outline:2px solid var(--walnut);outline-offset:1px}
+.app .field{font-size:12.5px;font-weight:600;color:var(--muted);gap:6px}
+.app .formgrid{gap:14px}
+.app .cb-list{border-radius:8px;padding:4px;box-shadow:0 8px 24px rgba(20,18,14,.12)}
+.app .cb-item{border-radius:5px}
+#fTotal{background:var(--bg)!important;border-color:var(--line)!important;border-radius:8px!important;color:var(--text)!important;font-variant-numeric:tabular-nums}
+/* tables */
+.app table.tbl{font-size:13.5px;font-variant-numeric:tabular-nums}
+.app table.tbl th{font-size:12px;font-weight:600;color:var(--muted);text-transform:none;letter-spacing:0;background:transparent;padding:8px 12px;border-bottom:1px solid var(--line)}
+.app table.tbl td{padding:11px 12px;border-bottom:1px solid var(--line)}
+.app table.tbl tr:last-child td{border-bottom:0}
+.app table.tbl tbody tr:hover td{background:var(--hover)}
+.app .st{border:0;border-radius:5px!important;padding:3px 8px!important;font-size:12px!important;letter-spacing:0;font-weight:600!important}
+.app .st.pend{background:var(--hover)}
+/* dashboard: one summary strip, sales leads */
+#v-dashboard .grid4{grid-template-columns:1.5fr 1fr 1fr 1fr;gap:0;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);overflow:hidden;margin-bottom:16px}
+#v-dashboard .grid4 .card{border:0!important;border-left:1px solid var(--line)!important;border-radius:0!important}
+#v-dashboard .grid4 .card:first-child{border-left:0!important}
+#v-dashboard .grid4 h3{color:var(--muted);font-weight:500}
+#v-dashboard .grid4 .big{font-family:var(--ui);font-size:23px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+#v-dashboard .grid4 .card:first-child .big{font-size:32px}
+.app .attn:hover{transform:none;background:var(--hover)}
+/* dialogs and messages */
+.ask-box{border-radius:10px;padding:22px;box-shadow:0 20px 50px rgba(20,18,14,.18);animation:uiIn .18s ease-out}
+.ask-box h3{font-size:16px}
+.toast{border-radius:8px;font-size:13.5px;box-shadow:0 8px 24px rgba(20,18,14,.18)}
+.app .view.on{animation:uiIn .18s ease-out}
+@keyframes uiIn{from{opacity:0}to{opacity:1}}
+}
+@media screen and (max-width:1100px){#v-dashboard .grid4{grid-template-columns:1fr 1fr}
+ #v-dashboard .grid4 .card{border-top:1px solid var(--line)!important}}
+@media screen and (max-width:900px){.app{grid-template-columns:1fr}
+ .app input:not([type=checkbox]),.app select,.app textarea{font-size:16px;min-height:44px}
+ .app .btn{min-height:42px}
+ html .app .side .it,html .app .side .sec-h{padding-top:10px;padding-bottom:10px}}
+@media screen and (max-width:480px){#v-dashboard .grid4 .card{padding:14px}
+ #v-dashboard .grid4 .card .big{font-size:20px}}
+@media (prefers-reduced-motion:reduce){.app .view.on,.ask-box{animation:none}}
+</style>
 </head>
 <body>
 <div class="app">
@@ -1021,7 +1132,7 @@ const OWNER = [
     { name:'Sales', items:['All invoices','Orders board','Orders & bookings','Customers','Returns & warranty'] } ]},
   { key:'inventory', icon:'box', title:'Inventory', crumb:'Inventory', groups:[
     { name:'Brand', items:['Rahman Furniture','Rahman Decor','Noor'] },
-    { name:'Stock', items:['Stock report','Products','Movements','Stock count','Transfers'] },
+    { name:'Stock', items:['Stock sheet','Stock report','Products','Movements','Stock count','Transfers'] },
     { name:'Purchase', items:['Purchase orders','Suppliers'] } ]},
   { key:'delivery', icon:'truck', title:'Delivery', crumb:'Delivery', groups:[
     { name:'Driver', items:['Driver invoice links'] },
@@ -1924,12 +2035,93 @@ function stockCsv(){
   a.download = 'stock-report-' + new Date().toISOString().slice(0, 10) + '.csv';
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
+/* ---------- Stock sheet: typed stock list with editable headline and company name ---------- */
+const SS_KEY = 'rf_stock_sheet';
+let SS = { company:'Rahman Furniture', title:'Stock inventory', rows:[] };
+try { const v = JSON.parse(localStorage.getItem(SS_KEY) || 'null');
+  if (v && Array.isArray(v.rows)) SS = v;
+  else if (v){ const all = Object.values(v); if (all.length) SS = { company:all[0].company, title:all[0].title, rows:all.flatMap(x => x.rows) }; } } catch(e){} /* joins lists saved per brand */
+const ssSave = () => { try { localStorage.setItem(SS_KEY, JSON.stringify(SS)); } catch(e){ toast('Could not save on this device'); } };
+const ssState = q => q <= 0 ? ['out','Out of stock'] : q < LOW_DEFAULT ? ['low','Low stock'] : ['ok','In stock'];
+function invSheet(){
+  if (SS.address === undefined) SS.address = 'Madaninagar Gol Chattar, Nurbag 2nd Goli, Siddhirganj, Narayanganj - 1430';
+  if (SS.phone === undefined) SS.phone = '+880 1794-526688';
+  $('#invSub').textContent = 'Type what you have in stock. Saved on this device.';
+  const priceOf = name => { const k = String(name || '').trim().toLowerCase(); const p = (STATE.products || []).find(x => String(x.name || '').trim().toLowerCase() === k); return p ? +p.price || 0 : 0; };
+  const calc = r => { if (+r.rate > 0) r.total = Math.round((+r.qty || 0) * +r.rate * 100) / 100; };
+  SS.rows.forEach(r => { if (r.rate === undefined && !+r.total) r.rate = priceOf(r.name) || ''; calc(r); });
+  $('#invBody').innerHTML = `<div class="ss">
+    <input class="ss-co" id="ssCo" aria-label="Company name" placeholder="Company name" value="${esc(SS.company)}">
+    <input class="ss-ti" id="ssAd" style="margin-bottom:0" aria-label="Address" placeholder="Address" value="${esc(SS.address)}">
+    <input class="ss-ti" id="ssPh" style="margin-bottom:0" aria-label="Phone number" placeholder="Phone number" value="${esc(SS.phone)}">
+    <input class="ss-ti" id="ssTi" aria-label="Headline" placeholder="Headline" value="${esc(SS.title)}">
+    <div class="ss-sum" id="ssSum"></div>
+    <div class="ss-bar"><input id="ssQ" placeholder="Search by name"><select id="ssF"><option value="">All status</option><option value="ok">In stock</option><option value="low">Low stock</option><option value="out">Out of stock</option></select><button type="button" class="btn" id="ssPr">Print A4</button><button type="button" class="btn" id="ssBlank">Print blank form</button><label style="display:flex;align-items:center;gap:6px">Rows <input id="ssRows" type="number" min="1" max="500" value="${SS.lines || 44}" style="width:80px;flex:none"></label></div>
+    <form class="ss-add" id="ssAdd"><input id="ssN" placeholder="Item name" list="ssList" required><datalist id="ssList">${(STATE.products || []).map(p => `<option value="${esc(p.name)}">`).join('')}</datalist><input id="ssC" type="number" min="0" step="any" placeholder="Qty" required><input id="ssT" type="number" min="0" step="any" placeholder="Rate"><button class="btn">Add item</button></form>
+    <div class="ss-wrap"><table><thead><tr><th>SL</th><th>Name</th><th>Qty</th><th>Rate</th><th>Total</th><th></th></tr></thead><tbody id="ssBody"></tbody><tfoot id="ssFoot"></tfoot></table></div></div>`;
+  const sum = k => SS.rows.reduce((a,r) => a + (+r[k] || 0), 0).toLocaleString('en-US');
+  const filter = () => { const q = $('#ssQ').value.trim().toLowerCase(), f = $('#ssF').value;
+    document.querySelectorAll('#ssBody tr[data-i]').forEach(tr => { const r = SS.rows[+tr.dataset.i]; tr.hidden = !r.name.toLowerCase().includes(q) || (!!f && ssState(+r.qty)[0] !== f); }); };
+  const foot = () => { cards(); $('#ssFoot').innerHTML = `<tr><td></td><td>Total products: ${SS.rows.length}</td><td>${sum('qty')}</td><td></td><td>${sum('total')}</td><td></td></tr>`; };
+  const badge = q => { const x = ssState(+q); return `<span class="ss-b ${x[0]}">${x[1]}</span>`; };
+  const cards = () => { const n = k => SS.rows.filter(r => ssState(+r.qty)[0] === k).length;
+    $('#ssSum').innerHTML = [['Total products',SS.rows.length],['Total Qty',sum('qty')],['Low stock',n('low')],['Out of stock',n('out')]].map(c => `<div><span>${c[0]}</span><b>${c[1]}</b></div>`).join(''); };
+  const draw = () => {
+    $('#ssBody').innerHTML = SS.rows.map((r,i) => `<tr data-i="${i}"><td>${i+1}</td><td><input data-k="name" aria-label="Name" value="${esc(r.name)}"></td><td><input data-k="qty" aria-label="Qty" type="number" min="0" step="any" value="${esc(r.qty)}">${badge(r.qty)}</td><td><input data-k="rate" aria-label="Rate" type="number" min="0" step="any" value="${esc(r.rate || '')}"></td><td><input data-k="total" aria-label="Total" type="number" min="0" step="any" value="${esc(r.total || '')}"${+r.rate > 0 ? ' readonly' : ''}></td><td><button type="button" class="ss-x" aria-label="Delete row">×</button></td></tr>`).join('') || '<tr><td colspan="6">No items yet. Type a name and Qty above, then press Enter.</td></tr>';
+    foot(); filter(); };
+  $('#ssCo').oninput = e => { SS.company = e.target.value; ssSave(); };
+  $('#ssTi').oninput = e => { SS.title = e.target.value; ssSave(); };
+  $('#ssRows').oninput = e => { SS.lines = Math.min(500, Math.max(0, parseInt(e.target.value, 10) || 0)); ssSave(); };
+  $('#ssQ').oninput = filter; $('#ssF').onchange = filter;
+  $('#ssAdd').onsubmit = e => { e.preventDefault(); const name = $('#ssN').value.trim(); if (!name) return;
+    const r = { name, qty:+$('#ssC').value || 0, rate:+$('#ssT').value || priceOf(name) || '', total:0 }; calc(r); SS.rows.push(r); ssSave(); e.target.reset(); draw(); $('#ssN').focus(); };
+  $('#ssBody').oninput = e => { const tr = e.target.closest('tr[data-i]'); if (!tr) return; const r = SS.rows[+tr.dataset.i], k = e.target.dataset.k;
+    r[k] = e.target.value;
+    if (k === 'qty' || k === 'rate'){ const t = tr.querySelector('[data-k=total]'); if (k === 'rate' && !+r.rate) r.total = ''; calc(r); t.value = r.total || ''; t.readOnly = +r.rate > 0; }
+    ssSave(); foot(); if (k === 'qty') tr.querySelector('.ss-b').outerHTML = badge(r.qty); };
+  $('#ssBody').onclick = e => { const b = e.target.closest('.ss-x'); if (!b) return; const i = +b.closest('tr').dataset.i;
+    if (b.textContent === '×'){ b.textContent = 'Delete?'; return; } SS.rows.splice(i,1); ssSave(); draw(); };
+  $('#ssAd').oninput = e => { SS.address = e.target.value; ssSave(); };
+  $('#ssPh').oninput = e => { SS.phone = e.target.value; ssSave(); };
+  $('#ssPr').onclick = () => ssPrint(false); $('#ssBlank').onclick = () => ssPrint(true);
+  draw();
+}
+
+function ssPrint(blank){
+  const rows = blank ? Array.from({ length:SS.lines || 44 }, () => ({ name:'', qty:'', rate:'', total:'' })) : SS.rows;
+  if (!rows.length){ toast('Add an item first, or print the blank form'); return; }
+  const sum = k => blank ? '' : rows.reduce((a,r) => a + (+r[k] || 0), 0).toLocaleString('en-US');
+  const num = v => blank || v === '' || v === undefined || !+v ? '' : (+v).toLocaleString('en-US');
+  const now = new Date(), d = now.toLocaleDateString('en-GB', { day:'2-digit', month:'short', year:'numeric' }), t = now.toLocaleTimeString('en-US', { hour:'2-digit', minute:'2-digit' });
+  $('#printArea').innerHTML = `<style>@page{size:A4;margin:10mm}
+    @media print{html,body{height:auto!important;min-height:0!important;background:#fff!important}}
+    #printArea .a4{width:100%;max-width:184mm;margin:0 auto;color:#1C2333;font-size:9pt;line-height:1.25;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    #printArea .a4 .h{display:flex;justify-content:space-between;align-items:flex-start;gap:6mm}
+    #printArea .a4 h2{margin:0;font-size:14pt}#printArea .a4 .h div{max-width:125mm}#printArea .a4 .dt{text-align:right;white-space:nowrap}
+    #printArea .a4 h3{margin:2mm 0;padding:1mm 0;text-align:center;font-size:12pt;font-weight:700;border-top:1pt solid #1C2333;border-bottom:.5pt solid #A87C3D}
+    #printArea .a4 table{width:100%;border-collapse:collapse;table-layout:fixed}
+    #printArea .a4 th,#printArea .a4 td{border:.5pt solid #B9B2A3;padding:.4mm 2mm;height:5mm;font-size:9pt;line-height:1.2;overflow-wrap:anywhere;text-transform:none;letter-spacing:0;vertical-align:middle}
+    #printArea .a4 thead th,#printArea .a4 .tot th{background:#EFE8D9;color:#1C2333;font-weight:700}
+    #printArea .a4 tbody tr:nth-child(even) td{background:#FAF8F3}#printArea .a4 tr{break-inside:avoid}
+    #printArea .a4 .c{text-align:center}#printArea .a4 .r{text-align:right}
+    #printArea .a4 .f{display:flex;justify-content:space-between;margin-top:12mm;break-inside:avoid}
+    #printArea .a4 .f span{border-top:.5pt solid #1C2333;padding-top:1mm;width:46mm;text-align:center}</style>
+    <div class="a4"><div class="h"><div><h2>${esc(SS.company)}</h2>${esc(SS.address || '')}<br>${SS.phone ? 'Phone: ' + esc(SS.phone) : ''}</div><div class="dt">Date: ${d}<br>Time: ${t}</div></div>
+    <h3>${esc(SS.title)}</h3>
+    <table><colgroup><col style="width:11mm"><col><col style="width:20mm"><col style="width:28mm"><col style="width:32mm"></colgroup>
+    <thead><tr><th class="c">SL</th><th>Name</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Total</th></tr></thead>
+    <tbody>${rows.concat(Array.from({ length:Math.max(0, (SS.lines || 44) - rows.length) }, () => ({ name:'', qty:'', rate:'', total:'' }))).map((r,i) => `<tr><td class="c">${i+1}</td><td>${esc(r.name)}</td><td class="r">${num(r.qty)}</td><td class="r">${num(r.rate)}</td><td class="r">${num(r.total)}</td></tr>`).join('')}
+    <tr class="tot"><th colspan="2">Total products: ${blank ? '______' : rows.length}</th><th class="r">${sum('qty')}</th><th></th><th class="r">${sum('total')}</th></tr></tbody></table>
+    <div class="f"><span>Prepared by</span><span>Checked by</span><span>Owner</span></div></div>`;
+  try { window.print(); } catch(e){ toast('Printing is not available in this preview'); }
+}
+
 function renderInv(item){
   if (BRANDS.includes(item)){ INV_BRAND = item; item = 'Products'; }
   $('#invTitle').textContent = (item === 'Products' ? INV_BRAND + ' · Products' : item);
   $('#invSub').textContent = ({ 'Stock report':'Every product with pieces, price and value', Products:'Products, stock and labels', Movements:'Every stock change is recorded here', 'Stock count':'Count the shelves and fix the difference', Transfers:'Move stock between branches', 'Purchase orders':'Buy from suppliers and receive stock', Suppliers:'Supplier list' })[item];
   $('#invActions').innerHTML = ''; $('#invBody').innerHTML = '';
-  ({ 'Stock report':invStockReport, Products:invProducts, Movements:invMoves, 'Stock count':invCount, Transfers:invTransfers, 'Purchase orders':invPOs, Suppliers:invSuppliers })[item]();
+  ({ 'Stock sheet':invSheet, 'Stock report':invStockReport, Products:invProducts, Movements:invMoves, 'Stock count':invCount, Transfers:invTransfers, 'Purchase orders':invPOs, Suppliers:invSuppliers })[item]();
 }
 
 
@@ -3896,7 +4088,7 @@ const LANG_BN = {
   'Landing pages':'ল্যান্ডিং পেজ','All pages':'সব পেজ','Orders from pages':'পেজ থেকে অর্ডার','Templates':'টেমপ্লেট',
   'Sales':'বিক্রয়','Approvals':'অনুমোদন','Waiting approval':'অনুমোদনের অপেক্ষায়','Approved':'অনুমোদিত','Rejected':'বাতিল',
   'All invoices':'সব ইনভয়েস','Orders board':'অর্ডার বোর্ড','Orders & bookings':'অর্ডার ও বুকিং','Customers':'গ্রাহক',
-  'Returns & warranty':'ফেরত ও ওয়ারেন্টি','Inventory':'স্টক','Products':'পণ্য','Movements':'স্টক চলাচল','Stock count':'স্টক গণনা','Stock report':'স্টক রিপোর্ট',
+  'Returns & warranty':'ফেরত ও ওয়ারেন্টি','Inventory':'স্টক','Products':'পণ্য','Movements':'স্টক চলাচল','Stock count':'স্টক গণনা','Stock report':'স্টক রিপোর্ট','Stock sheet':'স্টক শিট',
   'Transfers':'স্থানান্তর','Purchase orders':'ক্রয় আদেশ','Suppliers':'সরবরাহকারী','Delivery':'ডেলিভারি',"Today's runs":'আজকের রান',
   'Confirmations':'নিশ্চিতকরণ','Cash custody':'নগদ হেফাজত','Drivers':'ড্রাইভার','Vehicles':'যানবাহন','Settlements':'হিসাব নিষ্পত্তি',
   'Money':'আর্থিক','Accounts':'হিসাব','Documents':'নথি','People':'কর্মী','Staff accounts':'স্টাফ অ্যাকাউন্ট','Automation':'স্বয়ংক্রিয়তা',
@@ -7256,7 +7448,7 @@ function showView(){
   const s = findSec(current.section);
   document.querySelectorAll('.view').forEach(v=>v.classList.remove('on'));
   if (page && page.type==='invoice'){ renderInvoice(page.no); $('#v-invoice').classList.add('on'); $('#crumb').textContent = 'Sales / Invoice ' + page.no; return; }
-  if (page && page.type==='form'){ renderForm(page.no); $('#v-form').classList.add('on'); $('#crumb').textContent = 'Sales / ' + (page.no ? 'Edit invoice' : 'New invoice'); return; }
+  if (page && page.type==='form'){ if (formPage !== page){ formPage = page; renderForm(page.no); saveBtnState(); } $('#v-form').classList.add('on'); $('#crumb').textContent = 'Sales / ' + (page.no ? 'Edit invoice' : 'New invoice'); return; }
   if (isStaff() && (current.section === 's-home' || current.item === 'Daily reports')){
     if (current.item === 'Attendance'){ $('#v-settle').classList.add('on'); renderAttendance(); }
     else if (current.item==='Quick sell'){ current.item = 'Dashboard'; openQuickSell(); }
@@ -7277,7 +7469,7 @@ function showView(){
   else if (current.item==='Approved'){ $('#v-list').classList.add('on'); renderQueue('Approved', i=>i.status==='approved'); }
   else if (current.item==='Rejected'){ $('#v-list').classList.add('on'); renderQueue('Rejected', i=>i.status==='rejected'); }
   else if (current.item==='Customers'){ $('#v-cust').classList.add('on'); renderCustomers(); }
-  else if (['Stock report','Products','Movements','Stock count','Transfers','Purchase orders','Suppliers', ...BRANDS].includes(current.item)){ $('#v-inv').classList.add('on'); renderInv(current.item); }
+  else if (['Stock sheet','Stock report','Products','Movements','Stock count','Transfers','Purchase orders','Suppliers', ...BRANDS].includes(current.item)){ $('#v-inv').classList.add('on'); renderInv(current.item); }
   else if (['Today\'s runs','Confirmations','Cash custody','Drivers','Vehicles','Settlements'].includes(current.item)){ $('#v-del').classList.add('on'); renderDel(current.item); }
   else if (RPT_TABS[current.item]){ $('#v-rpt').classList.add('on'); rptTab = RPT_TABS[current.item]; renderReports(); }
   else if (current.item==='Settlements'){ $('#v-settle').classList.add('on'); renderSettlement(); } else if (current.item==='Delivery dashboard'){ $('#v-settle').classList.add('on'); renderSettleDash(); } else if (current.item==='Driver invoice links'){ $('#v-settle').classList.add('on'); renderDriverLinks(); } else if (current.item==='Steadfast'){ $('#v-settle').classList.add('on'); renderSteadfast(); } else if (current.item==='Attendance'){ $('#v-settle').classList.add('on'); renderAttendance(); } else if (current.item==='Landing dashboard'){ $('#v-settle').classList.add('on'); renderLandingDash(); }
@@ -7641,7 +7833,22 @@ function updateFTotal(){
   const due = Math.max(0, t-p);
   $('#fTotal').innerHTML = 'Total ' + fmt(t) + ' &nbsp;·&nbsp; <span style="color:' + (due > 0 ? '#B04A32' : '#3F7355') + '">Due ' + fmt(due) + '</span>';
 }
+let invSaving = false, formPage = null;
+function saveBtnState(text){
+  const b = $('#saveInv'); if (!b) return;
+  b.disabled = invSaving;
+  b.textContent = text || (invSaving ? 'Saving…' : (isTop() ? 'Save invoice' : 'Send for approval'));
+}
+function saveFailed(msg){ toast(msg); alert(msg); }
 async function saveInvoice(inv){
+  if (invSaving) return;                      // double click: ignore the second one
+  invSaving = true; saveBtnState();
+  const slow = setTimeout(()=> saveBtnState('Still saving… check internet'), 10000);
+  try { await saveInvoiceNow(inv); }
+  catch(e){ console.error(e); saveFailed('Could not save the invoice: ' + (e.code || e.message)); }
+  finally { clearTimeout(slow); invSaving = false; saveBtnState(); }
+}
+async function saveInvoiceNow(inv){
   if (VIEW_AS){ toast('View only: go back to admin to make changes'); return; }
   const name = $('#fName').value.trim();
   const items = fItems.filter(x=>x.name && x.qty>0);
@@ -7682,7 +7889,7 @@ async function saveInvoice(inv){
   } else {
     target = { no: '', date:new Date(), staff: isTop() ? seller.name : curName(), staffUid: isTop() ? seller.uid : ((ACCOUNT && ACCOUNT.uid) || ''), status: isTop() ? 'approved' : 'pending', history:[], ...data };
     addHist(target, 'Invoice created by ' + curName());
-    if (signedInUser()){
+    if (signedInUser() && navigator.onLine !== false){
       let placed = false;
       for (let k = 0; k < 5 && !placed; k++){
         try {
@@ -7692,14 +7899,15 @@ async function saveInvoice(inv){
           if (isTop() && (await ref.get()).exists) throw new Error('Invoice number ' + target.no + ' is already used');
           await ref.set(invoiceDocData(target)); placed = true;
         }
-        catch(e){ if (k === 4){ toast('Could not save the invoice: ' + (e.code || e.message)); return; } }
+        catch(e){ if (k === 4){ saveFailed('Could not save the invoice: ' + (e.code || e.message)); return; } }
       }
       FB.db.collection('invoiceBackup').doc(String(target.no)).set(invoiceDocData(target)).catch(()=>{});
       uploadInvoicePhotos(target);
     } else {
-      toast('Invoice NOT saved: you are not connected. Check the internet, sign in and save again.'); return;
+      saveFailed('Invoice NOT saved: you are not connected. Check the internet, sign in and save again.'); return;
     }
-    STATE.invoices.push(target);
+    const at = STATE.invoices.findIndex(i => String(i.no) === String(target.no));
+    if (at >= 0) STATE.invoices[at] = target; else STATE.invoices.push(target);   // never list the same number twice
   if (!isTop()) cloudNote({ type:'invoice', text:'New invoice ' + target.no + ' · ' + target.customer + ' · ' + fmt(target.total || 0), invoice:{ no:target.no, customer:target.customer } });
     if (!isTop()) notify({ from:curName(), role:'Staff', type:'note', invoice:{ no:target.no, customer:target.customer }, text:'Invoice '+target.no+' sent for approval. Total '+fmt(target.total)+'.' });
   }
