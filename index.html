@@ -2075,7 +2075,7 @@ function invSheet(){
     <input class="ss-ti" id="ssPh" style="margin-bottom:0" aria-label="Phone number" placeholder="Phone number" value="${esc(SS.phone)}">
     <input class="ss-ti" id="ssTi" aria-label="Headline" placeholder="Headline" value="${esc(SS.title)}">
     <div class="ss-sum" id="ssSum"></div>
-    <div class="ss-bar"><input id="ssQ" placeholder="Search by name"><select id="ssF"><option value="">All status</option><option value="ok">In stock</option><option value="low">Low stock</option><option value="out">Out of stock</option></select><button type="button" class="btn" id="ssPr">Print A4</button><button type="button" class="btn" id="ssBlank">Print blank form</button><label style="display:flex;align-items:center;gap:6px">Rows <input id="ssRows" type="number" min="1" max="500" value="${SS.lines || 44}" style="width:80px;flex:none"></label></div>
+    <div class="ss-bar"><input id="ssQ" placeholder="Search by name"><select id="ssF"><option value="">All status</option><option value="ok">In stock</option><option value="low">Low stock</option><option value="out">Out of stock</option></select><button type="button" class="btn" id="ssPr">Print A4</button><button type="button" class="btn" id="ssBlank">Print blank form</button><button type="button" class="btn" id="ssClear">Clear list</button><label style="display:flex;align-items:center;gap:6px">Rows <input id="ssRows" type="number" min="1" max="500" value="${SS.lines || 44}" style="width:80px;flex:none"></label></div>
     <form class="ss-add" id="ssAdd"><input id="ssN" placeholder="Item name" list="ssList" required><datalist id="ssList">${(STATE.products || []).map(p => `<option value="${esc(p.name)}">`).join('')}</datalist><input id="ssC" type="number" min="0" step="any" placeholder="Qty" required><input id="ssT" type="number" min="0" step="any" placeholder="Rate"><button class="btn">Add item</button></form>
     <div class="ss-wrap"><table><thead><tr><th>SL</th><th>Name</th><th>Qty</th><th>Rate</th><th>Total</th><th></th></tr></thead><tbody id="ssBody"></tbody><tfoot id="ssFoot"></tfoot></table></div></div>`;
   const sum = k => SS.rows.reduce((a,r) => a + (+r[k] || 0), 0).toLocaleString('en-US');
@@ -2103,6 +2103,8 @@ function invSheet(){
   $('#ssAd').oninput = e => { SS.address = e.target.value; ssSave(); };
   $('#ssPh').oninput = e => { SS.phone = e.target.value; ssSave(); };
   $('#ssPr').onclick = () => ssPrint(false); $('#ssBlank').onclick = () => ssPrint(true);
+  $('#ssClear').onclick = () => { if (!SS.rows.length){ toast('The list is already empty'); return; }
+    askConfirmP('Clear stock list', 'Remove all ' + SS.rows.length + ' item(s) from this sheet? The company name, address and phone stay. This cannot be undone.', 'Clear all', 'Cancel').then(() => { SS.rows = []; ssSave(); draw(); $('#ssN').focus(); toast('List cleared. Type the new stock now.'); }); };
   draw();
 }
 
