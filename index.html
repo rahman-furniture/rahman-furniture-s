@@ -1688,15 +1688,33 @@ $('#backAdmin').onclick = ()=>{
 };
 
 function monthStart(){ const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), 1); }
-function inThisMonth(d){ return new Date(d) >= monthStart(); }
+let STAFF_MONTH = null;
+function ymOf(d){ const x = new Date(d); return isNaN(x) ? '' : monthKey(x); }
+function inMonth(d, mk){ return ymOf(d) === mk; }
+function staffMK(){ return STAFF_MONTH || monthKey(); }
+function ensureMonthPicker(hostSel, id, onChange){
+  const host = document.querySelector(hostSel);
+  if (!host) return null;
+  let inp = document.getElementById(id);
+  if (!inp){
+    inp = document.createElement('input'); inp.type = 'month'; inp.id = id;
+    inp.style.cssText = 'padding:9px 12px;border:1px solid var(--line);border-radius:12px;font:inherit;background:var(--surface);color:var(--text)';
+    inp.onchange = () => { STAFF_MONTH = inp.value || null; onChange(); };
+    host.appendChild(inp);
+  }
+  inp.value = staffMK();
+  return inp;
+}
+function inThisMonth(d){ return inMonth(d, staffMK()); }
 function myMonthInvoices(){
-  return mainInvoices().filter(i => i.staff===curName() && inThisMonth(i.date) && i.status!=='rejected' && i.status!=='cancelled');
+  return mainInvoices().filter(i => i.staff===curName() && inMonth(i.date, staffMK()) && i.status!=='rejected' && i.status!=='cancelled');
 }
 function myPayoutsThisMonth(){
-  return STATE.payouts.filter(x => ACCOUNT && x.accId===ACCOUNT.id && inThisMonth(x.at));
+  return STATE.payouts.filter(x => ACCOUNT && x.accId===ACCOUNT.id && inMonth(x.at, staffMK()));
 }
 const sumOf = a => a.reduce((x,i)=>x+i.total,0);
 function renderStaffDash(){
+  ensureMonthPicker('#v-sdash .actions, #v-sdash .head', 'sMonth', renderStaffDash);
   const list = myMonthInvoices();
   const del = list.filter(i=>i.status==='delivered');
   const notDel = list.filter(i=>i.status!=='delivered');
@@ -1742,8 +1760,9 @@ function statementData(){
   return { rows, commOK, commPend, salary, pays, paid, earned: salary + commOK, balance: salary + commOK - paid };
 }
 function renderStatement(){
+  ensureMonthPicker('#v-stmt .actions, #v-stmt .head', 'stMonth', renderStatement);
   const d = statementData();
-  $('#stSub').textContent = curName() + ' · ' + new Date().toLocaleDateString('en-GB',{month:'long',year:'numeric'});
+  $('#stSub').textContent = curName() + ' · ' + new Date(staffMK() + '-01').toLocaleDateString('en-GB',{month:'long',year:'numeric'});
   $('#stBody').innerHTML = `
     <div class="kv" style="grid-template-columns:200px 1fr">
       <span>Monthly salary</span><span class="num">${fmt(d.salary)}</span>
@@ -5510,10 +5529,11 @@ function renderLedger(){
   if (!staff.length){ body.innerHTML = ledgerAddHtml(false); bindLedgerAdd(); return; }
   const a = staff.find(x => String(x.id) === String(LEDGER_SEL)) || staff[0]; LEDGER_SEL = a.id;
   const list = ledgerOf(a.id).slice().sort((x,y) => String(x.date).localeCompare(String(y.date)));
+  const monthList = list.filter(e => ymOf(e.date) === mk);
   let run = +a.salary || 0;
-  const rows = list.map(e => { run -= (+e.amount || 0); return { ...e, bal: run }; });
+  const rows = monthList.map(e => { run -= (+e.amount || 0); return { ...e, bal: run }; });
   const advMonth = ledgerAdvanceIn(a.id, mk);
-  const withdrawn = list.reduce((x,e) => x + (+e.amount || 0), 0);
+  const withdrawn = monthList.reduce((x,e) => x + (+e.amount || 0), 0);
   body.innerHTML = ledgerAddHtml(true) + `
     <div class="card" style="margin-bottom:14px;display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
       <label class="field" style="min-width:230px">Employee<select id="ledSel">${staff.map(x=>`<option value="${x.id}"${x.id===a.id?' selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
