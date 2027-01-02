@@ -4499,8 +4499,10 @@ function salaryRows(mk){
     const worked = (s.days == null || s.days === '') ? days : Math.min(days, +s.days || 0);
     const salary = +a.salary || 0;
     const basic = worked < days ? Math.round(salary / days * worked) : salary;
-    const sales = mainInvoices().filter(i => i.staff === a.name && i.status === 'delivered' && monthKey(new Date(i.date)) === mk)
+    let sales = mainInvoices().filter(i => i.staff === a.name && i.status === 'delivered' && monthKey(new Date(i.date)) === mk)
       .reduce((x,i) => x + (+i.total || 0), 0);
+    const typed = s.sales !== undefined && s.sales !== '' && s.sales !== null;
+    if (typed) sales = +s.sales || 0;
     const commission = Math.round(sales * COMMISSION);
     const advance = ledgerAdvanceIn(a.id, mk) + (+s.deduct || 0);
     return { key:a.id, auto:true, name:a.name, designation:a.designation || ROLE_LABEL[a.role] || a.role, days:worked, daysIn:days,
@@ -4540,7 +4542,7 @@ function renderSalarySheet(){
         <td>${r.auto ? esc(r.designation) : `<input data-xr="${r.key}" data-k="designation" value="${esc(r.designation)}" placeholder="Designation">`}</td>
         <td class="r">${r.auto ? `<input type="number" min="0" max="${r.daysIn}" data-sf="${r.key}" data-k="days" value="${r.days}" style="width:64px;text-align:right">` : '—'}</td>
         <td class="r num">${r.auto ? fmt(r.basic) : inp(`data-xr="${r.key}" data-k="basic"`, r.basic, 110)}</td>
-        <td class="r num">${r.auto ? fmt(r.sales) : inp(`data-xr="${r.key}" data-k="sales"`, r.sales, 110)}</td>
+        <td class="r num">${r.auto ? `<input type="number" min="0" data-sf="${r.key}" data-k="sales" value="${r.sales}" title="Type this month's sales. Clear it to use the delivered invoices again" style="width:110px;text-align:right">` : inp(`data-xr="${r.key}" data-k="sales"`, r.sales, 110)}</td>
         <td class="r num">${fmt(r.commission)}</td>
         <td class="r">${r.auto ? `<span class="num">${fmt(r.advance)}</span>${' '}<input type="number" min="0" data-sf="${r.key}" data-k="deduct" value="${(saved[r.key] && saved[r.key].deduct) || ''}" placeholder="other" style="width:80px;text-align:right">` : (r.taken ? `<span class="num">${fmt(r.taken)}</span> ` : '') + inp(`data-xr="${r.key}" data-k="advance"`, r.other, 110)}</td>
         <td class="r num"><b>${fmt(r.net)}</b></td>
